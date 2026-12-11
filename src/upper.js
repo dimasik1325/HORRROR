@@ -13,7 +13,11 @@ export function buildUpper(world, colliders, interactables, doors) {
     if (collision) colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,floor:1});
     return m;
   }
-  box(22,.15,24,0,-.1,-4,wood,false);
+  // Floor is cut around the staircase well, aligned with the ceiling below.
+  box(11.4,.15,24,-5.3,-.1,-4,wood,false);
+  box(9.2,.15,24,6.4,-.1,-4,wood,false);
+  box(1.4,.15,17.4,1.1,-.1,-7.3,wood,false);
+  box(1.4,.15,1.7,1.1,-.1,7.15,wood,false);
   box(22,.15,24,0,3.2,-4,walls,false);
   box(.3,3.2,24,-11,1.6,-4); box(.3,3.2,24,11,1.6,-4);
   box(22,3.2,.3,0,1.6,-16); box(22,3.2,.3,0,1.6,8);
@@ -33,9 +37,9 @@ export function buildUpper(world, colliders, interactables, doors) {
   for (const z of [4,-4,-12]) {
     for (const x of [-7,7]) {
       box(2,.75,.8,x,.375,z,wood);
-      const lamp = new THREE.PointLight(0xffc892, 5, 8, 2); lamp.position.set(x,2.7,z); group.add(lamp);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(.09,8,6),new THREE.MeshBasicMaterial({color:0xffc892})); lamp.position.set(x,2.7,z); group.add(lamp);
     }
-    const corridor = new THREE.PointLight(0xffdbad,3,9,2); corridor.position.set(0,2.7,z); group.add(corridor);
+    const corridor = new THREE.Mesh(new THREE.SphereGeometry(.08,8,6),new THREE.MeshBasicMaterial({color:0xffdbad})); corridor.position.set(0,2.7,z); group.add(corridor);
   }
   // Key and master-key artifacts on tables. Collision is handled by the table.
   const items = [];

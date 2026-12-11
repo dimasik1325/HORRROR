@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { buildWorld, updateTV } from './world.js';
 import { HorrorAudio } from './audio.js';
+import { NavigationGrid } from './navigation.js';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 
 const canvas = document.getElementById('game-canvas');
@@ -13,9 +14,9 @@ const $ = (id) => document.getElementById(id);
 const GameState = { MENU: 'menu', PLAYING: 'playing', PAUSED: 'paused', DEAD: 'dead', WIN: 'win' };
 let state = GameState.MENU;
 let quality = 'high';
-const defaults = { quality: 'high', brightness: 1.2, volume: .55, music: .35, sensitivity: .0022, fov: 72 };
+const defaults = { quality:'medium', renderScale:.85, shadows:'off', distance:38, brightness:1.2, fpsCap:0, showFPS:true, grain:false, bob:true, invertY:false, volume:.55, music:.35, sensitivity:.0022, fov:72 };
 let settings = { ...defaults };
-try { settings = { ...settings, ...JSON.parse(localStorage.getItem('horrror-settings') || '{}') }; } catch { /* defaults */ }
+try { const saved = JSON.parse(localStorage.getItem('horrror-settings') || '{}'); settings = { ...settings, ...saved }; if (!('renderScale' in saved)) settings.quality = 'medium'; } catch { /* defaults */ }
 let settingsReturn = 'menu';
 let awakenTimer = -1;
 let inventory = new Set();
@@ -73,16 +74,16 @@ let heartbeatLevel = 0;
 
 // ---------- three ----------
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(1);
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = false;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x02030a);
-scene.fog = new THREE.FogExp2(0x05060a, 0.055);
+scene.fog = new THREE.Fog(0x05060a, 20, 38);
 
 const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 120);
 camera.rotation.order = 'YXZ';
@@ -93,7 +94,7 @@ const audio = new HorrorAudio();
 
 // фонарь
 const flashlight = new THREE.SpotLight(0xfff2d0, 60, 26, 0.42, 0.45, 1.6);
-flashlight.castShadow = quality === 'high';
+flashlight.castShadow = false;
 flashlight.shadow.mapSize.set(1024, 1024);
 flashlight.shadow.bias = -0.0004;
 scene.add(flashlight);
@@ -144,7 +145,7 @@ document.addEventListener('mousemove', (e) => {
   if (!pointerLocked || state !== GameState.PLAYING) return;
   const sens = settings.sensitivity;
   player.yaw -= e.movementX * sens;
-  player.pitch -= e.movementY * sens;
+  player.pitch += e.movementY * sens * (settings.invertY ? 1 : -1);
   player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch));
 });
 
@@ -232,11 +233,13 @@ function tryInteract() {
   if (it.id === 'door') {
     const door = it.door;
     if (door.lock && !inventory.has(door.lock + 'Key')) { showToast(door.lock === 'blue' ? 'Синий замок. Ключ лежит на кухне.' : 'Красный замок. Ищи ключ в комнате напротив.', 4500); audio.doorCreak(); return; }
-    if (door.open && Math.hypot(player.pos.x - it.pos.x, player.pos.z - it.pos.z) < .8) {
+    if (door.open && (Math.hypot(player.pos.x - it.pos.x, player.pos.z - it.pos.z) < .8 || (monster.active && monster.floor === player.floor && Math.hypot(monster.pos.x - it.pos.x, monster.pos.z - it.pos.z) < .8))) {
       showToast('Отойди от двери, чтобы закрыть её.'); return;
     }
     door.open = !door.open;
     door.collider.disabled = door.open;
+    navigationVersion++; monster.pathTimer = 0;
+    updateObjective();
     door.hinge.rotation.y = door.baseAngle + (door.open ? Math.PI / 2 : 0);
     audio.doorCreak();
     return;
@@ -257,7 +260,8 @@ function tryInteract() {
   if (it.id === 'stairs') {
     if (player.floor === 0 && !powerOn) { showToast('Лестница перекрыта решёткой. Восстанови питание в щите.', 5000); return; }
     player.floor = 1 - player.floor;
-    player.pos.set(player.floor ? 0 : 3, 0, player.floor ? 5.8 : 4.7);
+    updateFloorVisibility();
+    player.pos.set(1.1, 0, player.floor ? 1.1 : 6.1);
     player.yaw = player.floor ? 0 : Math.PI;
     if (player.floor === 1 && upperTimer < 0 && !triggeredScares.has('upstairs')) { upperTimer = 35; triggeredScares.add('upstairs'); scare('shadow'); }
     audio.doorCreak(); updateObjective();
@@ -293,7 +297,8 @@ function showToast(text, ms = 3200) {
 function updateObjective() {
   let objective;
   if (!inventory.has('blueKey')) objective = '1. Найди синий ключ на кухонном столе.';
-  else if (!inventory.has('fuse')) objective = '2. Открой синюю дверь в ванной и найди предохранитель в библиотеке.';
+  else if (!inventory.has('fuse') && !world.doors.find(d => d.lock === 'blue').open) objective = '2. Иди в ванную через проход из кухни. Открой синюю дверь на дальней стене (E).';
+  else if (!inventory.has('fuse')) objective = '3. Иди прямо через синюю дверь, затем налево в библиотеку. Возьми предохранитель.';
   else if (!powerOn) objective = '3. Вернись в прихожую и вставь предохранитель в щит.';
   else if (!inventory.has('redKey')) objective = '4. Поднимись на второй этаж и найди красный ключ слева.';
   else if (!doorUnlocked) objective = '5. Открой северный кабинет красным ключом и возьми ключ от выхода.';
@@ -321,7 +326,7 @@ function startGame() {
   audio.init();
   audio.resume();
   // сброс
-  player.pos.set(0, 0, 6.2); player.floor = 0;
+  player.pos.set(0, 0, 6.2); player.floor = 0; updateFloorVisibility();
   player.yaw = 0; player.pitch = 0;
   player.stamina = 100; player.sanity = 100; player.battery = 100;
   player.flashlightOn = true; player.crouch = false;
@@ -333,6 +338,7 @@ function startGame() {
   monster.pos.set(8, 0, 6.5);
   monster.active = false; monster.floor = 0; monster.mode = 'dormant'; monster.enraged = false;
   monster.waypointIdx = 0; monster.loseTimer = 0; monster.chaseTime = 0; monster.path = []; monster.pathTimer = 0;
+  navigationVersion++;
   world.pages.forEach((p) => { p.taken = false; p.paper.visible = true; p.glow.intensity = 1.2; });
   world.monster.visible = false;
   if (world.monster.userData.sketchfab) world.monster.userData.sketchfab.visible = false;
@@ -404,22 +410,62 @@ $('btn-retry').addEventListener('click', startGame);
 $('btn-death-menu').addEventListener('click', () => { state = GameState.MENU; showOnly('menu'); });
 $('btn-again').addEventListener('click', startGame);
 $('btn-win-menu').addEventListener('click', () => { state = GameState.MENU; showOnly('menu'); });
+function updateFloorVisibility() {
+  world.lower.visible = player.floor === 0;
+  world.upper.group.visible = player.floor === 1;
+}
 function applySettings() {
   quality = settings.quality;
-  renderer.setPixelRatio(quality === 'high' ? Math.min(window.devicePixelRatio, 2) : quality === 'medium' ? Math.min(window.devicePixelRatio, 1.25) : 0.8);
-  renderer.shadowMap.enabled = quality === 'high';
-  flashlight.castShadow = quality === 'high';
+  const scale = Math.max(.5, Math.min(1.25, Number(settings.renderScale) || .85));
+  if (Math.abs(renderer.getPixelRatio() - scale) > .001) renderer.setPixelRatio(scale);
+  const shadowsEnabled = settings.shadows !== 'off';
+  const shadowsChanged = renderer.shadowMap.enabled !== shadowsEnabled;
+  renderer.shadowMap.enabled = shadowsEnabled;
+  flashlight.castShadow = shadowsEnabled;
+  const shadowSize = settings.shadows === 'high' ? 1024 : 512;
+  if (flashlight.shadow.mapSize.x !== shadowSize) {
+    flashlight.shadow.mapSize.set(shadowSize, shadowSize);
+    flashlight.shadow.map?.dispose(); flashlight.shadow.map = null;
+  }
+  if (shadowsChanged) scene.traverse(o => {
+    if (!o.material) return;
+    for (const mat of (Array.isArray(o.material) ? o.material : [o.material])) mat.needsUpdate = true;
+  });
   renderer.toneMappingExposure = Number(settings.brightness);
+  scene.fog.far = Number(settings.distance); scene.fog.near = scene.fog.far * .55;
   camera.fov = Number(settings.fov); camera.updateProjectionMatrix();
   audio.setVolume(Number(settings.volume)); audio.setMusicVolume(Number(settings.music));
-  scene.traverse(o => { if (o.material) { const mats = Array.isArray(o.material) ? o.material : [o.material]; mats.forEach(m => m.needsUpdate = true); } });
+  $('grain').style.display = settings.grain ? '' : 'none';
+  $('fps-counter').style.display = settings.showFPS ? '' : 'none';
+  for (const key of Object.keys(defaults)) {
+    const input = $('setting-' + key);
+    if (input.type === 'checkbox') input.checked = Boolean(settings[key]); else input.value = settings[key];
+  }
+  for (const key of ['renderScale','volume','music']) $('value-'+key).value = Math.round(settings[key]*100)+'%';
+  $('value-distance').value = settings.distance+' м';
+  $('value-brightness').value = Number(settings.brightness).toFixed(2);
+  $('value-fov').value = settings.fov+'°';
   try { localStorage.setItem('horrror-settings', JSON.stringify(settings)); } catch { /* optional */ }
 }
+const presets = {
+  low: {renderScale:.65, shadows:'off', distance:28, grain:false},
+  medium: {renderScale:.85, shadows:'off', distance:38, grain:false},
+  high: {renderScale:1, shadows:'high', distance:55, grain:true},
+};
+const stringSettings = new Set(['quality','shadows']);
 for (const key of Object.keys(defaults)) {
   const input = $('setting-' + key);
-  input.value = settings[key];
-  input.addEventListener('input', () => { settings[key] = key === 'quality' ? input.value : Number(input.value); applySettings(); });
+  input.addEventListener('input', () => {
+    settings[key] = input.type === 'checkbox' ? input.checked : stringSettings.has(key) ? input.value : Number(input.value);
+    if (key === 'quality') Object.assign(settings, presets[settings.quality]);
+    applySettings();
+  });
 }
+$('btn-reset-settings').addEventListener('click', () => { settings = {...defaults}; applySettings(); });
+$('btn-fullscreen').addEventListener('click', async () => {
+  try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); }
+  catch { showToast('Полный экран недоступен в этом режиме.'); }
+});
 applySettings();
 function openSettings(from) { settingsReturn = from; audio.init(); audio.resume(); applySettings(); showOnly('settings'); }
 $('btn-settings').addEventListener('click', () => openSettings('menu'));
@@ -461,12 +507,25 @@ function openMap() {
   const labels = player.floor ? [['Спальня',-7,3],['Гостиная',7,3],['Комната',-7,-4],['Комната',7,-4],['Архив',-7,-11],['Кабинет',7,-11]] : [['Библиотека',-7,-9.3],['Архив',0,-9.3],['Детская',7,-9.3],['Спальня',-7,-2.2],['Ванная',0,-2.2],['Кухня',7,-2.2],['Гостиная',-8,1],['Прихожая',0,2],['Кабинет',8,1]];
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
   let marker;
-  if (!inventory.has('blueKey')) marker = player.floor === 0 ? [7,-4.5] : [0,5.8];
-  else if (!inventory.has('fuse')) marker = player.floor === 0 ? [-7,-12] : [0,5.8];
-  else if (!powerOn) marker = player.floor === 0 ? [-4,4.8] : [0,5.8];
-  else if (!inventory.has('redKey')) marker = player.floor === 1 ? [-7,-4] : [3,4.7];
-  else if (!doorUnlocked) marker = player.floor === 1 ? [7,-12] : [3,4.7];
-  else marker = player.floor === 0 ? [0,7.2] : [0,5.8];
+  if (!inventory.has('blueKey')) marker = player.floor === 0 ? [7,-4.5] : [1.1,1.3];
+  else if (!inventory.has('fuse')) marker = player.floor === 0 ? (world.doors.find(d => d.lock === 'blue').open ? [-7,-12] : [0,-8]) : [1.1,1.3];
+  else if (!powerOn) marker = player.floor === 0 ? [-4,4.8] : [1.1,1.3];
+  else if (!inventory.has('redKey')) marker = player.floor === 1 ? [-7,-4] : [1.1,6.1];
+  else if (!doorUnlocked) marker = player.floor === 1 ? [7,-12] : [1.1,6.1];
+  else marker = player.floor === 0 ? [0,7.2] : [1.1,1.3];
+  // Route treats doors that the player can unlock as passable and points to
+  // the first objective; the player still has to interact with each door.
+  const doorsByCollider = new Map(world.doors.map(d => [d.collider,d]));
+  const routeColliders = world.colliders.map(c => {
+    const door = doorsByCollider.get(c);
+    return door && (!door.lock || inventory.has(door.lock + 'Key')) ? {...c, disabled:true} : c;
+  });
+  const route = new NavigationGrid(routeColliders, player.floor).search(player.pos, {x:marker[0],z:marker[1]}).path;
+  if (route.length) {
+    g.strokeStyle = '#9fc3bc'; g.lineWidth = 3; g.setLineDash([5,5]); g.beginPath(); g.moveTo(x(player.pos.x), z(player.pos.z));
+    for (const point of route) g.lineTo(x(point.x), z(point.z));
+    g.stroke(); g.setLineDash([]);
+  }
   g.fillStyle = '#f5c74e'; g.beginPath(); g.arc(x(marker[0]), z(marker[1]), 8, 0, Math.PI*2); g.fill();
   g.fillStyle = '#fff'; g.beginPath(); g.arc(x(player.pos.x), z(player.pos.z), 7, 0, Math.PI*2); g.fill();
   g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(x(player.pos.x), z(player.pos.z)); g.lineTo(x(player.pos.x-Math.sin(player.yaw)*.65), z(player.pos.z-Math.cos(player.yaw)*.65)); g.stroke();
@@ -510,12 +569,12 @@ function updatePlayer(dt) {
     }
   }
 
-  const bobY = player.moving ? Math.sin(player.bobPhase) * 0.035 : 0;
+  const bobY = settings.bob && player.moving ? Math.sin(player.bobPhase) * 0.035 : 0;
   const eyeH = player.crouch ? 1.15 : player.eyeH;
   camera.position.set(player.pos.x, player.floor * 3.4 + eyeH + bobY, player.pos.z);
   viewTorch.visible = true;
-  viewTorch.rotation.z = player.moving ? Math.sin(player.bobPhase) * .025 : 0;
-  camera.rotation.set(player.pitch, player.yaw, player.moving ? Math.sin(player.bobPhase * 0.5) * 0.006 : 0);
+  viewTorch.rotation.z = settings.bob && player.moving ? Math.sin(player.bobPhase) * .025 : 0;
+  camera.rotation.set(player.pitch, player.yaw, settings.bob && player.moving ? Math.sin(player.bobPhase * 0.5) * 0.006 : 0);
 
   // фонарь
   flashlight.position.copy(camera.position);
@@ -574,36 +633,15 @@ function updatePlayer(dt) {
   }
 }
 
-// A* на сетке: монстр не проходит через стены и закрытые двери.
-function findPath(from, to) {
-  const step = .5, minX = -10.5, minZ = -15.5, width = 43, height = 47;
-  const index = (x, z) => z * width + x;
-  const coord = (p) => [Math.max(0, Math.min(width - 1, Math.round((p.x - minX) / step))), Math.max(0, Math.min(height - 1, Math.round((p.z - minZ) / step)))];
-  const position = (x, z) => new THREE.Vector3(minX + x * step, 0, minZ + z * step);
-  const blocked = (x, z) => {
-    const px = minX + x * step, pz = minZ + z * step;
-    return world.colliders.some(c => !c.disabled && (c.floor || 0) === monster.floor && px > c.minX - .28 && px < c.maxX + .28 && pz > c.minZ - .28 && pz < c.maxZ + .28);
-  };
-  const [sx, sz] = coord(from), [tx, tz] = coord(to);
-  const start = index(sx, sz), goal = index(tx, tz);
-  const queue = [start], prev = new Int32Array(width * height).fill(-1);
-  prev[start] = start;
-  let best = start, bestDistance = Infinity;
-  for (let head = 0; head < queue.length; head++) {
-    const current = queue[head], x = current % width, z = Math.floor(current / width);
-    const distance = Math.abs(x - tx) + Math.abs(z - tz);
-    if (distance < bestDistance) { best = current; bestDistance = distance; }
-    if (current === goal) break;
-    for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-      const nx = x + dx, nz = z + dz;
-      if (nx < 0 || nz < 0 || nx >= width || nz >= height || blocked(nx, nz)) continue;
-      const next = index(nx, nz); if (prev[next] !== -1) continue;
-      prev[next] = current; queue.push(next);
-    }
-  }
-  const path = [];
-  for (let current = best; current !== start && current !== -1; current = prev[current]) path.push(position(current % width, Math.floor(current / width)));
-  return path.reverse();
+// Rebuild walkability only when a door opens or closes.
+let navigationVersion = 0;
+const navigationCache = new Map();
+function navigationFor(floor) {
+  const cached = navigationCache.get(floor);
+  if (cached && cached.version === navigationVersion) return cached.grid;
+  const grid = new NavigationGrid(world.colliders, floor);
+  navigationCache.set(floor, {version:navigationVersion, grid});
+  return grid;
 }
 
 function updateMonster(dt) {
@@ -612,10 +650,12 @@ function updateMonster(dt) {
     if (awakenTimer >= 0) {
       awakenTimer -= dt;
       if (awakenTimer < 0) {
-        const candidates = [[0,-12],[-8,-10],[8,-10],[-8,2],[8,2]];
-        candidates.sort((a,b) => Math.hypot(b[0]-player.pos.x,b[1]-player.pos.z) - Math.hypot(a[0]-player.pos.x,a[1]-player.pos.z));
-        monster.pos.set(candidates[0][0], 0, candidates[0][1]);
-        monster.floor = 0; collide(monster.pos, .35, monster.floor);
+        monster.floor = 0;
+        const anchor = player.floor === 0 ? player.pos : {x: 0,z: 6.2};
+        const clear = new NavigationGrid(world.colliders, 0, 1.2);
+        const spawn = navigationFor(0).spawnAwayFrom(anchor, 6, clear);
+        if (!spawn) { awakenTimer = 3; return; }
+        monster.pos.set(spawn.x, 0, spawn.z);
         monster.active = true; monster.mode = 'patrol'; monster.pathTimer = 0;
         audio.monsterGrowl(); showToast('В глубине дома раздался рёв. Кто-то проснулся.', 5500);
       }
@@ -625,12 +665,23 @@ function updateMonster(dt) {
   if (upperTimer >= 0 && player.floor === 1) {
     upperTimer -= dt;
     if (upperTimer < 0) {
-      monster.floor = 1; monster.pos.set(0,0,5.8); monster.mode = 'patrol'; monster.pathTimer = 0;
+      const clear = new NavigationGrid(world.colliders, 1, 1.2);
+      const spawn = navigationFor(1).spawnAwayFrom(player.pos, 6, clear);
+      if (!spawn) { upperTimer = 5; return; }
+      monster.floor = 1; monster.pos.set(spawn.x,0,spawn.z); monster.mode = 'patrol'; monster.pathTimer = 0;
       audio.monsterGrowl(); showToast('Он поднялся на второй этаж!', 4000);
     }
   }
   world.monster.visible = monster.floor === player.floor;
   if (monster.floor !== player.floor) return;
+  for (const it of world.interactables) {
+    if (it.id !== 'door' || (it.floor || 0) !== monster.floor || it.door.open || it.door.lock) continue;
+    if (Math.hypot(monster.pos.x-it.pos.x, monster.pos.z-it.pos.z) < 1.15) {
+      it.door.open = true; it.door.collider.disabled = true;
+      it.door.hinge.rotation.y = it.door.baseAngle + Math.PI/2;
+      navigationVersion++; monster.pathTimer = 0; audio.doorCreak(); break;
+    }
+  }
   const toPlayer = new THREE.Vector3().subVectors(player.pos, monster.pos);
   const dist = toPlayer.length();
   const seesPlayer = dist < 9 && hasLOS(monster.pos, player.pos) && (player.flashlightOn && player.battery > 0 || dist < 4.5);
@@ -648,10 +699,14 @@ function updateMonster(dt) {
   const target = monster.mode === 'hunt' ? player.pos : new THREE.Vector3(patrol[monster.waypointIdx % patrol.length][0], 0, patrol[monster.waypointIdx % patrol.length][1]);
   if (monster.mode !== 'hunt' && monster.pos.distanceTo(target) < .9) { monster.waypointIdx++; monster.pathTimer = 0; }
   monster.pathTimer = (monster.pathTimer || 0) - dt;
-  if (monster.pathTimer <= 0) { monster.path = findPath(monster.pos, target); monster.pathTimer = monster.mode === 'hunt' ? 1 : 3; }
+  if (monster.pathTimer <= 0) {
+    const result = navigationFor(monster.floor).search(monster.pos, target);
+    monster.path = result.path; monster.pathTimer = monster.mode === 'hunt' ? 1.5 : 3;
+    if (!monster.path.length && monster.mode === 'patrol') { monster.waypointIdx++; monster.pathTimer = .3; }
+  }
   const next = monster.path?.[0];
   if (next) {
-    const direction = next.clone().sub(monster.pos); direction.y = 0;
+    const direction = new THREE.Vector3(next.x - monster.pos.x, 0, next.z - monster.pos.z);
     const distance = direction.length();
     if (distance < .14) monster.path.shift();
     else {
@@ -684,9 +739,18 @@ function updateFlicker(t) {
 // ---------- цикл ----------
 const clock = new THREE.Clock();
 let tvTimer = 0;
+let previousRenderTime = 0, fpsFrames = 0, fpsStart = performance.now();
 
-function loop() {
+function loop(now = performance.now()) {
   requestAnimationFrame(loop);
+  const cap = Number(settings.fpsCap);
+  if (cap > 0 && previousRenderTime && now - previousRenderTime < 1000 / cap - .5) return;
+  previousRenderTime = now;
+  fpsFrames++;
+  if (now - fpsStart >= 1000) {
+    if (settings.showFPS) $('fps-counter').textContent = 'FPS: ' + Math.round(fpsFrames * 1000 / (now - fpsStart));
+    fpsFrames = 0; fpsStart = now;
+  }
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
 
@@ -703,7 +767,7 @@ function loop() {
 
   updateFlicker(elapsed);
   tvTimer -= dt;
-  if (tvTimer <= 0) { updateTV(world.world, elapsed); tvTimer = 0.12; }
+  if (tvTimer <= 0 && state === GameState.PLAYING && player.floor === 0) { updateTV(world.world, elapsed); tvTimer = 1; }
 
   // покачивание страниц
   for (const p of world.pages) {

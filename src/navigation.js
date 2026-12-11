@@ -1,0 +1,63 @@
+// A compact, testable navigation grid. Static walls and furniture are rasterized
+// only after a door changes; searching never scans every collider per node.
+export class NavigationGrid {
+  constructor(colliders, floor, radius = .34, step = .25) {
+    this.minX = -10.5; this.minZ = -15.5; this.step = step;
+    this.width = 85; this.height = 93; this.floor = floor;
+    this.cells = new Uint8Array(this.width * this.height);
+    for (const c of colliders) {
+      if (c.disabled || (c.floor || 0) !== floor) continue;
+      const x0 = Math.max(0, Math.ceil((c.minX-radius-this.minX)/step));
+      const x1 = Math.min(this.width-1, Math.floor((c.maxX+radius-this.minX)/step));
+      const z0 = Math.max(0, Math.ceil((c.minZ-radius-this.minZ)/step));
+      const z1 = Math.min(this.height-1, Math.floor((c.maxZ+radius-this.minZ)/step));
+      for (let z=z0; z<=z1; z++) for (let x=x0; x<=x1; x++) this.cells[this.id(x,z)] = 1;
+    }
+  }
+  id(x,z) { return z*this.width+x; }
+  toCell(p) { return [Math.max(0,Math.min(this.width-1,Math.round((p.x-this.minX)/this.step))), Math.max(0,Math.min(this.height-1,Math.round((p.z-this.minZ)/this.step)))]; }
+  toPosition(id) { return { x:this.minX+(id%this.width)*this.step, z:this.minZ+Math.floor(id/this.width)*this.step }; }
+  nearest(p) {
+    const [cx,cz]=this.toCell(p);
+    if (!this.cells[this.id(cx,cz)]) return this.id(cx,cz);
+    for (let r=1; r<Math.max(this.width,this.height); r++) {
+      let best=-1, bestD=Infinity;
+      for (let z=Math.max(0,cz-r); z<=Math.min(this.height-1,cz+r); z++) for (let x=Math.max(0,cx-r); x<=Math.min(this.width-1,cx+r); x++) {
+        if (Math.abs(x-cx)!==r && Math.abs(z-cz)!==r) continue;
+        const id=this.id(x,z); if (this.cells[id]) continue;
+        const d=(x-cx)**2+(z-cz)**2; if (d<bestD) { best=id; bestD=d; }
+      }
+      if (best>=0) return best;
+    }
+    return -1;
+  }
+  search(from, target, collectAll = false) {
+    const start=this.nearest(from); if (start<0) return { path:[], reached:false, cells:[] };
+    const [tx,tz]=this.toCell(target);
+    const previous=new Int32Array(this.cells.length).fill(-1), queue=new Int32Array(this.cells.length);
+    let head=0,tail=0,best=start,bestDistance=Infinity; queue[tail++]=start; previous[start]=start;
+    while(head<tail) {
+      const id=queue[head++],x=id%this.width,z=Math.floor(id/this.width);
+      const d=(x-tx)**2+(z-tz)**2; if(d<bestDistance) {best=id;bestDistance=d;}
+      if (d === 0 && !collectAll) break;
+      for (const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const nx=x+dx,nz=z+dz; if(nx<0||nx>=this.width||nz<0||nz>=this.height) continue;
+        const n=this.id(nx,nz); if(this.cells[n]||previous[n]!==-1) continue;
+        previous[n]=id; queue[tail++]=n;
+      }
+    }
+    const path=[];
+    for(let id=best;id!==start;id=previous[id]) path.push(this.toPosition(id));
+    path.reverse();
+    return { path, reached:bestDistance<=2, cells:Array.from(queue.subarray(0,tail)), start, best };
+  }
+  // Spawn on the player's connected component, away from them and clear of furniture.
+  spawnAwayFrom(player, minimumDistance = 7, clearanceGrid = null) {
+    const result=this.search(player, player, true);
+    const options=result.cells.filter(id => !clearanceGrid || !clearanceGrid.cells[id]).map(id=>this.toPosition(id)).filter(p=>Math.hypot(p.x-player.x,p.z-player.z)>=minimumDistance);
+    if (!options.length) return null;
+    options.sort((a,b)=>Math.hypot(b.x-player.x,b.z-player.z)-Math.hypot(a.x-player.x,a.z-player.z));
+    // Pick from the far quarter instead of always appearing at a fixed point.
+    return options[Math.floor(Math.random()*Math.max(1,Math.ceil(options.length*.15)))];
+  }
+}

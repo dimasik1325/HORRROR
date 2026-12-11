@@ -86,3 +86,41 @@ test('quest route spans both floors and both locks guard the intended areas', ()
   assert.ok(reachable(world,1,0,5.8).some(([x,z]) => Math.hypot(x-exitKey.pos.x,z-exitKey.pos.z) < exitKey.radius));
   assert.ok(blueDoor);
 });
+
+test('monster spawns away from furniture and can travel in real floor layouts', async () => {
+  const {NavigationGrid} = await import('../src/navigation.js');
+  const world = buildWorld(new THREE.Scene());
+  for (const door of world.doors) door.collider.disabled = true;
+  for (const [floor, player] of [[0,{x:0,z:6.2}],[0,{x:9,z:-3}],[1,{x:0,z:1.1}]]) {
+    const nav = new NavigationGrid(world.colliders, floor);
+    const clearance = new NavigationGrid(world.colliders, floor, 1.2);
+    const spawn = nav.spawnAwayFrom(player, 6, clearance);
+    assert.ok(spawn, `floor ${floor}: no safe spawn`);
+    assert.ok(Math.hypot(spawn.x-player.x,spawn.z-player.z)>=6);
+    const [sx,sz] = clearance.toCell(spawn);
+    assert.equal(clearance.cells[clearance.id(sx,sz)],0);
+    const path = nav.search(spawn, player);
+    assert.ok(path.reached && path.path.length>2, `floor ${floor}: no movement path`);
+  }
+});
+
+
+test('stairs connect matching clear landings on both floors', () => {
+  const world = buildWorld(new THREE.Scene());
+  const lower = world.interactables.find(i => i.id === 'stairs' && !i.floor);
+  const upper = world.interactables.find(i => i.id === 'stairs' && i.floor === 1);
+  assert.equal(lower.pos.x, upper.pos.x);
+  assert.ok(upper.pos.z < lower.pos.z);
+  assert.ok(reachable(world,0,0,6.2).some(([x,z]) => Math.hypot(x-lower.pos.x,z-lower.pos.z) < lower.radius));
+  assert.ok(reachable(world,1,1.1,1.1).some(([x,z]) => Math.hypot(x-upper.pos.x,z-upper.pos.z) < upper.radius));
+});
+
+test('monster gets a clear reachable spawn even with initially closed doors', async () => {
+  const {NavigationGrid} = await import('../src/navigation.js');
+  const world = buildWorld(new THREE.Scene());
+  const player = {x:0,z:6.2};
+  const grid = new NavigationGrid(world.colliders,0);
+  const spawn = grid.spawnAwayFrom(player,6,new NavigationGrid(world.colliders,0,1.2));
+  assert.ok(spawn);
+  assert.ok(grid.search(spawn,player).reached);
+});

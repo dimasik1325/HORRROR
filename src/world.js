@@ -210,10 +210,15 @@ export function buildWorld(scene, quality = 'high') {
   floor.receiveShadow = true;
   world.add(floor);
 
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(HOUSE.maxX - HOUSE.minX, HOUSE.maxZ - HOUSE.minZ), M.ceiling);
-  ceil.rotation.x = Math.PI / 2;
-  ceil.position.y = HOUSE.wallH;
-  world.add(ceil);
+  // Opening above the staircase: the old full ceiling hid the top of the stairs.
+  function ceilingPanel(w, d, x, z) {
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, d), M.ceiling);
+    panel.rotation.x = Math.PI / 2; panel.position.set(x, HOUSE.wallH, z); world.add(panel);
+  }
+  ceilingPanel(11.4, 16, -5.3, 0);
+  ceilingPanel(9.2, 16, 6.4, 0);
+  ceilingPanel(1.4, 9.4, 1.1, -3.3);
+  ceilingPanel(1.4, 1.7, 1.1, 7.15);
   // Новое северное крыло: библиотека, архив и детская.
   const wingFloor = new THREE.Mesh(new THREE.PlaneGeometry(22, 8), M.floor);
   wingFloor.rotation.x = -Math.PI / 2; wingFloor.position.set(0, 0, -12); wingFloor.receiveShadow = true; world.add(wingFloor);
@@ -288,13 +293,16 @@ export function buildWorld(scene, quality = 'high') {
     hinge.position.set(x - (alongZ ? 0 : width / 2), 0, z - (alongZ ? width / 2 : 0));
     if (alongZ) hinge.rotation.y = -Math.PI / 2;
     const baseAngle = hinge.rotation.y;
-    box(width, 2.05, 0.08, M.door, width / 2, 1.025, 0, hinge);
+    const isBlue = x === 0 && z === -8;
+    const slabMat = isBlue ? new THREE.MeshStandardMaterial({color:0x284c5b, roughness:.8}) : M.door;
+    box(width, 2.05, 0.08, slabMat, width / 2, 1.025, 0, hinge);
+    if (isBlue) box(.18,.18,.10,new THREE.MeshBasicMaterial({color:0x54bdea}),width-.25,1.5,.06,hinge);
     box(0.07, 0.07, 0.09, M.metal, width - .14, 1, .06, hinge);
     world.add(hinge);
     const collider = addCollider(x, z, alongZ ? .16 : width, alongZ ? width : .16);
     const door = { hinge, baseAngle, collider, open: false, lock: (x === 0 && z === -8) ? 'blue' : null, floor: 0 };
     doors.push(door);
-    interactables.push({ id: 'door', door, pos: new THREE.Vector3(x, 0, z), label: 'Открыть / закрыть дверь', radius: 1.7 });
+    interactables.push({ id: 'door', door, pos: new THREE.Vector3(x, 0, z), label: isBlue ? 'Синяя дверь в северное крыло' : 'Открыть / закрыть дверь', radius: 1.7 });
   }
   interiorDoor(0, -8);
   interiorDoor(-3.5, -11.5, true);
@@ -395,14 +403,20 @@ export function buildWorld(scene, quality = 'high') {
     const g = new THREE.Group();
     g.position.set(x, 0, z); g.rotation.y = rotY;
     box(1.2, 2.0, 0.3, M.woodDark, 0, 1.0, 0, g);
-    for (let s = 0; s < 3; s++) {
-      for (let b = 0; b < 7; b++) {
-        const colors = [0x5a1f24, 0x2c3a4a, 0x4a3a1a, 0x3a4a2a, 0x555555];
-        const book = box(0.08, 0.28, 0.2, new THREE.MeshStandardMaterial({ color: colors[(s * 7 + b) % colors.length], roughness: 1 }),
-          -0.48 + b * 0.14, 0.45 + s * 0.55, 0.08, g);
-        book.rotation.z = (Math.random() - 0.5) * 0.12;
-      }
+    // One instanced draw instead of 21 separate book meshes and materials.
+    const books = new THREE.InstancedMesh(new THREE.BoxGeometry(.08,.28,.2),
+      new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}), 21);
+    const dummy = new THREE.Object3D();
+    const colors = [0x5a1f24, 0x2c3a4a, 0x4a3a1a, 0x3a4a2a, 0x555555];
+    for (let row=0; row<3; row++) for (let b=0; b<7; b++) {
+      const index=row*7+b;
+      dummy.position.set(-.48+b*.14,.45+row*.55,.08);
+      dummy.rotation.z=(Math.random()-.5)*.12;
+      dummy.updateMatrix(); books.setMatrixAt(index,dummy.matrix);
+      books.setColorAt(index,new THREE.Color(colors[index%colors.length]));
     }
+    books.instanceMatrix.needsUpdate = true;
+    g.add(books);
     world.add(g);
     addCollider(x, z, Math.abs(Math.sin(rotY)) > .7 ? .3 : 1.2, Math.abs(Math.sin(rotY)) > .7 ? 1.2 : .3);
     return g;
@@ -521,9 +535,9 @@ export function buildWorld(scene, quality = 'high') {
       new THREE.MeshBasicMaterial({ color: 0xffe8b0 }));
     bulb.position.y = -0.3;
     g.add(bulb);
-    const light = new THREE.PointLight(0xffd9a0, 6, 9, 1.8);
-    light.position.y = -0.35;
-    g.add(light);
+    // Lamp glow is visual only; dozens of global point lights made every
+    // fragment pay for lights from rooms and floors it cannot see.
+    const light = { intensity: 6 };
     world.add(g);
     if (flicker) flickerLights.push({ light, bulb, base: 6, seed: Math.random() * 100 });
     return g;
@@ -603,9 +617,7 @@ export function buildWorld(scene, quality = 'high') {
     const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.38), M.paper);
     paper.rotation.x = -0.4;
     g.add(paper);
-    const glow = new THREE.PointLight(0xc9b458, 1.2, 2.2, 2);
-    glow.position.y = 0.15;
-    g.add(glow);
+    const glow = { intensity: 1.2 }; // compatibility state, no extra GPU light
     world.add(g);
     pages.push({ group: g, paper, glow, pos: new THREE.Vector3(s.x, 0.85, s.z), taken: false, room: s.room, index: i });
     interactables.push({
@@ -630,12 +642,28 @@ export function buildWorld(scene, quality = 'high') {
   questItem('fuse','Взять предохранитель',-7,-12,0xffcc55,'fuse');
   box(.55,.7,.16,M.metal,-4.5,1.3,4.8,world);
   interactables.push({id:'breaker',label:'Электрощит: вставить предохранитель',pos:new THREE.Vector3(-4,0,4.8),radius:1.5,floor:0});
-  // The staircase changes floors only when interacted with (prevents clipping).
-  for (let i=0; i<8; i++) box(.9,.12,.28,M.woodDark,3.5,.1+i*.17,4.4-i*.28,world);
-  interactables.push({id:'stairs', label:'Подняться на 2-й этаж',pos:new THREE.Vector3(3,0,4.7),radius:1.5,floor:0});
-  interactables.push({id:'stairs', label:'Спуститься на 1-й этаж',pos:new THREE.Vector3(0,0,5.8),radius:1.5,floor:1});
+  // Aligned full-height staircase below a matching opening. E transitions
+  // between landings; it deliberately does not pretend to have slope physics.
+  for (let i=0; i<17; i++) {
+    const h = (i + 1) * .2;
+    box(1.2, h, .27, M.woodDark, 1.1, h/2, 6.1 - i*.28, world);
+  }
+  for (const x of [.42,1.78]) {
+    for (let i=0;i<5;i++) {
+      const z=6.1-i*1.12, y=.4+i*.8;
+      box(.08,.85,.08,M.woodDark,x,y,z,world);
+    }
+    const rail=box(.08,.08,5.0,M.woodLight,x,2.1,3.86,world);
+    rail.rotation.x = -.62;
+  }
+  interactables.push({id:'stairs', label:'Подняться по лестнице на 2-й этаж',pos:new THREE.Vector3(1.1,0,6.1),radius:1.5,floor:0});
+  interactables.push({id:'stairs', label:'Спуститься по лестнице на 1-й этаж',pos:new THREE.Vector3(1.1,0,1.3),radius:1.5,floor:1});
   const upper = buildUpper(world,colliders,interactables,doors);
   questItems.push(...upper.items);
+  // Cull the entire unused storey; neither its furniture nor lamps should be rendered.
+  const lower = new THREE.Group();
+  for (const child of [...world.children]) if (child !== upper.group) lower.add(child);
+  world.add(lower); upper.group.visible = false;
 
   // ----- точки патруля монстра -----
   const wp = [
@@ -676,7 +704,6 @@ export function buildWorld(scene, quality = 'high') {
   box(0.16, 0.05, 0.02, new THREE.MeshBasicMaterial({ color: 0x000000 }), 0, 2.28, 0.255, monster);
   monster.position.set(8, 0, 6.5);
   monster.visible = false;
-  const eerie = new THREE.PointLight(0x993333, 2.3, 5); eerie.position.set(0, 2.3, .4); monster.add(eerie);
   world.add(monster);
 
   // ----- экстерьер: земля, деревья, луна -----
@@ -711,10 +738,10 @@ export function buildWorld(scene, quality = 'high') {
   world.add(moon);
 
   // ----- свет -----
-  scene.add(new THREE.AmbientLight(0x1a2030, 0.55));
+  scene.add(new THREE.AmbientLight(0x8490a0, 0.85));
   const moonLight = new THREE.DirectionalLight(0x4a5a8a, 0.35);
   moonLight.position.set(-20, 30, -25);
-  moonLight.castShadow = quality === 'high';
+  moonLight.castShadow = false;
   moonLight.shadow.mapSize.set(1024, 1024);
   moonLight.shadow.camera.left = -20; moonLight.shadow.camera.right = 20;
   moonLight.shadow.camera.top = 20; moonLight.shadow.camera.bottom = -20;
@@ -801,7 +828,7 @@ export function buildWorld(scene, quality = 'high') {
     });
   });
 
-  return { colliders, flickerLights, pages, interactables, waypoints, monster, world, frontDoor, doors, questItems, upper, modelReady };
+  return { colliders, flickerLights, pages, interactables, waypoints, monster, world, frontDoor, doors, questItems, upper, lower, modelReady };
 }
 
 // анимация статики ТВ
