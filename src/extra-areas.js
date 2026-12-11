@@ -1,0 +1,115 @@
+import * as THREE from 'three';
+
+// Additional spaces use separate collision/render layers. Transfers are
+// explicit interactions, like the existing staircase, not physical slopes.
+export const AREA_NAMES = {0:'Этаж 1',1:'Этаж 2',2:'Подвал и мастерская',3:'Чердак',4:'Двор и гараж'};
+export const PORTALS = [
+  {from:0, to:2, x:3.6, z:2.1, destX:0, destZ:5.5, label:'Спуститься в подвал'},
+  {from:2, to:0, x:0, z:6.4, destX:3.6, destZ:2.1, label:'Вернуться в прихожую'},
+  {from:1, to:3, x:0, z:6.5, destX:0, destZ:5.5, label:'Подняться на чердак'},
+  {from:3, to:1, x:0, z:6.4, destX:0, destZ:5.7, label:'Спуститься на второй этаж'},
+  {from:0, to:4, x:-2.3, z:7, destX:0, destZ:5.5, label:'Открыть заднюю дверь', requiresOpen:true},
+  {from:4, to:0, x:0, z:6.4, destX:-2.3, destZ:6.6, label:'Вернуться в дом'},
+];
+export const RECORDINGS = [
+  {id:'rec-basement',floor:2,x:-6,z:-10,title:'Запись 1: Подвал',text:'Если ты слышишь это, я уже ушла. Папа прятал в подвале записи о Хранителе. Я нашла его мастерскую, но не нашла самого папу. Не верь голосу за стеной.'},
+  {id:'rec-attic',floor:3,x:6,z:-9,title:'Запись 2: Чердак',text:'На чердаке лежат наши фотографии. На одной из них за окном стоит человек, хотя в тот день во дворе никого не было. Мама сказала не показывать снимок отцу.'},
+  {id:'rec-yard',floor:4,x:6,z:-10,title:'Запись 3: Гараж',text:'Я пыталась выехать через гараж. Двигатель завёлся, но ворота были заперты снаружи. Я оставила здесь диктофон, чтобы ты не искал меня в машине.'},
+];
+export const BATTERIES = [
+  {id:'battery-kitchen',floor:0,x:9,z:-6},
+  {id:'battery-library',floor:0,x:-9,z:-12},
+  {id:'battery-upstairs',floor:1,x:8,z:4},
+  {id:'battery-basement',floor:2,x:6,z:-10},
+  {id:'battery-attic',floor:3,x:-6,z:-9},
+  {id:'battery-garage',floor:4,x:9.2,z:-12},
+];
+
+export function buildExtraAreas(scene, world) {
+  const groups = new Map(), pickups = [];
+  const materials = {
+    concrete:new THREE.MeshStandardMaterial({color:0x4e4b45,roughness:1}),
+    plaster:new THREE.MeshStandardMaterial({color:0x665c4e,roughness:1}),
+    timber:new THREE.MeshStandardMaterial({color:0x594334,roughness:.95}),
+    ground:new THREE.MeshStandardMaterial({color:0x343d31,roughness:1}),
+    metal:new THREE.MeshStandardMaterial({color:0x77746b,metalness:.55,roughness:.6}),
+    glow:new THREE.MeshBasicMaterial({color:0xc9ab69}),
+    water:new THREE.MeshStandardMaterial({color:0x506b71,roughness:.22,metalness:.35,transparent:true,opacity:.68}),
+    blue:new THREE.MeshStandardMaterial({color:0x5d9eb7,metalness:.45,roughness:.4}),
+  };
+  const level = (floor) => {
+    const group = new THREE.Group(); group.position.y=floor*3.4; scene.add(group); group.visible=false; groups.set(floor,group); return group;
+  };
+  function box(group,floor,x,z,w,h,d,mat,y=h/2,solid=false) {
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat); mesh.position.set(x,y,z); mesh.castShadow=true; mesh.receiveShadow=true; group.add(mesh);
+    if(solid) world.colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,floor});
+    return mesh;
+  }
+  function room(floor, base, wall) {
+    const g=level(floor);
+    box(g,floor,0,-4,22,.15,24,base,-.08);
+    if (floor !== 4) box(g,floor,0,-4,22,.15,24,wall,3.2);
+    box(g,floor,-10.85,-4,.3,3.2,24,wall,1.6,true);
+    box(g,floor,10.85,-4,.3,3.2,24,wall,1.6,true);
+    box(g,floor,0,-15.85,22,3.2,.3,wall,1.6,true);
+    box(g,floor,0,7.85,22,3.2,.3,wall,1.6,true);
+    return g;
+  }
+  const basement=room(2,materials.concrete,materials.concrete);
+  // Shallow flood water; the player can wade through it without getting stuck.
+  box(basement,2,-5,-10,10,.04,11,materials.water,.025);
+  // Doorway through partition connects cellar to the father's workshop.
+  for(const [z,d] of [[-12,8], [2,11]]) box(basement,2,1,z,.25,3.2,d,materials.plaster,1.6,true);
+  for(const [x,z] of [[-8,-10],[-6,-3],[6,-11],[6,-3]]) {
+    box(basement,2,x,z,2,.7,.9,materials.timber,.35,true);
+    box(basement,2,x,z,1.6,.08,.65,materials.metal,.73);
+  }
+  for(const [x,z] of [[-9,-14],[-9,-13],[-9,-12]]) box(basement,2,x,z,1.4,1.8,.7,materials.metal,.9,true);
+  // Pipe and valve are visual props, not hidden quest requirements.
+  const pipe=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,17,10),materials.metal); pipe.rotation.x=Math.PI/2; pipe.position.set(-9,2.8,-4); basement.add(pipe);
+  const valve=new THREE.Mesh(new THREE.TorusGeometry(.3,.04,8,18),materials.metal); valve.position.set(-9,1.8,-5); basement.add(valve);
+  const attic=room(3,materials.timber,materials.plaster);
+  for(const z of [-12,-6,0,6]) box(attic,3,0,z,21,.2,.22,materials.timber,2.8);
+  for(const [x,z] of [[-7,-10],[-5,-4],[5,-11],[7,-3],[-7,3],[7,3]]) {
+    box(attic,3,x,z,1.3,.9,1.1,materials.timber,.45,true);
+    box(attic,3,x,z,1.35,.08,1.15,materials.metal,.94);
+  }
+  const yard=room(4,materials.ground,materials.plaster);
+  const moon=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshBasicMaterial({color:0xaeb7c5})); moon.position.set(-6,12,-20); yard.add(moon);
+  // Garage occupies the back right; the wide opening is visibly unobstructed.
+  for(const [x,w] of [[2.25,4.5],[9.25,3.5]]) box(yard,4,x,-7,w,3.1,.22,materials.metal,1.55,true);
+  box(yard,4,7,-11.5,2.8,1.1,4,materials.metal,.65,true); // old car
+  for(const x of [5.8,8.2]) for(const z of [-13,-10]) {
+    const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,.18,12),materials.concrete); wheel.rotation.z=Math.PI/2; wheel.position.set(x,.35,z); yard.add(wheel);
+  }
+  for(const [x,z] of [[-8,-11],[-7,-5],[-8,2]]) {
+    box(yard,4,x,z,.35,2.3,.35,materials.timber,1.15,true);
+    const leaves=new THREE.Mesh(new THREE.ConeGeometry(1.2,2.2,8),materials.ground); leaves.position.set(x,2.4,z); yard.add(leaves);
+  }
+  // Lamps are emissive meshes, not additional expensive per-pixel lights.
+  for(const [floor,g] of groups) for(const [x,z] of [[-6,-8],[6,-8],[0,2]]) box(g,floor,x,z,.2,.06,.2,materials.glow,3.0);
+  function addPickup(spec,id,label,kind) {
+    const parent=spec.floor===0 ? world.lower : spec.floor===1 ? world.upper.group : groups.get(spec.floor);
+    const group=new THREE.Group(); group.position.set(spec.x,.8,spec.z); parent.add(group);
+    if(kind==='battery') {
+      const body=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,.28,10),materials.blue); body.rotation.z=Math.PI/2; group.add(body);
+    } else {
+      const body=new THREE.Mesh(new THREE.BoxGeometry(.35,.12,.22),materials.metal); group.add(body);
+      const button=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),materials.glow); button.position.set(0,.075,0); group.add(button);
+    }
+    const item={id,kind,label,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.65,floor:spec.floor,group,taken:false};
+    world.interactables.push(item); pickups.push(item);
+  }
+  for(const rec of RECORDINGS) addPickup(rec,rec.id,'Взять запись: '+rec.title,'recording');
+  for(const battery of BATTERIES) addPickup(battery,battery.id,'Взять батарейку','battery');
+  for(const p of PORTALS) {
+    const parent=p.from===0 ? world.lower : p.from===1 ? world.upper.group : groups.get(p.from);
+    const sign = new THREE.Group(); sign.position.set(p.x,0,p.z); parent.add(sign);
+    const panel=new THREE.Mesh(new THREE.BoxGeometry(p.requiresOpen ? 1.1 : .5,p.requiresOpen ? 2.0 : .6,.12),materials.metal);
+    panel.position.y=p.requiresOpen ? 1 : 1.4; sign.add(panel);
+    const mark=new THREE.Mesh(new THREE.BoxGeometry(.25,.08,.04),materials.glow); mark.position.set(0,p.requiresOpen ? 1.4 : 1.4,.08); sign.add(mark);
+    const entry={id:'portal',portal:p,label:p.label,pos:new THREE.Vector3(p.x,0,p.z),radius:1.25,floor:p.from,sign};
+    world.interactables.push(entry);
+  }
+  return {groups,pickups};
+}

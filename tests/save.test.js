@@ -18,3 +18,10 @@ test('older checkpoints without distraction count are still accepted',()=>{
   assert.ok(parse(sample()));
   const d=sample(); d.distractions=1; assert.equal(parse(d).distractions,1);
 });
+
+test('saves extra areas, collected items and difficulty; rejects invalid additions',()=>{
+  const d=sample(); d.player.floor=2; d.monster.floor=4; d.batteries=3; d.collectedExtras=['rec-basement','battery-garage']; d.difficulty='hard';
+  assert.deepEqual(parse(d),d);
+  d.batteries=4; assert.equal(parse(d),null); d.batteries=1; d.collectedExtras=['unknown']; assert.equal(parse(d),null);
+  d.collectedExtras=[]; d.player.floor=5; assert.equal(parse(d),null);
+});

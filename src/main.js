@@ -9,6 +9,8 @@ import { FramePacer } from './frame-pacer.js';
 import { SAVE_KEY, parseCheckpoint } from './save.js';
 import { HIDE_DURATION, HIDE_COOLDOWN, canEnterHiding, tickHiding } from './hiding.js';
 import { MAX_DISTRACTIONS, DISTRACTION_DURATION, DISTRACTION_COOLDOWN, distractionTarget, canInvestigateNoise, FLIGHT_DURATION, projectilePosition, stereoPan } from './distraction.js';
+import { AREA_NAMES, PORTALS, RECORDINGS, buildExtraAreas } from './extra-areas.js';
+import { INVENTORY_CAPACITY, difficultyConfig, addBattery, useBattery } from './gameplay.js';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 
 const canvas = document.getElementById('game-canvas');
@@ -18,13 +20,16 @@ const $ = (id) => document.getElementById(id);
 const GameState = { MENU: 'menu', PLAYING: 'playing', PAUSED: 'paused', DEAD: 'dead', WIN: 'win' };
 let state = GameState.MENU;
 let quality = 'high';
-const defaults = { quality:'medium', renderScale:.85, shadows:'off', distance:38, brightness:1.2, fpsCap:0, showFPS:true, grain:false, bob:true, invertY:false, volume:.55, music:.35, sensitivity:.0022, fov:72 };
+const defaults = { difficulty:'normal', scareLevel:'normal', quality:'medium', renderScale:.85, shadows:'off', distance:38, brightness:1.2, fpsCap:0, showFPS:true, grain:false, bob:true, invertY:false, volume:.55, music:.35, sensitivity:.0022, fov:72 };
 let settings = { ...defaults };
 try { const saved = JSON.parse(localStorage.getItem('horrror-settings') || '{}'); settings = { ...settings, ...saved }; if (!('renderScale' in saved)) settings.quality = 'medium'; } catch { /* defaults */ }
 let settingsReturn = 'menu';
 let awakenTimer = -1;
 let inventory = new Set();
 let powerOn = false;
+let batteries = 0;
+let backDoorOpen = false;
+let collectedExtras = new Set();
 let upperTimer = -1;
 let distractions = MAX_DISTRACTIONS, distractionCooldown = 0, noise = null, projectile = null;
 const triggeredScares = new Set();
@@ -96,6 +101,7 @@ camera.rotation.order = 'YXZ';
 
 scene.add(camera);
 const world = buildWorld(scene, quality);
+const extras = buildExtraAreas(scene, world);
 const audio = new HorrorAudio();
 // Reuse one mesh rather than allocating an object for each throw.
 const stone = new THREE.Mesh(new THREE.IcosahedronGeometry(.10, 1), new THREE.MeshStandardMaterial({color:0x827d73,roughness:1}));
@@ -131,6 +137,8 @@ const keys = {};
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.repeat) return;
+  if (e.code === 'KeyI' && state === GameState.PLAYING) { openInventory(); return; }
+  if (e.code === 'KeyB' && state === GameState.PLAYING) { consumeBattery(); return; }
   if (e.code === 'KeyJ' && state === GameState.PLAYING) { openJournal(); return; }
   if (e.code === 'KeyM' && state === GameState.PLAYING) { openMap(); return; }
   if (e.code === 'KeyF' && state === GameState.PLAYING) {
@@ -288,6 +296,27 @@ function tryInteract() {
   if (player.hidden) { setHiding(false); return; }
   const it = nearestInteractable();
   if (!it) return;
+  if (it.kind === 'battery') {
+    if (batteries >= INVENTORY_CAPACITY) { showToast('Инвентарь полон. Используй батарейку клавишей B.'); return; }
+    batteries=addBattery(batteries); collectedExtras.add(it.id); it.taken=true; it.group.visible=false;
+    $('battery-count').textContent=String(batteries); audio.pickup(); showToast('Батарейка найдена. B — использовать.'); return;
+  }
+  if (it.kind === 'recording') {
+    collectedExtras.add(it.id); it.taken=true; it.group.visible=false; audio.pickup();
+    showToast('Запись сестры найдена. Открой дневник клавишей J.',5000); return;
+  }
+  if (it.id === 'portal') {
+    const p=it.portal;
+    if (p.requiresOpen && !backDoorOpen) {
+      backDoorOpen=true; it.label='Выйти во двор'; it.sign.rotation.y=Math.PI/2;
+      audio.doorCreak(); showToast('Задняя дверь открыта. Нажми E ещё раз, чтобы выйти во двор.',4500); return;
+    }
+    player.floor=p.to; player.pos.set(p.destX,0,p.destZ); player.yaw=0;
+    updateFloorVisibility(); upperTimer=monster.floor !== player.floor ? difficultyConfig(settings.difficulty).follow : -1;
+    audio.doorCreak(); updateObjective();
+    showToast(AREA_NAMES[player.floor] + '. Найди записи и батарейки; возвращайся через отмеченный выход.',5000);
+    return;
+  }
   if (it.id === 'hide') {
     const sameFloor = monster.floor === player.floor;
     const reason = canEnterHiding({cooldown:player.hideCooldown, monsterActive:monster.active, sameFloor,
@@ -331,7 +360,7 @@ function tryInteract() {
     player.yaw = player.floor ? 0 : Math.PI;
     // The creature follows after a delay, in either direction. Returning
     // downstairs must not strand it upstairs for the remainder of the game.
-    upperTimer = monster.floor !== player.floor ? 35 : -1;
+    upperTimer = monster.floor !== player.floor ? difficultyConfig(settings.difficulty).follow : -1;
     if (player.floor === 1 && !triggeredScares.has('upstairs')) { triggeredScares.add('upstairs'); scare('shadow'); }
     audio.doorCreak(); updateObjective();
     showToast(player.floor ? 'Второй этаж. Сначала найди красный ключ в комнате слева.' : 'Первый этаж. Выход — в прихожей.', 5000); return;
@@ -372,22 +401,23 @@ function updateObjective() {
   else if (!inventory.has('redKey')) objective = '4. Поднимись на второй этаж и найди красный ключ слева.';
   else if (!doorUnlocked) objective = '5. Открой северный кабинет красным ключом и возьми ключ от выхода.';
   else objective = '6. Вернись на первый этаж и открой входную дверь.';
-  $('pages-count').textContent = `Этаж ${player.floor + 1}  ·  Записи: ${pagesTaken} / ${world.pages.length} (необязательно)`;
+  $('pages-count').textContent = `${AREA_NAMES[player.floor]}  ·  Записи: ${pagesTaken} / ${world.pages.length} (необязательно)`;
   $('objective-text').textContent = objective;
 }
 function scare(type) {
   if (triggeredScares.has(type)) return;
   triggeredScares.add(type);
+  if (settings.scareLevel === 'off') return;
   const el = $('event-scare');
   el.textContent = type === 'shadow' ? 'ОН УЖЕ ЗДЕСЬ' : type === 'static' ? 'НЕ ОБОРАЧИВАЙСЯ' : 'Я ВИЖУ ТЕБЯ';
   el.dataset.kind = type; el.classList.remove('hidden'); audio.whisper();
-  setTimeout(() => el.classList.add('hidden'), type === 'face' ? 900 : 600);
+  setTimeout(() => el.classList.add('hidden'), settings.scareLevel === 'high' ? 1300 : (type === 'face' ? 900 : 600));
 }
 
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 function showOnly(id) {
-  ['menu', 'help', 'settings', 'journal', 'map-screen', 'credits', 'pause', 'death', 'win', 'loading'].forEach((x) => { if (x !== id) hide(x); });
+  ['menu', 'help', 'settings', 'journal', 'inventory-screen', 'map-screen', 'credits', 'pause', 'death', 'win', 'loading'].forEach((x) => { if (x !== id) hide(x); });
   if (id) show(id);
 }
 
@@ -401,7 +431,7 @@ function startGame() {
   player.flashlightOn = true; player.crouch = false; player.hidden = false; player.breath = HIDE_DURATION; player.hideCooldown = 0;
   $('hiding-mask').classList.add('hidden'); $('hiding-status').classList.add('hidden'); $('crosshair').classList.remove('hidden');
   Object.keys(keys).forEach(k => { keys[k] = false; });
-  awakenTimer = 55; upperTimer = -1; distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; projectile = null; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
+  awakenTimer = difficultyConfig(settings.difficulty).awaken; upperTimer = -1; backDoorOpen=false; resetBackDoor(); batteries=0; collectedExtras=new Set(); $('battery-count').textContent='0'; extras.pickups.forEach(item=>{item.taken=false;item.group.visible=true;}); distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; projectile = null; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
   world.questItems.forEach(item => { item.taken = false; item.group.visible = true; });
   world.doors.forEach(d => { d.open = false; d.collider.disabled = false; d.hinge.rotation.y = d.baseAngle; });
   pagesTaken = 0; doorUnlocked = false;
@@ -457,6 +487,7 @@ function winGame() {
 
 function jumpscare() {
   if (state !== GameState.PLAYING) return;
+  if (settings.scareLevel === 'off') { die('Он нашёл тебя.'); return; }
   state = GameState.DEAD;
   const j = $('jumpscare');
   j.style.opacity = '1';
@@ -467,7 +498,7 @@ function jumpscare() {
     $('damage-flash').style.opacity = '0';
     state = GameState.PLAYING;
     die('Он был слишком близко. Его лицо — последнее, что ты увидел.');
-  }, 900);
+  }, settings.scareLevel === 'high' ? 1300 : 900);
 }
 
 function getCheckpoint() {
@@ -485,7 +516,7 @@ function saveCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
   try {
     if (!parseCheckpoint(JSON.stringify(snapshot),world.doors.length,world.pages.length)) throw new Error('invalid checkpoint');
@@ -503,6 +534,11 @@ function continueCheckpoint() {
   player.stamina=p.stamina; player.sanity=p.sanity; player.battery=p.battery;
   player.flashlightOn=p.flashlightOn; player.crouch=p.crouch;
   inventory=new Set(saved.inventory); powerOn=saved.powerOn;
+  backDoorOpen=saved.backDoorOpen ?? false; resetBackDoor();
+  batteries=saved.batteries ?? 0; collectedExtras=new Set(saved.collectedExtras ?? []);
+  extras.pickups.forEach(item=>{item.taken=collectedExtras.has(item.id); item.group.visible=!item.taken;});
+  $('battery-count').textContent=String(batteries);
+  if (saved.difficulty) { settings.difficulty=saved.difficulty; applySettings(); }
   distractions=saved.distractions ?? MAX_DISTRACTIONS; distractionCooldown=0; noise=null; projectile=null; stone.visible=false; $('distraction-count').textContent=String(distractions);
   doorUnlocked=inventory.has('exitKey');
   awakenTimer=saved.awakenTimer; upperTimer=saved.upperTimer;
@@ -533,9 +569,15 @@ $('btn-retry').addEventListener('click', startGame);
 $('btn-death-menu').addEventListener('click', () => { state = GameState.MENU; showOnly('menu'); });
 $('btn-again').addEventListener('click', startGame);
 $('btn-win-menu').addEventListener('click', () => { state = GameState.MENU; showOnly('menu'); });
+function resetBackDoor() {
+  const entry=world.interactables.find(i=>i.id==='portal' && i.portal.requiresOpen);
+  entry.label=backDoorOpen ? 'Выйти во двор' : 'Открыть заднюю дверь';
+  entry.sign.rotation.y=backDoorOpen ? Math.PI/2 : 0;
+}
 function updateFloorVisibility() {
   world.lower.visible = player.floor === 0;
   world.upper.group.visible = player.floor === 1;
+  for (const [floor,group] of extras.groups) group.visible = player.floor === floor;
 }
 function applySettings() {
   quality = settings.quality;
@@ -575,7 +617,7 @@ const presets = {
   medium: {renderScale:.85, shadows:'off', distance:38, grain:false},
   high: {renderScale:1, shadows:'high', distance:55, grain:true},
 };
-const stringSettings = new Set(['quality','shadows']);
+const stringSettings = new Set(['quality','shadows','difficulty','scareLevel']);
 for (const key of Object.keys(defaults)) {
   const input = $('setting-' + key);
   input.addEventListener('input', () => {
@@ -598,6 +640,42 @@ $('btn-exit').addEventListener('click', () => {
   if (window.gameApp) window.gameApp.quit();
   else { $('btn-exit').textContent = 'Закройте вкладку браузера'; }
 });
+const inventoryLabels={blueKey:'Синий ключ',fuse:'Предохранитель',redKey:'Красный ключ',exitKey:'Ключ выхода'};
+function refreshInventory() {
+  const keyNames=[...inventory].map(id=>inventoryLabels[id] || id);
+  $('inventory-content').textContent=`Ячейки: ${batteries} / ${INVENTORY_CAPACITY} — батарейки. Связка: ${keyNames.length ? keyNames.join(', ') : 'пуста'}. Камни: ${distractions}.`;
+  $('battery-count').textContent=String(batteries);
+}
+function consumeBattery() {
+  if (player.hidden) { showToast('Сначала выйди из укрытия.'); return; }
+  const result=useBattery(batteries,player.battery);
+  if (!result.used) { showToast(batteries ? 'Фонарь почти полностью заряжен.' : 'Нет запасных батареек.'); return; }
+  batteries=result.count; player.battery=result.charge; audio.pickup(); refreshInventory();
+  showToast('Батарейка использована: заряд +50%.');
+}
+function openInventory() {
+  state=GameState.PAUSED; document.exitPointerLock?.(); audio.stopHeartbeat(); refreshInventory(); showOnly('inventory-screen');
+}
+$('btn-use-battery').addEventListener('click',()=>{ consumeBattery(); refreshInventory(); });
+$('btn-inventory-back').addEventListener('click',()=>{ hide('inventory-screen'); resumeGame(); });
+function stopRecording() { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }
+function playRecording(record) {
+  const status=$('recording-status');
+  if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+    status.textContent='Озвучивание недоступно; текст записи показан ниже.'; return;
+  }
+  stopRecording();
+  const utterance=new SpeechSynthesisUtterance(record.text); utterance.lang='ru-RU'; utterance.rate=.9;
+  utterance.volume=Math.max(0,Math.min(1,Number(settings.volume)));
+  const voices=window.speechSynthesis.getVoices();
+  const russian=voices.find(v=>v.lang.toLowerCase().startsWith('ru'));
+  if(russian) utterance.voice=russian;
+  status.textContent=russian ? 'Воспроизводится: '+record.title : 'Воспроизведение системным голосом; русский голос может отсутствовать.';
+  utterance.onend=()=>{status.textContent='Запись закончилась.';};
+  utterance.onerror=()=>{status.textContent='Не удалось воспроизвести запись. Текст доступен ниже.';};
+  window.speechSynthesis.speak(utterance);
+}
+$('btn-stop-recording').addEventListener('click',()=>{stopRecording(); $('recording-status').textContent='Воспроизведение остановлено.';});
 function openJournal() {
   state = GameState.PAUSED;
   document.exitPointerLock?.();
@@ -607,10 +685,18 @@ function openJournal() {
     if (!p.taken) return;
     const entry = document.createElement('p'); entry.textContent = story[i]; list.appendChild(entry);
   });
-  if (!pagesTaken) list.textContent = 'Пока не найдено ни одной записи.';
+  if (!pagesTaken) list.textContent = 'Пока не найдено ни одной страницы.';
+  const records=$('recordings-list'); records.replaceChildren(); $('recording-status').textContent='';
+  for (const record of RECORDINGS.filter(r=>collectedExtras.has(r.id))) {
+    const section=document.createElement('section'); const heading=document.createElement('h3'); heading.textContent=record.title;
+    const text=document.createElement('p'); text.textContent=record.text;
+    const button=document.createElement('button'); button.className='btn small'; button.textContent='Слушать'; button.addEventListener('click',()=>playRecording(record));
+    section.append(heading,text,button); records.append(section);
+  }
+  if (!records.children.length) records.textContent='Диктофонные записи пока не найдены.';
   showOnly('journal');
 }
-$('btn-journal-back').addEventListener('click', () => { hide('journal'); resumeGame(); });
+$('btn-journal-back').addEventListener('click', () => { stopRecording(); hide('journal'); resumeGame(); });
 function openMap() {
   state = GameState.PAUSED; document.exitPointerLock?.(); audio.stopHeartbeat();
   const c = $('map-canvas'), g = c.getContext('2d');
@@ -628,6 +714,7 @@ function openMap() {
   }
   g.font = '15px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#dfd2bb';
   const labels = player.floor ? [['Спальня',-7,3],['Гостиная',7,3],['Комната',-7,-4],['Комната',7,-4],['Архив',-7,-11],['Кабинет',7,-11]] : [['Библиотека',-7,-9.3],['Архив',0,-9.3],['Детская',7,-9.3],['Спальня',-7,-2.2],['Ванная',0,-2.2],['Кухня',7,-2.2],['Гостиная',-8,1],['Прихожая',0,2],['Кабинет',8,1]];
+  if (player.floor >= 2) labels.splice(0,labels.length,...(player.floor===2 ? [['Подвал',-6,-8],['Мастерская',6,-8]] : player.floor===3 ? [['Чердак',0,-8]] : [['Двор',-5,0],['Гараж',6,-11]]));
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
   let marker;
   if (!inventory.has('blueKey')) marker = player.floor === 0 ? [7,-4.5] : [1.1,1.3];
@@ -636,6 +723,7 @@ function openMap() {
   else if (!inventory.has('redKey')) marker = player.floor === 1 ? [-7,-4] : [1.1,6.1];
   else if (!doorUnlocked) marker = player.floor === 1 ? [7,-12] : [1.1,6.1];
   else marker = player.floor === 0 ? [0,7.2] : [1.1,1.3];
+  if (player.floor >= 2) { const exit=PORTALS.find(p=>p.from===player.floor); marker=[exit.x,exit.z]; }
   // Route treats doors that the player can unlock as passable and points to
   // the first objective; the player still has to interact with each door.
   const doorsByCollider = new Map(world.doors.map(d => [d.collider,d]));
@@ -692,6 +780,8 @@ function updatePlayer(dt) {
     player.stamina = Math.min(100, player.stamina + 14 * dt);
   }
 
+  if (player.floor === 2 && player.pos.x < 0 && player.pos.z < -4.5) speed *= .75;
+
   const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
   const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
   const move = new THREE.Vector3();
@@ -733,7 +823,7 @@ function updatePlayer(dt) {
     flashlight.intensity = intensity;
   } else {
     flashlight.intensity = 0;
-    player.battery = Math.min(100, player.battery + 7 * dt);
+    player.battery = Math.min(100, player.battery + 1.5 * dt);
   }
 
   // рассудок
@@ -834,8 +924,9 @@ function updateMonster(dt) {
   }
   const toPlayer = new THREE.Vector3().subVectors(player.pos, monster.pos);
   const dist = toPlayer.length();
-  const seesPlayer = !player.hidden && dist < 9 && hasLOS(monster.pos, player.pos) && (player.flashlightOn && player.battery > 0 || dist < 4.5);
-  const hearsPlayer = !player.hidden && player.running && player.moving && dist < 5 && hasLOS(monster.pos, player.pos);
+  const difficulty = difficultyConfig(settings.difficulty);
+  const seesPlayer = !player.hidden && dist < difficulty.sight && hasLOS(monster.pos, player.pos) && (player.flashlightOn && player.battery > 0 || dist < 4.5);
+  const hearsPlayer = !player.hidden && player.running && player.moving && dist < difficulty.hearing && hasLOS(monster.pos, player.pos);
   monster.graceTimer = Math.max(0, (monster.graceTimer || 0) - dt);
   if ((seesPlayer || hearsPlayer) && monster.graceTimer <= 0) {
     if (monster.mode !== 'hunt') { monster.chaseTime = 0; audio.monsterGrowl(); showToast('Он заметил тебя! Прячься за дверью.', 3000); }
@@ -868,7 +959,7 @@ function updateMonster(dt) {
     if (distance < .14) monster.path.shift();
     else {
       direction.normalize();
-      const speed = monster.mode === 'hunt' ? (monster.enraged ? 2.6 : 2.15) : 1.05;
+      const speed = (monster.mode === 'hunt' ? (monster.enraged ? 2.6 : 2.15) : 1.05) * difficulty.speed;
       monster.pos.addScaledVector(direction, Math.min(distance, speed * dt));
       collide(monster.pos, .27, monster.floor);
       world.monster.rotation.y = Math.atan2(direction.x, direction.z);

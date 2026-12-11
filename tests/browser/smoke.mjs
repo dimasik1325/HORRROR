@@ -20,6 +20,8 @@ try {
   await page.locator('#setting-quality').selectOption('low');
   assert.equal(await page.locator('#setting-renderScale').inputValue(),'0.65');
   await page.locator('#setting-showFPS').check();
+  await page.locator('#setting-difficulty').selectOption('easy');
+  await page.locator('#setting-scareLevel').selectOption('off');
   await page.locator('#btn-settings-back').click();
   await page.locator('#btn-play').click();
   await page.locator('#hud:not(.hidden)').waitFor();
@@ -66,23 +68,56 @@ try {
   // Exercise each real quest interaction in the browser. Reposition only by
   // editing a valid checkpoint between actions; the inventory, locks and power
   // are never fabricated, so every stage depends on the previous one.
-  async function checkpointAt(x,z) {
+  async function checkpointAt(x,z,overrides={}) {
     await page.evaluate(() => document.exitPointerLock());
     await page.locator('#pause:not(.hidden)').waitFor();
     await page.locator('#btn-save').click();
     await page.getByText('Игра сохранена на этом устройстве.').waitFor();
     const snapshot=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
-    snapshot.player.x=x; snapshot.player.z=z;
+    snapshot.player.x=x; snapshot.player.z=z; Object.assign(snapshot.player,overrides);
     await page.evaluate(data=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(data)),snapshot);
     await page.locator('#btn-quit').click();
     await page.locator('#btn-continue').click();
     await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   }
-  async function interactWith(x,z,label) {
-    await checkpointAt(x,z);
+  async function interactWith(x,z,label,overrides={}) {
+    await checkpointAt(x,z,overrides);
     await page.locator('#prompt').filter({hasText:label}).waitFor({timeout:15000});
     await page.keyboard.press('KeyE');
   }
+  // Visit the new optional spaces using their actual transition interactions.
+  await interactWith(3.6,2.1,'Спуститься в подвал');
+  await page.locator('#pages-count').filter({hasText:'Подвал и мастерская'}).waitFor();
+  await interactWith(-6,-9.3,'Взять запись');
+  await page.keyboard.press('KeyJ');
+  await page.locator('#journal:not(.hidden)').waitFor();
+  await page.getByText('Запись 1: Подвал').waitFor();
+  await page.evaluate(() => {
+    window.__narrated=[];
+    window.speechSynthesis.speak = utterance => window.__narrated.push(utterance.text);
+    window.speechSynthesis.cancel = () => {};
+  });
+  await page.getByRole('button',{name:'Слушать'}).click();
+  assert.ok((await page.evaluate(()=>window.__narrated[0])).includes('Если ты слышишь'));
+  await page.locator('#btn-journal-back').click();
+  await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await interactWith(6,-9.8,'Взять батарейку',{battery:20});
+  await page.keyboard.press('KeyI');
+  await page.locator('#inventory-screen:not(.hidden)').waitFor();
+  await page.locator('#inventory-content').filter({hasText:'1 / 3'}).waitFor();
+  await page.locator('#btn-use-battery').click();
+  await page.locator('#inventory-content').filter({hasText:'0 / 3'}).waitFor();
+  await page.locator('#btn-inventory-back').click();
+  await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await interactWith(0,5.8,'Вернуться в прихожую');
+  await page.locator('#pages-count').filter({hasText:'Этаж 1'}).waitFor();
+  await interactWith(-2.3,7,'Открыть заднюю дверь');
+  await page.locator('#prompt').filter({hasText:'Выйти во двор'}).waitFor();
+  await page.keyboard.press('KeyE');
+  await page.locator('#pages-count').filter({hasText:'Двор и гараж'}).waitFor();
+  await interactWith(6,-9.1,'Взять запись');
+  await interactWith(0,5.8,'Вернуться в дом');
+  await page.locator('#pages-count').filter({hasText:'Этаж 1'}).waitFor();
   await interactWith(7,-3.55,'Взять синий ключ');
   await page.locator('#objective-text').filter({hasText:'синюю дверь'}).waitFor();
   await interactWith(0,-7,'Синяя дверь');
@@ -92,6 +127,11 @@ try {
   await interactWith(-3.3,4.8,'Электрощит');
   await page.locator('#objective-text').filter({hasText:'второй этаж'}).waitFor();
   await interactWith(1.1,6,'Подняться по лестнице');
+  await page.locator('#pages-count').filter({hasText:'Этаж 2'}).waitFor();
+  await interactWith(0,6.5,'Подняться на чердак');
+  await page.locator('#pages-count').filter({hasText:'Чердак'}).waitFor();
+  await interactWith(6,-9,'Взять запись');
+  await interactWith(0,5.8,'Спуститься на второй этаж');
   await page.locator('#pages-count').filter({hasText:'Этаж 2'}).waitFor();
   await interactWith(-7,-5,'Взять красный ключ');
   await page.locator('#objective-text').filter({hasText:'красным ключом'}).waitFor();
@@ -103,7 +143,7 @@ try {
   await interactWith(0,7,'Парадная дверь');
   await page.locator('#win:not(.hidden)').waitFor();
   assert.deepEqual(errors,[]);
-  console.log('Browser smoke test passed: menu, settings, movement, saving, continue, distractions, hiding and the full quest interaction sequence.');
+  console.log('Browser smoke test passed: menu, settings, movement, saving, difficulty, inventory, extras, narration controls and quest interactions.');
 } catch (error) {
   console.error('::error::' + String(error.stack || error).replaceAll('\n','%0A'));
   process.exitCode = 1;

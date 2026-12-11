@@ -1,0 +1,45 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
+import {buildWorld} from '../src/world.js';
+import {buildExtraAreas,PORTALS,RECORDINGS,BATTERIES} from '../src/extra-areas.js';
+import {NavigationGrid} from '../src/navigation.js';
+import {addBattery,useBattery,INVENTORY_CAPACITY,difficultyConfig} from '../src/gameplay.js';
+const ctx=new Proxy({}, {get:(_,p)=>p==='createImageData'?()=>({data:new Uint8Array()}):()=>{},set:()=>true});
+globalThis.document={createElement:()=>({getContext:()=>ctx})};
+GLTFLoader.prototype.load=function(){}; FBXLoader.prototype.load=function(){};
+function makeWorld(){const scene=new THREE.Scene();const world=buildWorld(scene);const extras=buildExtraAreas(scene,world);for(const door of world.doors) door.collider.disabled=true;return {world,extras};}
+
+test('all extra areas have a safe return and reachable items',()=>{
+  const {world}=makeWorld();
+  for(const floor of [2,3,4]) {
+    const entry=PORTALS.find(p=>p.to===floor), exit=PORTALS.find(p=>p.from===floor);
+    const grid=new NavigationGrid(world.colliders,floor);
+    const start={x:entry.destX,z:entry.destZ};
+    const [x,z]=grid.toCell(start);
+    assert.equal(grid.cells[grid.id(x,z)],0,`floor ${floor}: arrival blocked`);
+    const reachable=grid.search(start,start,true).cells.map(id=>grid.toPosition(id));
+    for (const item of [{x:exit.x,z:exit.z,id:'exit',radius:1.25},...world.interactables.filter(v=>(v.kind==='recording'||v.kind==='battery')&&v.floor===floor).map(v=>({x:v.pos.x,z:v.pos.z,id:v.id,radius:v.radius}))]) {
+      assert.ok(reachable.some(p=>Math.hypot(p.x-item.x,p.z-item.z)<item.radius),`${item.id} unreachable`);
+    }
+  }
+});
+test('entry and return points are not embedded in solid furniture',()=>{
+  const {world}=makeWorld();
+  for(const p of PORTALS) {
+    const grid=new NavigationGrid(world.colliders,p.to);
+    const [x,z]=grid.toCell({x:p.destX,z:p.destZ});
+    assert.equal(grid.cells[grid.id(x,z)],0,`${p.label} arrival blocked`);
+  }
+});
+test('inventory capacity, battery consumption and difficulties',()=>{
+  let count=0;for(let i=0;i<10;i++)count=addBattery(count);
+  assert.equal(count,INVENTORY_CAPACITY);
+  assert.deepEqual(useBattery(count,40),{count:2,charge:90,used:true});
+  assert.equal(useBattery(1,100).used,false); assert.equal(useBattery(0,10).used,false);
+  assert.ok(difficultyConfig('easy').awaken>difficultyConfig('hard').awaken);
+  assert.ok(difficultyConfig('hard').speed>difficultyConfig('easy').speed);
+  assert.equal(RECORDINGS.length,3);assert.equal(BATTERIES.length,6);
+});
