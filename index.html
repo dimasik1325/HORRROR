@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HORRROR — Дом на холме</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Courier New', monospace; }
+    #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+    /* ---------- overlays ---------- */
+    .overlay {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center;
+      z-index: 20; color: #d8d3c3; padding: 24px;
+    }
+    .hidden { display: none !important; }
+
+    #menu {
+      background:
+        radial-gradient(ellipse at 50% 30%, rgba(60,10,10,.55), transparent 60%),
+        linear-gradient(#050505, #0a0806 60%, #000);
+    }
+    #menu h1 {
+      font-size: clamp(48px, 10vw, 110px); letter-spacing: .18em; color: #a31212;
+      text-shadow: 0 0 30px rgba(163,18,18,.7), 0 0 90px rgba(163,18,18,.35);
+      animation: flicker 4s infinite;
+    }
+    #menu h2 { font-weight: normal; font-size: clamp(14px, 2.4vw, 20px); color: #8f8a7a; margin-top: 6px; letter-spacing: .3em; }
+    #menu .story { max-width: 620px; margin: 26px auto 8px; line-height: 1.7; font-size: 15px; color: #b9b3a2; }
+    #menu .story b { color: #e8e2cf; }
+    .btn {
+      display: inline-block; margin: 10px 6px 0; padding: 14px 42px; cursor: pointer;
+      background: transparent; border: 1px solid #6b1a1a; color: #e8e2cf;
+      font-family: inherit; font-size: 17px; letter-spacing: .2em; text-transform: uppercase;
+      transition: all .2s;
+    }
+    .btn:hover { background: #6b1a1a; color: #fff; box-shadow: 0 0 24px rgba(163,18,18,.5); }
+    .btn.small { padding: 9px 22px; font-size: 13px; }
+    #menu .controls-grid {
+      display: grid; grid-template-columns: auto auto; gap: 4px 18px; margin-top: 22px;
+      font-size: 13px; color: #8f8a7a; text-align: left;
+    }
+    #menu .controls-grid b { color: #d8d3c3; text-align: right; }
+    #menu .foot { margin-top: 26px; font-size: 12px; color: #5d594e; max-width: 640px; line-height: 1.6; }
+    #menu .foot a { color: #9a917c; }
+
+    #pause, #death, #win, #help { background: rgba(0,0,0,.86); backdrop-filter: blur(3px); }
+    #death h1, #win h1 { font-size: clamp(36px, 7vw, 72px); letter-spacing: .2em; }
+    #death h1 { color: #a31212; text-shadow: 0 0 40px rgba(163,18,18,.8); }
+    #win h1 { color: #c9b458; text-shadow: 0 0 40px rgba(201,180,88,.6); }
+    #death p, #win p, #pause p, #help p { margin: 14px 0 8px; color: #b9b3a2; line-height: 1.7; max-width: 560px; }
+    #help .controls-grid { display: grid; grid-template-columns: auto auto; gap: 6px 18px; margin: 14px 0; font-size: 14px; color: #8f8a7a; text-align: left; }
+    #help .controls-grid b { color: #d8d3c3; text-align: right; }
+    #help h1 { font-size: 34px; letter-spacing: .2em; color: #d8d3c3; }
+
+    /* ---------- HUD ---------- */
+    #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+    #crosshair {
+      position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px;
+      border-radius: 50%; background: rgba(232,226,207,.85); box-shadow: 0 0 6px #000;
+    }
+    #objective {
+      position: absolute; top: 18px; left: 20px; font-size: 15px; color: #e8e2cf;
+      text-shadow: 0 1px 4px #000; max-width: 420px; line-height: 1.5;
+    }
+    #objective .pages { color: #c9b458; font-size: 18px; letter-spacing: .1em; }
+    #prompt {
+      position: absolute; left: 50%; top: 58%; transform: translateX(-50%);
+      font-size: 16px; color: #fff; background: rgba(0,0,0,.55); padding: 8px 18px;
+      border: 1px solid rgba(232,226,207,.35); border-radius: 3px;
+    }
+    #toast {
+      position: absolute; left: 50%; top: 22%; transform: translateX(-50%);
+      font-size: 19px; color: #e8e2cf; text-shadow: 0 0 12px #000; letter-spacing: .08em;
+      background: rgba(0,0,0,.5); padding: 10px 22px; border: 1px solid rgba(201,180,88,.4);
+    }
+    #bars { position: absolute; left: 20px; bottom: 20px; width: 240px; }
+    .bar-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; color: #b9b3a2; text-shadow: 0 1px 3px #000; }
+    .bar-row span { width: 78px; text-align: right; letter-spacing: .1em; }
+    .bar { flex: 1; height: 10px; background: rgba(0,0,0,.6); border: 1px solid rgba(232,226,207,.3); }
+    .bar > div { height: 100%; width: 100%; transition: width .2s; }
+    #sanity-fill { background: linear-gradient(90deg, #5a1a6b, #a31212); }
+    #battery-fill { background: #c9b458; }
+    #stamina-fill { background: #4a7a4a; }
+    #vignette {
+      position: fixed; inset: 0; pointer-events: none; z-index: 9;
+      background: radial-gradient(ellipse at center, transparent 52%, rgba(0,0,0,.75) 100%);
+    }
+    #damage-flash {
+      position: fixed; inset: 0; pointer-events: none; z-index: 11; opacity: 0;
+      background: radial-gradient(ellipse at center, rgba(163,18,18,.25), rgba(163,18,18,.7));
+      transition: opacity .15s;
+    }
+    #grain {
+      position: fixed; inset: 0; pointer-events: none; z-index: 8; opacity: .07; mix-blend-mode: overlay;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+      animation: grain 0.6s steps(4) infinite;
+    }
+    #jumpscare {
+      position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+      background: #000; opacity: 0; pointer-events: none;
+    }
+    #jumpscare .face {
+      font-size: clamp(120px, 30vw, 320px); line-height: 1; color: #e8e2cf;
+      text-shadow: 0 0 60px #a31212; transform: scale(1.4);
+    }
+    #loading { background: #000; font-size: 16px; letter-spacing: .2em; color: #8f8a7a; }
+    #loading .spin { font-size: 40px; animation: spin 1.2s linear infinite; display: inline-block; }
+
+    @keyframes flicker {
+      0%, 100% { opacity: 1; } 92% { opacity: 1; } 93% { opacity: .4; } 94% { opacity: 1; }
+      96% { opacity: .6; } 97% { opacity: 1; }
+    }
+    @keyframes grain { 0% { transform: translate(0,0);} 25% { transform: translate(-8px,4px);} 50% { transform: translate(6px,-6px);} 75% { transform: translate(-4px,-8px);} 100% { transform: translate(0,0);} }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="grain"></div>
+  <div id="vignette"></div>
+  <div id="damage-flash"></div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="crosshair"></div>
+    <div id="objective">
+      <div id="objective-text">Найди 5 страниц</div>
+      <div class="pages" id="pages-count">Страницы: 0 / 5</div>
+    </div>
+    <div id="prompt" class="hidden"></div>
+    <div id="toast" class="hidden"></div>
+    <div id="bars">
+      <div class="bar-row"><span>РАССУДОК</span><div class="bar"><div id="sanity-fill"></div></div></div>
+      <div class="bar-row"><span>БАТАРЕЯ</span><div class="bar"><div id="battery-fill"></div></div></div>
+      <div class="bar-row"><span>ВЫНОСЛИВОСТЬ</span><div class="bar"><div id="stamina-fill"></div></div></div>
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div id="loading" class="overlay">
+    <div><span class="spin">◐</span></div>
+    <p style="margin-top:14px">Дом просыпается…</p>
+  </div>
+
+  <!-- Main menu -->
+  <div id="menu" class="overlay hidden">
+    <h1>HORRROR</h1>
+    <h2>ДОМ НА ХОЛМЕ</h2>
+    <p class="story">
+      Ты проснулся в чужом доме. Дверь захлопнулась. В коридорах кто-то ходит.
+      Найди <b>5 страниц</b> из дневника, отопри <b>парадную дверь</b> и выберись на рассвете.
+      Не смотри в глаза <b>Ему</b>. Не беги без нужды — он слышит шаги.
+      Фонарь на <b>F</b>, действие на <b>E</b>.
+    </p>
+    <div>
+      <button class="btn" id="btn-play">Играть</button>
+      <button class="btn" id="btn-help">Как играть</button>
+      <button class="btn" id="btn-quality">Качество: Высокое</button>
+    </div>
+    <div class="controls-grid">
+      <b>W A S D</b><span>движение</span>
+      <b>Мышь</b><span>осмотр</span>
+      <b>Shift</b><span>бег (шумно!)</span>
+      <b>C</b><span>красться (тихо)</span>
+      <b>F</b><span>фонарь</span>
+      <b>E</b><span>подобрать / открыть</span>
+      <b>Esc</b><span>пауза</span>
+    </div>
+    <p class="foot">
+      3D-модели: процедурные + опциональные GLB с Sketchfab (см. <b>assets/models/README.md</b>).
+      Положи скачанные .glb в <b>public/models/</b> — игра подхватит их сама.
+      Наушники рекомендуются. Игра содержит скримеры.
+    </p>
+  </div>
+
+  <!-- Help -->
+  <div id="help" class="overlay hidden">
+    <h1>КАК ИГРАТЬ</h1>
+    <p>Цель: собрать 5 страниц, затем выйти через парадную дверь в прихожей (юг дома).</p>
+    <div class="controls-grid">
+      <b>W A S D</b><span>движение</span>
+      <b>Мышь</b><span>осмотр (клик по экрану — захват)</span>
+      <b>Shift</b><span>бег — быстро, но монстр слышит</span>
+      <b>C</b><span>красться — медленно и тихо</span>
+      <b>F</b><span>фонарь вкл/выкл (батарея садится)</span>
+      <b>E</b><span>подобрать страницу / открыть дверь</span>
+      <b>Esc</b><span>пауза</span>
+    </div>
+    <p>
+      Монстр патрулирует дом. Если он видит тебя — прячься за мебелью и не свети фонарём в глаза.
+      Рассудок падает в темноте и рядом с Ним. Если рассудок на нуле — ты сойдёшь с ума.
+      Батарея медленно заряжается, когда фонарь выключен.
+    </p>
+    <button class="btn" id="btn-help-back">Назад</button>
+  </div>
+
+  <!-- Pause -->
+  <div id="pause" class="overlay hidden">
+    <h1 style="font-size:40px; letter-spacing:.2em;">ПАУЗА</h1>
+    <p>Он всё ещё где-то там…</p>
+    <div>
+      <button class="btn" id="btn-resume">Продолжить</button>
+      <button class="btn" id="btn-restart">Заново</button>
+      <button class="btn" id="btn-quit">В меню</button>
+    </div>
+  </div>
+
+  <!-- Death -->
+  <div id="death" class="overlay hidden">
+    <h1>ОН НАШЁЛ ТЕБЯ</h1>
+    <p id="death-text">Ты стал ещё одной страницей в его дневнике.</p>
+    <div>
+      <button class="btn" id="btn-retry">Попробовать снова</button>
+      <button class="btn" id="btn-death-menu">В меню</button>
+    </div>
+  </div>
+
+  <!-- Win -->
+  <div id="win" class="overlay hidden">
+    <h1>ТЫ ВЫБРАЛСЯ</h1>
+    <p id="win-text">Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…</p>
+    <div>
+      <button class="btn" id="btn-again">Играть снова</button>
+      <button class="btn" id="btn-win-menu">В меню</button>
+    </div>
+  </div>
+
+  <!-- Jumpscare -->
+  <div id="jumpscare"><div class="face">👁️</div></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

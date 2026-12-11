@@ -1,0 +1,60 @@
+{
+  "name": "horrror",
+  "version": "1.0.0",
+  "description": "HORRROR — хоррор от первого лица в заброшенном доме. Найди 5 страниц и выберись, пока монстр не нашёл тебя.",
+  "type": "module",
+  "main": "electron/main.js",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 5173",
+    "electron": "vite build && electron .",
+    "dist:win": "vite build && electron-builder --win --x64 --publish never",
+    "dist:win:portable": "vite build && electron-builder --win portable --x64 --publish never"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "vite": "^6.0.3"
+  },
+  "build": {
+    "appId": "com.horrror.game",
+    "productName": "HORRROR",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "HORRROR",
+      "artifactName": "HORRROR-Setup-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "HORRROR-Portable-${version}-${arch}.${ext}"
+    }
+  }
+}
