@@ -13,7 +13,7 @@ try {
   });
   browser = await chromium.launch({headless:true, args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const page = await browser.newPage({viewport:{width:1280,height:720}});
-  const errors=[]; page.on('pageerror',error=>errors.push(error.message));
+  const errors=[]; page.on('pageerror',error=>{ errors.push(error.message); console.error('::error::Browser exception: ' + error.message); });
   await page.goto('http://127.0.0.1:5189/',{waitUntil:'domcontentloaded'});
   await page.locator('#menu:not(.hidden)').waitFor({timeout:45000});
   await page.locator('#btn-settings').click();
@@ -42,6 +42,9 @@ try {
   assert.ok(Math.abs(loaded.player.z-saved.player.z)<0.05, 'checkpoint position was not restored');
   assert.deepEqual(errors,[]);
   console.log('Browser smoke test passed: menu, settings, movement, pause, save and continue.');
+} catch (error) {
+  console.error('::error::' + String(error.stack || error).replaceAll('\n','%0A'));
+  process.exitCode = 1;
 } finally {
   await browser?.close(); server.kill();
 }
