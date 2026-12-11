@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 
-const server = spawn('npm', ['run','dev','--','--port','5189','--strictPort'], {stdio:['ignore','pipe','pipe'], shell:process.platform==='win32'});
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js','--host','0.0.0.0','--port','5189','--strictPort'], {stdio:['ignore','pipe','pipe']});
 server.stdout.pipe(process.stdout); server.stderr.pipe(process.stderr);
 let browser;
 try {
