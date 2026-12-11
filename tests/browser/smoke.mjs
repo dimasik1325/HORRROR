@@ -24,12 +24,15 @@ try {
   await page.locator('#btn-play').click();
   await page.locator('#hud:not(.hidden)').waitFor();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await page.keyboard.press('KeyR');
+  await page.locator('#distraction-count').filter({hasText:'2'}).waitFor();
   await page.keyboard.down('KeyW'); await page.waitForTimeout(750); await page.keyboard.up('KeyW');
   await page.evaluate(() => document.exitPointerLock());
   await page.locator('#pause:not(.hidden)').waitFor();
   await page.locator('#btn-save').click();
   await page.getByText('Игра сохранена на этом устройстве.').waitFor();
   const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('horrror-checkpoint-v1')));
+  assert.equal(saved.distractions, 2);
   assert.ok(saved.player.z < 6.0, `W did not move the player: ${saved.player.z}`);
   await page.locator('#btn-quit').click();
   await page.locator('#btn-continue:not(.hidden)').click();
@@ -39,9 +42,28 @@ try {
   await page.locator('#pause:not(.hidden)').waitFor();
   await page.locator('#btn-save').click();
   const loaded = JSON.parse(await page.evaluate(() => localStorage.getItem('horrror-checkpoint-v1')));
+  assert.equal(loaded.distractions, 2);
   assert.ok(Math.abs(loaded.player.z-saved.player.z)<0.05, 'checkpoint position was not restored');
+  // Continue from a valid checkpoint next to the hallway wardrobe to exercise
+  // real interaction and UI, without adding a debug teleport API to the game.
+  loaded.player.x = -3.25; loaded.player.z = 6.5;
+  await page.evaluate(snapshot => localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)), loaded);
+  await page.locator('#btn-quit').click();
+  await page.locator('#btn-continue').click();
+  await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await page.getByText('[E] Спрятаться в шкафу').waitFor({timeout:10000});
+  await page.keyboard.press('KeyE');
+  await page.locator('#hiding-status:not(.hidden)').waitFor();
+  await page.evaluate(() => document.exitPointerLock());
+  await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();
+  await page.getByText('Перед сохранением выйди из укрытия.').waitFor();
+  await page.locator('#btn-resume').click();
+  await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await page.keyboard.press('KeyE');
+  await page.locator('#hiding-status.hidden').waitFor();
   assert.deepEqual(errors,[]);
-  console.log('Browser smoke test passed: menu, settings, movement, pause, save and continue.');
+  console.log('Browser smoke test passed: menu, settings, movement, saving, continue, distractions and hiding.');
 } catch (error) {
   console.error('::error::' + String(error.stack || error).replaceAll('\n','%0A'));
   process.exitCode = 1;

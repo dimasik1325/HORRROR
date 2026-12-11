@@ -1,6 +1,7 @@
 // One explicit checkpoint, stored locally. Invalid or incompatible data is
 // rejected before it can mutate the live world.
 export const SAVE_KEY = 'horrror-checkpoint-v1';
+import { MAX_DISTRACTIONS } from './distraction.js';
 const items = new Set(['blueKey','fuse','redKey','exitKey']);
 const scares = new Set(['shadow','static','face','upstairs']);
 const finiteRange = (n, min, max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
@@ -20,6 +21,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
         !finiteRange(data.awakenTimer,-1,600) || !finiteRange(data.upperTimer,-1,600) ||
         !bools(data.doors,doorCount) || !bools(data.pages,pageCount) ||
         !list(data.inventory,items) || !list(data.scared,scares) || typeof data.powerOn !== 'boolean') return null;
+    if (data.distractions !== undefined && (!Number.isInteger(data.distractions) || data.distractions < 0 || data.distractions > MAX_DISTRACTIONS)) return null;
     if ((data.powerOn && !data.inventory.includes('fuse')) ||
         (data.inventory.includes('exitKey') && !data.inventory.includes('redKey'))) return null;
     return data;

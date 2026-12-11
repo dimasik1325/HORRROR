@@ -41,6 +41,15 @@ export function buildUpper(world, colliders, interactables, doors) {
     }
     const corridor = new THREE.Mesh(new THREE.SphereGeometry(.08,8,6),new THREE.MeshBasicMaterial({color:0xffdbad})); corridor.position.set(0,2.7,z); group.add(corridor);
   }
+  // Two hiding places on the upper floor. Their collider remains solid: the
+  // player stays at the safe entry point while a view mask represents hiding.
+  for (const [x,z] of [[-9,4],[9,-4]]) {
+    box(1.4,2.1,.6,x,1.05,z,wood,false);
+    box(.03,1.8,.04,x,1.05,z+.31,metal,false);
+    const collider={minX:x-.7,maxX:x+.7,minZ:z-.3,maxZ:z+.3,floor:1};
+    colliders.push(collider);
+    interactables.push({id:'hide',label:'Спрятаться в шкафу',pos:new THREE.Vector3(x,0,z),radius:1.7,floor:1,collider});
+  }
   // Key and master-key artifacts on tables. Collision is handled by the table.
   const items = [];
   function pickup(id,label,x,z,color,floor=1) {

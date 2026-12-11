@@ -9,7 +9,12 @@ test('checkpoint round trips progress without modifying it',()=>{
 });
 test('rejects corrupted, incompatible, and inconsistent saves',()=>{
   assert.equal(parseCheckpoint('{',2,2),null);
-  for (const mutate of [d=>d.version=2,d=>d.player.x=100,d=>d.player.battery=NaN,d=>d.doors.pop(),d=>d.inventory=['other'],d=>d.powerOn=true,d=>d.inventory=['exitKey'],d=>d.scared=['x']]) {
+  for (const mutate of [d=>d.version=2,d=>d.player.x=100,d=>d.player.battery=NaN,d=>d.doors.pop(),d=>d.inventory=['other'],d=>d.powerOn=true,d=>d.inventory=['exitKey'],d=>d.scared=['x'],d=>d.distractions=4,d=>d.distractions=-1]) {
     const d=sample(); mutate(d); assert.equal(parse(d),null);
   }
+});
+
+test('older checkpoints without distraction count are still accepted',()=>{
+  assert.ok(parse(sample()));
+  const d=sample(); d.distractions=1; assert.equal(parse(d).distractions,1);
 });

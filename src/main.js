@@ -7,6 +7,8 @@ import { HorrorAudio } from './audio.js';
 import { NavigationGrid } from './navigation.js';
 import { FramePacer } from './frame-pacer.js';
 import { SAVE_KEY, parseCheckpoint } from './save.js';
+import { HIDE_DURATION, HIDE_COOLDOWN, canEnterHiding, tickHiding } from './hiding.js';
+import { MAX_DISTRACTIONS, DISTRACTION_DURATION, DISTRACTION_COOLDOWN, distractionTarget, canInvestigateNoise } from './distraction.js';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 
 const canvas = document.getElementById('game-canvas');
@@ -24,6 +26,7 @@ let awakenTimer = -1;
 let inventory = new Set();
 let powerOn = false;
 let upperTimer = -1;
+let distractions = MAX_DISTRACTIONS, distractionCooldown = 0, noise = null;
 const triggeredScares = new Set();
 const story = [
   'Запись 1. Мама заколотила окна северного крыла. Говорит, папа вернётся, когда дом забудет его голос.',
@@ -48,6 +51,7 @@ const player = {
   sanity: 100,
   battery: 100,
   flashlightOn: true,
+  hidden: false, breath: HIDE_DURATION, hideCooldown: 0, previousFlashlight: true,
   crouch: false,
   moving: false,
   running: false,
@@ -127,11 +131,13 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyJ' && state === GameState.PLAYING) { openJournal(); return; }
   if (e.code === 'KeyM' && state === GameState.PLAYING) { openMap(); return; }
   if (e.code === 'KeyF' && state === GameState.PLAYING) {
+    if (player.hidden) { showToast('В укрытии фонарь выключен.'); return; }
     player.flashlightOn = !player.flashlightOn;
     audio.creak();
   }
   if (e.code === 'KeyE' && state === GameState.PLAYING) tryInteract();
-  if (e.code === 'KeyC' && state === GameState.PLAYING) player.crouch = !player.crouch;
+  if (e.code === 'KeyR' && state === GameState.PLAYING) throwDistraction();
+  if (e.code === 'KeyC' && state === GameState.PLAYING && !player.hidden) player.crouch = !player.crouch;
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 window.addEventListener('blur', () => { Object.keys(keys).forEach(k => { keys[k] = false; }); });
@@ -189,9 +195,9 @@ function collide(pos, radius, floor = player.floor) {
 }
 
 // прямая видимость (2D, отрезок vs AABB)
-function hasLOS(a, b) {
+function hasLOS(a, b, ignoredCollider = null) {
   for (const c of world.colliders) {
-    if (!c.disabled && (c.floor || 0) === player.floor && segmentHitsAABB(a, b, c)) return false;
+    if (c !== ignoredCollider && !c.disabled && (c.floor || 0) === player.floor && segmentHitsAABB(a, b, c)) return false;
   }
   return true;
 }
@@ -218,21 +224,72 @@ function segmentHitsAABB(a, b, c) {
   return true;
 }
 
+// ---------- distractions ----------
+function throwDistraction() {
+  if (player.hidden) { showToast('Сначала выйди из укрытия.'); return; }
+  if (distractions <= 0) { showToast('Камней больше нет.'); return; }
+  if (distractionCooldown > 0) return;
+  const target = distractionTarget(player.pos, player.yaw, (x,z) =>
+    x < -10.6 || x > 10.6 || z < -15.6 || z > 7.6 ||
+    world.colliders.some(c => !c.disabled && (c.floor || 0) === player.floor &&
+      x >= c.minX-.08 && x <= c.maxX+.08 && z >= c.minZ-.08 && z <= c.maxZ+.08));
+  if (Math.hypot(target.x-player.pos.x,target.z-player.pos.z) < .5) {
+    showToast('Слишком близко к препятствию — некуда бросить.'); return;
+  }
+  distractions--; distractionCooldown = DISTRACTION_COOLDOWN;
+  noise = {...target, floor:player.floor, life:DISTRACTION_DURATION};
+  if (monster.mode !== 'hunt') monster.pathTimer = 0;
+  $('distraction-count').textContent = `${distractions}`;
+  audio.creak(); showToast('Камень упал. Если монстр рядом, он проверит звук.',3000);
+}
+
 // ---------- взаимодействие ----------
 function nearestInteractable() {
   let best = null, bestD = Infinity;
   for (const it of world.interactables) {
     if ((it.floor || 0) !== player.floor || (it.group && it.taken)) continue;
     if (it.pageIndex !== undefined && world.pages[it.pageIndex].taken) continue;
+    if (it.id === 'hide' && !hasLOS(player.pos, it.pos, it.collider)) continue;
     const d = player.pos.distanceTo(it.pos);
     if (d < it.radius && d < bestD) { best = it; bestD = d; }
   }
   return best;
 }
 
+function setHiding(hidden, exhausted = false) {
+  if (hidden) {
+    player.hidden = true; player.previousFlashlight = player.flashlightOn; player.flashlightOn = false;
+    player.moving = false; player.running = false;
+    Object.keys(keys).forEach(k => { keys[k] = false; });
+    showToast('Ты в укрытии. Следи за дыханием; E — выйти.', 3500);
+  } else if (player.hidden) {
+    player.hidden = false; player.flashlightOn = player.previousFlashlight;
+    player.hideCooldown = HIDE_COOLDOWN;
+    if (exhausted) {
+      showToast('Дыхание закончилось — ты шумно вышел из шкафа!', 4000);
+      if (monster.active && monster.floor === player.floor && player.pos.distanceTo(monster.pos) < 7) {
+        monster.mode = 'hunt'; monster.chaseTime = 0; monster.loseTimer = 0; monster.pathTimer = 0;
+        audio.monsterGrowl();
+      }
+    } else showToast('Ты вышел из укрытия.', 2000);
+  }
+  $('hiding-mask').classList.toggle('hidden', !player.hidden);
+  $('hiding-status').classList.toggle('hidden', !player.hidden);
+  $('crosshair').classList.toggle('hidden', player.hidden);
+  if (state === GameState.PLAYING) audio.doorCreak();
+}
 function tryInteract() {
+  if (player.hidden) { setHiding(false); return; }
   const it = nearestInteractable();
   if (!it) return;
+  if (it.id === 'hide') {
+    const sameFloor = monster.floor === player.floor;
+    const reason = canEnterHiding({cooldown:player.hideCooldown, monsterActive:monster.active, sameFloor,
+      distance:player.pos.distanceTo(monster.pos), visible:sameFloor && hasLOS(player.pos,monster.pos)});
+    if (reason === 'cooldown') { showToast('Перед новым укрытием отдышись.'); return; }
+    if (reason === 'watched') { showToast('Он видит тебя! Сначала скройся за стеной.'); return; }
+    setHiding(true); return;
+  }
   if (it.id === 'door') {
     const door = it.door;
     if (door.lock && !inventory.has(door.lock + 'Key')) { showToast(door.lock === 'blue' ? 'Синий замок. Ключ лежит на кухне.' : 'Красный замок. Ищи ключ в комнате напротив.', 4500); audio.doorCreak(); return; }
@@ -335,9 +392,10 @@ function startGame() {
   player.pos.set(0, 0, 6.2); player.floor = 0; updateFloorVisibility();
   player.yaw = 0; player.pitch = 0;
   player.stamina = 100; player.sanity = 100; player.battery = 100;
-  player.flashlightOn = true; player.crouch = false;
+  player.flashlightOn = true; player.crouch = false; player.hidden = false; player.breath = HIDE_DURATION; player.hideCooldown = 0;
+  $('hiding-mask').classList.add('hidden'); $('hiding-status').classList.add('hidden'); $('crosshair').classList.remove('hidden');
   Object.keys(keys).forEach(k => { keys[k] = false; });
-  awakenTimer = 55; upperTimer = -1; inventory = new Set(); powerOn = false; triggeredScares.clear();
+  awakenTimer = 55; upperTimer = -1; distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
   world.questItems.forEach(item => { item.taken = false; item.group.visible = true; });
   world.doors.forEach(d => { d.open = false; d.collider.disabled = false; d.hinge.rotation.y = d.baseAngle; });
   pagesTaken = 0; doorUnlocked = false;
@@ -413,13 +471,14 @@ function getCheckpoint() {
 function refreshContinueButton() { $('btn-continue').classList.toggle('hidden', !getCheckpoint()); }
 function saveCheckpoint() {
   if (state !== GameState.PAUSED) return;
+  if (player.hidden) { $('save-status').textContent = 'Перед сохранением выйди из укрытия.'; return; }
   const snapshot = {
     version:1,
     player:{x:player.pos.x,z:player.pos.z,floor:player.floor,yaw:player.yaw,pitch:player.pitch,
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
   try {
     if (!parseCheckpoint(JSON.stringify(snapshot),world.doors.length,world.pages.length)) throw new Error('invalid checkpoint');
@@ -437,6 +496,7 @@ function continueCheckpoint() {
   player.stamina=p.stamina; player.sanity=p.sanity; player.battery=p.battery;
   player.flashlightOn=p.flashlightOn; player.crouch=p.crouch;
   inventory=new Set(saved.inventory); powerOn=saved.powerOn;
+  distractions=saved.distractions ?? MAX_DISTRACTIONS; distractionCooldown=0; noise=null; $('distraction-count').textContent=String(distractions);
   doorUnlocked=inventory.has('exitKey');
   awakenTimer=saved.awakenTimer; upperTimer=saved.upperTimer;
   triggeredScares.clear(); saved.scared.forEach(type=>triggeredScares.add(type));
@@ -582,6 +642,10 @@ function openMap() {
     for (const point of route) g.lineTo(x(point.x), z(point.z));
     g.stroke(); g.setLineDash([]);
   }
+  g.fillStyle = '#94c4a7';
+  for (const place of world.interactables) if (place.id === 'hide' && (place.floor || 0) === player.floor) {
+    g.fillRect(x(place.pos.x)-4,z(place.pos.z)-4,8,8);
+  }
   g.fillStyle = '#f5c74e'; g.beginPath(); g.arc(x(marker[0]), z(marker[1]), 8, 0, Math.PI*2); g.fill();
   g.fillStyle = '#fff'; g.beginPath(); g.arc(x(player.pos.x), z(player.pos.z), 7, 0, Math.PI*2); g.fill();
   g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(x(player.pos.x), z(player.pos.z)); g.lineTo(x(player.pos.x-Math.sin(player.yaw)*.65), z(player.pos.z-Math.cos(player.yaw)*.65)); g.stroke();
@@ -592,9 +656,12 @@ $('btn-map-back').addEventListener('click', () => { hide('map-screen'); resumeGa
 
 // ---------- обновление игрока ----------
 function updatePlayer(dt) {
+  distractionCooldown = Math.max(0, distractionCooldown - dt);
+  if (noise) { noise.life -= dt; if (noise.life <= 0) noise = null; }
   const speedBase = player.crouch ? 1.6 : 3.4;
   const wantRun = keys['ShiftLeft'] || keys['ShiftRight'];
-  player.running = wantRun && player.stamina > 1 && !player.crouch;
+  const wantsMove = keys['KeyW'] || keys['KeyA'] || keys['KeyS'] || keys['KeyD'] || keys['ArrowUp'] || keys['ArrowDown'] || keys['ArrowLeft'] || keys['ArrowRight'];
+  player.running = Boolean(wantRun && wantsMove && player.stamina > 1 && !player.crouch && !player.hidden);
   let speed = speedBase;
   if (player.running) {
     speed = 5.6;
@@ -611,7 +678,7 @@ function updatePlayer(dt) {
   if (keys['KeyD'] || keys['ArrowRight']) move.add(right);
   if (keys['KeyA'] || keys['ArrowLeft']) move.sub(right);
 
-  player.moving = move.lengthSq() > 0;
+  player.moving = !player.hidden && move.lengthSq() > 0;
   if (player.moving) {
     move.normalize().multiplyScalar(speed * dt);
     player.pos.add(move);
@@ -628,7 +695,7 @@ function updatePlayer(dt) {
   const bobY = settings.bob && player.moving ? Math.sin(player.bobPhase) * 0.035 : 0;
   const eyeH = player.crouch ? 1.15 : player.eyeH;
   camera.position.set(player.pos.x, player.floor * 3.4 + eyeH + bobY, player.pos.z);
-  viewTorch.visible = true;
+  viewTorch.visible = !player.hidden;
   viewTorch.rotation.z = settings.bob && player.moving ? Math.sin(player.bobPhase) * .025 : 0;
   camera.rotation.set(player.pitch, player.yaw, settings.bob && player.moving ? Math.sin(player.bobPhase * 0.5) * 0.006 : 0);
 
@@ -678,8 +745,13 @@ function updatePlayer(dt) {
   $('battery-fill').style.width = `${player.battery}%`;
   $('stamina-fill').style.width = `${player.stamina}%`;
 
+  const hiding = tickHiding({hidden:player.hidden,breath:player.breath,cooldown:player.hideCooldown},dt);
+  player.breath=hiding.breath; player.hideCooldown=hiding.cooldown;
+  if (hiding.exhausted) setHiding(false, true);
+  $('hiding-fill').style.width = `${player.breath / HIDE_DURATION * 100}%`;
+
   // подсказка взаимодействия
-  const it = nearestInteractable();
+  const it = player.hidden ? null : nearestInteractable();
   if (it) {
     const prompt = $('prompt');
     prompt.textContent = `[E] ${it.label}`;
@@ -740,8 +812,8 @@ function updateMonster(dt) {
   }
   const toPlayer = new THREE.Vector3().subVectors(player.pos, monster.pos);
   const dist = toPlayer.length();
-  const seesPlayer = dist < 9 && hasLOS(monster.pos, player.pos) && (player.flashlightOn && player.battery > 0 || dist < 4.5);
-  const hearsPlayer = player.running && player.moving && dist < 5 && hasLOS(monster.pos, player.pos);
+  const seesPlayer = !player.hidden && dist < 9 && hasLOS(monster.pos, player.pos) && (player.flashlightOn && player.battery > 0 || dist < 4.5);
+  const hearsPlayer = !player.hidden && player.running && player.moving && dist < 5 && hasLOS(monster.pos, player.pos);
   monster.graceTimer = Math.max(0, (monster.graceTimer || 0) - dt);
   if ((seesPlayer || hearsPlayer) && monster.graceTimer <= 0) {
     if (monster.mode !== 'hunt') { monster.chaseTime = 0; audio.monsterGrowl(); showToast('Он заметил тебя! Прячься за дверью.', 3000); }
@@ -751,10 +823,16 @@ function updateMonster(dt) {
     if (monster.loseTimer > 3) { monster.mode = 'patrol'; monster.pathTimer = 0; }
   }
   if (monster.mode === 'hunt') monster.chaseTime += dt;
-  if (monster.mode === 'hunt' && monster.chaseTime > 2 && dist < 1.05 && hasLOS(monster.pos, player.pos)) { jumpscare(); return; }
+  if (!player.hidden && monster.mode === 'hunt' && monster.chaseTime > 2 && dist < 1.05 && hasLOS(monster.pos, player.pos)) { jumpscare(); return; }
   const patrol = [[0,-12],[-7,-11], [0,-4.5], [0,3.5], [7,3.5], [7,-4.5], [0,-4.5],[-7,-4.5],[-7,3.5]];
-  const target = monster.mode === 'hunt' ? player.pos : new THREE.Vector3(patrol[monster.waypointIdx % patrol.length][0], 0, patrol[monster.waypointIdx % patrol.length][1]);
-  if (monster.mode !== 'hunt' && monster.pos.distanceTo(target) < .9) { monster.waypointIdx++; monster.pathTimer = 0; }
+  const investigating = noise && canInvestigateNoise({mode:monster.mode, monsterFloor:monster.floor, noiseFloor:noise.floor,
+    distance:Math.hypot(noise.x-monster.pos.x, noise.z-monster.pos.z)});
+  if (investigating && monster.mode !== 'investigate') { monster.mode = 'investigate'; monster.pathTimer = 0; }
+  if (!investigating && monster.mode === 'investigate') { monster.mode = 'patrol'; monster.pathTimer = 0; }
+  const target = monster.mode === 'hunt' ? player.pos : investigating ? new THREE.Vector3(noise.x,0,noise.z) :
+    new THREE.Vector3(patrol[monster.waypointIdx % patrol.length][0], 0, patrol[monster.waypointIdx % patrol.length][1]);
+  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9) { noise = null; monster.mode = 'patrol'; monster.pathTimer = 0; }
+  else if (monster.mode === 'patrol' && monster.pos.distanceTo(target) < .9) { monster.waypointIdx++; monster.pathTimer = 0; }
   monster.pathTimer = (monster.pathTimer || 0) - dt;
   if (monster.pathTimer <= 0) {
     const result = navigationFor(monster.floor).search(monster.pos, target);

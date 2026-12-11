@@ -428,7 +428,8 @@ export function buildWorld(scene, quality = 'high') {
     box(1.4, 2.1, 0.6, M.woodDark, 0, 1.05, 0, g);
     box(0.02, 1.8, 0.02, M.metal, 0, 1.05, 0.31, g);
     world.add(g);
-    addCollider(x, z, Math.abs(Math.sin(rotY)) > .7 ? .6 : 1.4, Math.abs(Math.sin(rotY)) > .7 ? 1.4 : .6);
+    const collider = addCollider(x, z, Math.abs(Math.sin(rotY)) > .7 ? .6 : 1.4, Math.abs(Math.sin(rotY)) > .7 ? 1.4 : .6);
+    interactables.push({ id:'hide', label:'Спрятаться в шкафу', pos:new THREE.Vector3(x,0,z), radius:1.7, collider });
     return g;
   }
 

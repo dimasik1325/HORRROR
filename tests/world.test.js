@@ -124,3 +124,17 @@ test('monster gets a clear reachable spawn even with initially closed doors', as
   assert.ok(spawn);
   assert.ok(grid.search(spawn,player).reached);
 });
+
+test('hiding places are present and reachable on both floors', () => {
+  const world = buildWorld(new THREE.Scene());
+  world.doors.forEach(door => { door.collider.disabled = true; });
+  for (const floor of [0,1]) {
+    const spots = world.interactables.filter(i => i.id === 'hide' && (i.floor || 0) === floor);
+    assert.ok(spots.length >= 2, `floor ${floor}`);
+    const cells = reachable(world, floor, floor ? 1.1 : 0, floor ? 1.1 : 6.2);
+    for (const spot of spots) {
+      assert.ok(spot.collider && world.colliders.includes(spot.collider));
+      assert.ok(cells.some(([x,z])=>Math.hypot(x-spot.pos.x,z-spot.pos.z)<spot.radius), `unreachable wardrobe on floor ${floor}`);
+    }
+  }
+});

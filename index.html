@@ -160,6 +160,10 @@
     .setting-help { font-size:12px; color:#aaa; max-width:520px; line-height:1.5; }
     #settings .btn { margin-bottom:20px; }
     @media(max-height:740px) { #menu .menu-content { margin:30px 0; } #menu .menu-actions .btn {padding:10px 18px;} #menu h1 {font-size:65px;} }
+    #hiding-mask { position:fixed; inset:0; z-index:2; pointer-events:none; background:linear-gradient(90deg,rgba(3,2,2,.97) 0 27%,rgba(8,6,5,.66) 29%,transparent 33% 35%,rgba(8,6,5,.7) 37% 63%,transparent 65% 67%,rgba(8,6,5,.66) 71%,rgba(3,2,2,.97) 73% 100%),linear-gradient(#090604aa,transparent 25% 75%,#090604dd); }
+    #hiding-status { position:fixed; z-index:12; bottom:100px; left:50%; transform:translateX(-50%); color:#e2d5c4; text-align:center; font-size:13px; letter-spacing:.12em; text-shadow:0 1px 4px black; }
+    #hiding-bar { width:200px; height:5px; background:#ffffff33; margin:8px auto; }
+    #hiding-fill { height:100%; background:#dfb797; width:100%; }
   </style>
 </head>
 <body>
@@ -171,6 +175,8 @@
 
   <!-- HUD -->
   <div id="hud" class="hidden">
+    <div id="hiding-mask" class="hidden"></div>
+    <div id="hiding-status" class="hidden"><div>В УКРЫТИИ · [E] ВЫЙТИ</div><div id="hiding-bar"><div id="hiding-fill"></div></div><div>ДЫХАНИЕ</div></div>
     <div id="crosshair"></div>
     <div id="fps-counter">FPS: —</div>
     <div id="objective">
@@ -182,6 +188,7 @@
     <div id="bars">
       <div class="bar-row"><span>РАССУДОК</span><div class="bar"><div id="sanity-fill"></div></div></div>
       <div class="bar-row"><span>БАТАРЕЯ</span><div class="bar"><div id="battery-fill"></div></div></div>
+      <div style="margin-bottom:8px;color:#cbbca6;font-size:11px;letter-spacing:.08em">[R] КАМНИ: <span id="distraction-count">3</span></div>
       <div class="bar-row"><span>ВЫНОСЛИВОСТЬ</span><div class="bar"><div id="stamina-fill"></div></div></div>
     </div>
   </div>
@@ -221,14 +228,15 @@
       <b>Shift</b><span>бег — быстро, но монстр слышит</span>
       <b>C</b><span>красться — медленно и тихо</span>
       <b>F</b><span>фонарь вкл/выкл (батарея садится)</span>
-      <b>E</b><span>подобрать страницу / открыть дверь</span>
+      <b>E</b><span>взаимодействовать / спрятаться / выйти</span>
+      <b>R</b><span>бросить камень и отвлечь монстра (3 шт.)</span>
       <b>J / M</b><span>дневник / карта дома</span>
       <b>Esc</b><span>пауза</span>
     </div>
     <p>
       Монстр появляется не сразу. Если он видит тебя — прячься за стенами и дверями. Перед атакой он издаёт рычание.
       Рассудок падает в темноте и рядом с Ним. Низкий рассудок предупреждает об опасности.
-      Батарея медленно заряжается, когда фонарь выключен.
+      Батарея медленно заряжается, когда фонарь выключен. В некоторых шкафах можно спрятаться клавишей E, пока монстр не смотрит. Дыхание ограничено: выйди до того, как оно закончится.
     </p>
     <button class="btn" id="btn-help-back">Назад</button>
   </div>
@@ -277,7 +285,7 @@
   <div id="map-screen" class="overlay hidden">
     <h1>ПЛАН ДОМА</h1>
     <canvas id="map-canvas" width="600" height="660"></canvas>
-    <p>Белая точка — ты; золотая точка — текущая цель; красные линии — закрытые двери.</p>
+    <p>Белая точка — ты; золотая — цель; пунктир — маршрут; красные линии — двери; зелёные квадраты — шкафы-укрытия.</p>
     <button class="btn" id="btn-map-back">Вернуться</button>
   </div>
   <div id="credits" class="overlay hidden">
