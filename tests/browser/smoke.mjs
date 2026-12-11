@@ -8,7 +8,7 @@ let browser;
 try {
   await new Promise((resolve,reject) => {
     const timer=setTimeout(()=>reject(new Error('Vite startup timed out')),30000);
-    server.stdout.on('data',data=>{ if (String(data).includes('Local:')) { clearTimeout(timer); resolve(); } });
+    server.stdout.on('data',data=>{ if (String(data).replace(/\x1b\[[0-9;]*m/g,'').includes('Local:')) { clearTimeout(timer); resolve(); } });
     server.on('exit',code=>reject(new Error(`Vite exited: ${code}`)));
   });
   browser = await chromium.launch({headless:true, args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
