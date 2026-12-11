@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MEMENTOS } from './mementos.js';
 
 // Additional spaces use separate collision/render layers. Transfers are
 // explicit interactions, like the existing staircase, not physical slopes.
@@ -111,5 +112,17 @@ export function buildExtraAreas(scene, world) {
     const entry={id:'portal',portal:p,label:p.label,pos:new THREE.Vector3(p.x,0,p.z),radius:1.25,floor:p.from,sign};
     world.interactables.push(entry);
   }
-  return {groups,pickups};
+  // Shared geometry and materials keep the fifty optional details inexpensive.
+  const memoryGeometry=new THREE.BoxGeometry(.28,.10,.20);
+  const memoryNew=new THREE.MeshStandardMaterial({color:0xb99c6c,emissive:0x594a2b,roughness:.8});
+  const memorySeen=new THREE.MeshStandardMaterial({color:0x6d6759,roughness:.9});
+  const memories=MEMENTOS.map((spec,index)=>{
+    const mesh=new THREE.Mesh(memoryGeometry,memoryNew);
+    mesh.position.set(spec.x,.12,spec.z); mesh.rotation.y=(index%4)*Math.PI/4;
+    groups.get(spec.floor).add(mesh);
+    const item={id:spec.id,kind:'memory',label:'Осмотреть: '+spec.title,pos:new THREE.Vector3(spec.x,0,spec.z),radius:.9,floor:spec.floor,mesh,spec};
+    world.interactables.push(item); return item;
+  });
+  function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
+  return {groups,pickups,memories,markMemories};
 }

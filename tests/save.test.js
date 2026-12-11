@@ -25,3 +25,11 @@ test('saves extra areas, collected items and difficulty; rejects invalid additio
   d.batteries=4; assert.equal(parse(d),null); d.batteries=1; d.collectedExtras=['unknown']; assert.equal(parse(d),null);
   d.collectedExtras=[]; d.player.floor=5; assert.equal(parse(d),null);
 });
+
+test('memory progress is optional, validated and round-trips',()=>{
+  const d=sample(); d.seenMemories=['memory-2-1','memory-4-16'];
+  assert.deepEqual(parse(d),d);
+  d.seenMemories=['memory-2-1','memory-2-1']; assert.equal(parse(d),null);
+  d.seenMemories=['not-a-memory']; assert.equal(parse(d),null);
+  delete d.seenMemories; assert.deepEqual(parse(d),d);
+});

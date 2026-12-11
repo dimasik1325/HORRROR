@@ -88,7 +88,18 @@ try {
   // Visit the new optional spaces using their actual transition interactions.
   await interactWith(3.6,2.1,'Спуститься в подвал');
   await page.locator('#pages-count').filter({hasText:'Подвал и мастерская'}).waitFor();
+  await interactWith(-7,-14,'Осмотреть: Сломанный манометр');
+  await page.getByText(/Стрелка застыла за красной чертой/).waitFor();
+  await page.keyboard.press('KeyJ');
+  await page.locator('#journal:not(.hidden)').waitFor();
+  await page.locator('#memories-count').filter({hasText:'1 / 50'}).waitFor();
+  await page.locator('#memories-list').filter({hasText:'Сломанный манометр'}).waitFor();
+  await page.locator('#btn-journal-back').click();
+  await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await interactWith(-6,-9.3,'Взять запись');
+  // checkpointAt saved and reloaded after the inspection.
+  const memorySave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.deepEqual(memorySave.seenMemories,['memory-2-1']);
   await page.keyboard.press('KeyJ');
   await page.locator('#journal:not(.hidden)').waitFor();
   await page.getByRole('heading',{name:'Запись 1: Подвал'}).waitFor();

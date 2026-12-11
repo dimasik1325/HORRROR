@@ -43,3 +43,23 @@ test('inventory capacity, battery consumption and difficulties',()=>{
   assert.ok(difficultyConfig('hard').speed>difficultyConfig('easy').speed);
   assert.equal(RECORDINGS.length,3);assert.equal(BATTERIES.length,6);
 });
+
+test('all fifty memories are unique, reachable and away from other interactions',async()=>{
+  const {MEMENTOS}=await import('../src/mementos.js');
+  const {world,extras}=makeWorld();
+  assert.equal(MEMENTOS.length,50);
+  assert.equal(new Set(MEMENTOS.map(m=>m.id)).size,50);
+  assert.equal(extras.memories.length,50);
+  for(const floor of [2,3,4]) {
+    const grid=new NavigationGrid(world.colliders,floor);
+    const entry=PORTALS.find(p=>p.to===floor);
+    const start={x:entry.destX,z:entry.destZ};
+    const reachable=new Set(grid.search(start,start,true).cells);
+    for(const item of extras.memories.filter(m=>m.floor===floor)) {
+      const [x,z]=grid.toCell(item.pos);
+      assert.ok(reachable.has(grid.id(x,z)),`${item.id} unreachable`);
+      for(const other of world.interactables.filter(i=>i.floor===floor&&i.kind!=='memory'))
+        assert.ok(Math.hypot(item.pos.x-other.pos.x,item.pos.z-other.pos.z)>2,`${item.id} interferes with ${other.id}`);
+    }
+  }
+});

@@ -10,6 +10,7 @@ import { SAVE_KEY, parseCheckpoint } from './save.js';
 import { HIDE_DURATION, HIDE_COOLDOWN, canEnterHiding, tickHiding } from './hiding.js';
 import { MAX_DISTRACTIONS, DISTRACTION_DURATION, DISTRACTION_COOLDOWN, distractionTarget, canInvestigateNoise, FLIGHT_DURATION, projectilePosition, stereoPan } from './distraction.js';
 import { AREA_NAMES, PORTALS, RECORDINGS, buildExtraAreas } from './extra-areas.js';
+import { MEMENTOS } from './mementos.js';
 import { INVENTORY_CAPACITY, difficultyConfig, addBattery, useBattery } from './gameplay.js';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 
@@ -30,6 +31,7 @@ let powerOn = false;
 let batteries = 0;
 let backDoorOpen = false;
 let collectedExtras = new Set();
+let seenMemories = new Set();
 let upperTimer = -1;
 let distractions = MAX_DISTRACTIONS, distractionCooldown = 0, noise = null, projectile = null;
 const triggeredScares = new Set();
@@ -296,6 +298,10 @@ function tryInteract() {
   if (player.hidden) { setHiding(false); return; }
   const it = nearestInteractable();
   if (!it) return;
+  if (it.kind === 'memory') {
+    seenMemories.add(it.id); extras.markMemories(seenMemories);
+    showToast(`${it.spec.title}: ${it.spec.text} (${seenMemories.size}/${MEMENTOS.length})`,6500); return;
+  }
   if (it.kind === 'battery') {
     if (batteries >= INVENTORY_CAPACITY) { showToast('Инвентарь полон. Используй батарейку клавишей B.'); return; }
     batteries=addBattery(batteries); collectedExtras.add(it.id); it.taken=true; it.group.visible=false;
@@ -431,7 +437,7 @@ function startGame() {
   player.flashlightOn = true; player.crouch = false; player.hidden = false; player.breath = HIDE_DURATION; player.hideCooldown = 0;
   $('hiding-mask').classList.add('hidden'); $('hiding-status').classList.add('hidden'); $('crosshair').classList.remove('hidden');
   Object.keys(keys).forEach(k => { keys[k] = false; });
-  awakenTimer = difficultyConfig(settings.difficulty).awaken; upperTimer = -1; backDoorOpen=false; resetBackDoor(); batteries=0; collectedExtras=new Set(); $('battery-count').textContent='0'; extras.pickups.forEach(item=>{item.taken=false;item.group.visible=true;}); distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; projectile = null; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
+  awakenTimer = difficultyConfig(settings.difficulty).awaken; upperTimer = -1; backDoorOpen=false; resetBackDoor(); batteries=0; collectedExtras=new Set(); seenMemories=new Set(); extras.markMemories(seenMemories); $('battery-count').textContent='0'; extras.pickups.forEach(item=>{item.taken=false;item.group.visible=true;}); distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; projectile = null; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
   world.questItems.forEach(item => { item.taken = false; item.group.visible = true; });
   world.doors.forEach(d => { d.open = false; d.collider.disabled = false; d.hinge.rotation.y = d.baseAngle; });
   pagesTaken = 0; doorUnlocked = false;
@@ -516,7 +522,7 @@ function saveCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
   try {
     if (!parseCheckpoint(JSON.stringify(snapshot),world.doors.length,world.pages.length)) throw new Error('invalid checkpoint');
@@ -535,6 +541,7 @@ function continueCheckpoint() {
   player.flashlightOn=p.flashlightOn; player.crouch=p.crouch;
   inventory=new Set(saved.inventory); powerOn=saved.powerOn;
   backDoorOpen=saved.backDoorOpen ?? false; resetBackDoor();
+  seenMemories=new Set(saved.seenMemories ?? []); extras.markMemories(seenMemories);
   batteries=saved.batteries ?? 0; collectedExtras=new Set(saved.collectedExtras ?? []);
   extras.pickups.forEach(item=>{item.taken=collectedExtras.has(item.id); item.group.visible=!item.taken;});
   $('battery-count').textContent=String(batteries);
@@ -694,6 +701,13 @@ function openJournal() {
     section.append(heading,text,button); records.append(section);
   }
   if (!records.children.length) records.textContent='Диктофонные записи пока не найдены.';
+  const memories=$('memories-list'); memories.replaceChildren();
+  $('memories-count').textContent=`${seenMemories.size} / ${MEMENTOS.length}`;
+  for(const memory of MEMENTOS.filter(m=>seenMemories.has(m.id))) {
+    const p=document.createElement('p'); const title=document.createElement('strong'); title.textContent=memory.title+': ';
+    p.append(title,document.createTextNode(memory.text)); memories.appendChild(p);
+  }
+  if (!memories.children.length) memories.textContent='Осматривай небольшие предметы в подвале, на чердаке и во дворе.';
   showOnly('journal');
 }
 $('btn-journal-back').addEventListener('click', () => { stopRecording(); hide('journal'); resumeGame(); });

@@ -160,6 +160,33 @@
     .setting-help { font-size:12px; color:#aaa; max-width:520px; line-height:1.5; }
     #settings .btn { margin-bottom:20px; }
     @media(max-height:740px) { #menu .menu-content { margin:30px 0; } #menu .menu-actions .btn {padding:10px 18px;} #menu h1 {font-size:65px;} }
+    /* Cover artwork is decorative; all navigation stays readable and keyboard accessible. */
+    #menu { isolation:isolate; overflow-y:auto; min-height:100%; padding:clamp(20px,3.3vw,52px) clamp(24px,5vw,80px); background:linear-gradient(90deg,#0c0d0dfb 0%,#11120ff2 34%,#0c0d0d99 68%,#08090966 100%),linear-gradient(0deg,#080909 0%,transparent 50%),url('./menu-bg.jpg') center/cover no-repeat; }
+    #menu::after { content:''; position:absolute; z-index:-1; inset:14px; border:1px solid #e4caaa25; pointer-events:none; }
+    #menu .menu-top { flex:none; border-color:#dbc5a632; padding-bottom:16px; font-size:10px; color:#cab99f; }
+    #menu .menu-top span:first-child { color:#eee4d4; font-weight:700; }
+    #menu .menu-content { max-width:650px; margin:auto 0; padding:30px 0; }
+    #menu .eyebrow { display:flex; align-items:center; gap:12px; color:#e1ad8f; letter-spacing:.25em; }
+    #menu .eyebrow::before { content:''; width:32px; height:1px; background:#c6795c; }
+    #menu h1 { font-size:clamp(58px,8vw,112px); letter-spacing:.025em; color:#f2e9da; text-shadow:0 4px 40px #000; }
+    #menu h2 { font-size:12px; color:#d4957c; letter-spacing:.38em; margin:17px 0 23px; }
+    #menu .story { max-width:440px; color:#d0c7b9; margin-bottom:24px; }
+    #menu .menu-actions { width:min(410px,100%); gap:3px; }
+    #menu .menu-actions .btn { min-height:43px; border:1px solid transparent; background:#11110f7a; padding:11px 16px; transition:background .2s,border-color .2s,transform .2s; }
+    #menu .menu-actions .btn::after { content:'→'; font-size:17px; opacity:.6; }
+    #menu .menu-actions #btn-play { min-height:52px; margin:0 0 7px; background:#aa5140; border-color:#d88a70; }
+    #menu .menu-actions .btn:hover, #menu .menu-actions .btn:focus-visible { transform:translateX(5px); background:#793d32; border-color:#d59b7b; outline:none; }
+    #menu .menu-footer { flex:none; color:#b5a897; border-color:#dbc5a632; line-height:1.5; gap:12px; }
+    #menu .case-note { position:absolute; right:clamp(38px,6vw,100px); bottom:clamp(95px,15vh,160px); width:220px; padding:22px; color:#c8bba6; background:#0a0c0bd9; border-left:2px solid #b66850; font-size:12px; line-height:1.7; letter-spacing:.03em; }
+    #menu .case-note b { display:block; color:#d98d70; font-size:10px; letter-spacing:.2em; margin-bottom:10px; }
+    #menu .case-note span { color:#eee5d6; }
+    #memories-list { max-width:720px; text-align:left; line-height:1.7; color:#c6bdaa; }
+    #memories-list p { margin:8px 0; } #memories-list strong { color:#e8d8be; }
+    #journal { justify-content:flex-start; padding-top:35px; } #journal h2 { margin:18px 0 8px; }
+    .btn:focus-visible { outline:2px solid #e9ba91; outline-offset:3px; }
+    @media(max-width:950px) { #menu .case-note { display:none; } }
+    @media(max-height:740px) { #menu .menu-content { margin:0; padding:20px 0; } #menu .menu-actions .btn { min-height:38px; padding:8px 14px; } #menu .menu-actions #btn-play { min-height:44px; } #menu h1 {font-size:clamp(54px,8vw,80px);} #menu h2 {margin:10px 0;} #menu .story {margin-bottom:14px;} }
+    @media(prefers-reduced-motion:reduce) { #menu .btn { transition:none !important; } }
     #hiding-mask { position:fixed; inset:0; z-index:2; pointer-events:none; background:linear-gradient(90deg,rgba(3,2,2,.97) 0 27%,rgba(8,6,5,.66) 29%,transparent 33% 35%,rgba(8,6,5,.7) 37% 63%,transparent 65% 67%,rgba(8,6,5,.66) 71%,rgba(3,2,2,.97) 73% 100%),linear-gradient(#090604aa,transparent 25% 75%,#090604dd); }
     #hiding-status { position:fixed; z-index:12; bottom:100px; left:50%; transform:translateX(-50%); color:#e2d5c4; text-align:center; font-size:13px; letter-spacing:.12em; text-shadow:0 1px 4px black; }
     #hiding-bar { width:200px; height:5px; background:#ffffff33; margin:8px auto; }
@@ -216,7 +243,8 @@
         <button class="btn" id="btn-exit">Выйти из игры</button>
       </div>
     </div>
-    <div class="menu-footer"><span>ЛУЧШЕ ИГРАТЬ В НАУШНИКАХ</span><span>СОДЕРЖИТ СКРИМЕРЫ</span></div>
+    <aside class="case-note" aria-label="Сведения о деле"><b>МАТЕРИАЛЫ ДЕЛА / 08</b><span>Пропавшая: сестра</span><br>Последний след — дом на холме.<br><br>Исследуй дом. Слушай тишину. Найди выход.</aside>
+    <div class="menu-footer"><span>◉ &nbsp; ЛУЧШЕ ИГРАТЬ В НАУШНИКАХ</span><span>СКРИМЕРЫ МОЖНО НАСТРОИТЬ</span></div>
   </div>
 
   <!-- Help -->
@@ -288,7 +316,7 @@
     <button class="btn" id="btn-inventory-back">Вернуться</button>
   </div>
   <div id="journal" class="overlay hidden">
-    <h1>ДНЕВНИК СЕСТРЫ</h1><div id="journal-list"></div><h2>ЗАПИСИ ДИКТОФОНА</h2><div id="recordings-list"></div><p id="recording-status" role="status"></p><button class="btn small" id="btn-stop-recording">Остановить запись</button>
+    <h1>ДНЕВНИК СЕСТРЫ</h1><div id="journal-list"></div><h2>НАХОДКИ ДОМА · <span id="memories-count">0 / 50</span></h2><div id="memories-list"></div><h2>ЗАПИСИ ДИКТОФОНА</h2><div id="recordings-list"></div><p id="recording-status" role="status"></p><button class="btn small" id="btn-stop-recording">Остановить запись</button>
     <button class="btn" id="btn-journal-back">Вернуться</button>
   </div>
 
