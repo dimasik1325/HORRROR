@@ -91,7 +91,7 @@ try {
   await interactWith(-6,-9.3,'Взять запись');
   await page.keyboard.press('KeyJ');
   await page.locator('#journal:not(.hidden)').waitFor();
-  await page.getByText('Запись 1: Подвал').waitFor();
+  await page.getByRole('heading',{name:'Запись 1: Подвал'}).waitFor();
   await page.evaluate(() => {
     window.__narrated=[];
     window.speechSynthesis.speak = utterance => window.__narrated.push(utterance.text);
