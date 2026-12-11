@@ -124,6 +124,20 @@ export class HorrorAudio {
     osc.stop(t + 1.2);
   }
 
+  stoneImpact(pan = 0) {
+    if (!this.ctx) return;
+    const t=this.ctx.currentTime;
+    const src=this.ctx.createBufferSource(); src.buffer=this._noiseBuffer(.12);
+    const filter=this.ctx.createBiquadFilter(); filter.type='bandpass'; filter.frequency.value=1800; filter.Q.value=1.4;
+    const gain=this.ctx.createGain(); gain.gain.setValueAtTime(.12,t); gain.gain.exponentialRampToValueAtTime(.0001,t+.14);
+    src.connect(filter); filter.connect(gain);
+    if (this.ctx.createStereoPanner) {
+      const stereo=this.ctx.createStereoPanner(); stereo.pan.value=Math.max(-1,Math.min(1,pan));
+      gain.connect(stereo); stereo.connect(this.master);
+    } else gain.connect(this.master);
+    src.start(t); src.stop(t+.15);
+  }
+
   footstep(running = false) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

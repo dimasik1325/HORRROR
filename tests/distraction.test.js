@@ -13,3 +13,20 @@ test('only same-floor nearby monsters not already hunting investigate',()=>{
   assert.equal(canInvestigateNoise({...v,noiseFloor:1}),false);
   assert.equal(canInvestigateNoise({...v,distance:14}),false);
 });
+
+test('projectile arc starts and ends precisely, rising mid-flight', async () => {
+  const {projectilePosition}=await import('../src/distraction.js');
+  const from={x:0,y:1.3,z:0}, to={x:2,y:.1,z:-4};
+  assert.deepEqual(projectilePosition(from,to,0),from);
+  const end=projectilePosition(from,to,1);
+  assert.ok(Math.abs(end.x-to.x)<1e-9 && Math.abs(end.y-to.y)<1e-9 && Math.abs(end.z-to.z)<1e-9);
+  assert.ok(projectilePosition(from,to,.5).y > .7);
+});
+test('stereo impact direction follows the player view', async () => {
+  const {stereoPan}=await import('../src/distraction.js');
+  const listener={x:0,z:0};
+  assert.equal(stereoPan({x:1,z:0},listener,0),1);
+  assert.equal(stereoPan({x:-1,z:0},listener,0),-1);
+  assert.equal(stereoPan({x:0,z:-1},listener,0),0);
+  assert.ok(stereoPan({x:0,z:-1},listener,Math.PI/2)>.99);
+});

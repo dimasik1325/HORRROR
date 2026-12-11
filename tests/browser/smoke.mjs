@@ -26,6 +26,7 @@ try {
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await page.keyboard.press('KeyR');
   await page.locator('#distraction-count').filter({hasText:'2'}).waitFor();
+  await page.getByText('Камень упал. Монстр может проверить звук.').waitFor({timeout:20000});
   await page.keyboard.down('KeyW'); await page.waitForTimeout(750); await page.keyboard.up('KeyW');
   await page.evaluate(() => document.exitPointerLock());
   await page.locator('#pause:not(.hidden)').waitFor();
@@ -62,8 +63,47 @@ try {
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await page.keyboard.press('KeyE');
   await page.locator('#hiding-status').waitFor({state:'hidden'});
+  // Exercise each real quest interaction in the browser. Reposition only by
+  // editing a valid checkpoint between actions; the inventory, locks and power
+  // are never fabricated, so every stage depends on the previous one.
+  async function checkpointAt(x,z) {
+    await page.evaluate(() => document.exitPointerLock());
+    await page.locator('#pause:not(.hidden)').waitFor();
+    await page.locator('#btn-save').click();
+    await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+    const snapshot=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+    snapshot.player.x=x; snapshot.player.z=z;
+    await page.evaluate(data=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(data)),snapshot);
+    await page.locator('#btn-quit').click();
+    await page.locator('#btn-continue').click();
+    await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  }
+  async function interactWith(x,z,label) {
+    await checkpointAt(x,z);
+    await page.locator('#prompt').filter({hasText:label}).waitFor({timeout:15000});
+    await page.keyboard.press('KeyE');
+  }
+  await interactWith(7,-3.55,'Взять синий ключ');
+  await page.locator('#objective-text').filter({hasText:'синюю дверь'}).waitFor();
+  await interactWith(0,-7,'Синяя дверь');
+  await page.locator('#objective-text').filter({hasText:'предохранитель'}).waitFor();
+  await interactWith(-7,-13,'Взять предохранитель');
+  await page.locator('#objective-text').filter({hasText:'щит'}).waitFor();
+  await interactWith(-3.3,4.8,'Электрощит');
+  await page.locator('#objective-text').filter({hasText:'второй этаж'}).waitFor();
+  await interactWith(1.1,6,'Подняться по лестнице');
+  await page.locator('#pages-count').filter({hasText:'Этаж 2'}).waitFor();
+  await interactWith(-7,-5,'Взять красный ключ');
+  await page.locator('#objective-text').filter({hasText:'красным ключом'}).waitFor();
+  await interactWith(1,-11,'Кабинет');
+  await interactWith(7,-13,'Взять ключ от выхода');
+  await page.locator('#objective-text').filter({hasText:'первый этаж'}).waitFor();
+  await interactWith(1.1,1.3,'Спуститься по лестнице');
+  await page.locator('#pages-count').filter({hasText:'Этаж 1'}).waitFor();
+  await interactWith(0,7,'Парадная дверь');
+  await page.locator('#win:not(.hidden)').waitFor();
   assert.deepEqual(errors,[]);
-  console.log('Browser smoke test passed: menu, settings, movement, saving, continue, distractions and hiding.');
+  console.log('Browser smoke test passed: menu, settings, movement, saving, continue, distractions, hiding and the full quest interaction sequence.');
 } catch (error) {
   console.error('::error::' + String(error.stack || error).replaceAll('\n','%0A'));
   process.exitCode = 1;

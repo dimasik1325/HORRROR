@@ -8,7 +8,7 @@ import { NavigationGrid } from './navigation.js';
 import { FramePacer } from './frame-pacer.js';
 import { SAVE_KEY, parseCheckpoint } from './save.js';
 import { HIDE_DURATION, HIDE_COOLDOWN, canEnterHiding, tickHiding } from './hiding.js';
-import { MAX_DISTRACTIONS, DISTRACTION_DURATION, DISTRACTION_COOLDOWN, distractionTarget, canInvestigateNoise } from './distraction.js';
+import { MAX_DISTRACTIONS, DISTRACTION_DURATION, DISTRACTION_COOLDOWN, distractionTarget, canInvestigateNoise, FLIGHT_DURATION, projectilePosition, stereoPan } from './distraction.js';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 
 const canvas = document.getElementById('game-canvas');
@@ -26,7 +26,7 @@ let awakenTimer = -1;
 let inventory = new Set();
 let powerOn = false;
 let upperTimer = -1;
-let distractions = MAX_DISTRACTIONS, distractionCooldown = 0, noise = null;
+let distractions = MAX_DISTRACTIONS, distractionCooldown = 0, noise = null, projectile = null;
 const triggeredScares = new Set();
 const story = [
   'Запись 1. Мама заколотила окна северного крыла. Говорит, папа вернётся, когда дом забудет его голос.',
@@ -97,6 +97,9 @@ camera.rotation.order = 'YXZ';
 scene.add(camera);
 const world = buildWorld(scene, quality);
 const audio = new HorrorAudio();
+// Reuse one mesh rather than allocating an object for each throw.
+const stone = new THREE.Mesh(new THREE.IcosahedronGeometry(.10, 1), new THREE.MeshStandardMaterial({color:0x827d73,roughness:1}));
+stone.scale.set(1,.7,.8); stone.visible=false; scene.add(stone);
 
 // фонарь
 const flashlight = new THREE.SpotLight(0xfff2d0, 60, 26, 0.42, 0.45, 1.6);
@@ -237,10 +240,13 @@ function throwDistraction() {
     showToast('Слишком близко к препятствию — некуда бросить.'); return;
   }
   distractions--; distractionCooldown = DISTRACTION_COOLDOWN;
-  noise = {...target, floor:player.floor, life:DISTRACTION_DURATION};
-  if (monster.mode !== 'hunt') monster.pathTimer = 0;
+  const floor=player.floor;
+  const start={x:player.pos.x, y:floor*3.4+(player.crouch?1.0:1.35), z:player.pos.z};
+  const end={x:target.x,y:floor*3.4+.1,z:target.z};
+  projectile={start,end,floor,time:0};
+  stone.position.set(start.x,start.y,start.z); stone.visible=true;
   $('distraction-count').textContent = `${distractions}`;
-  audio.creak(); showToast('Камень упал. Если монстр рядом, он проверит звук.',3000);
+  showToast('Бросок...',1000);
 }
 
 // ---------- взаимодействие ----------
@@ -395,7 +401,7 @@ function startGame() {
   player.flashlightOn = true; player.crouch = false; player.hidden = false; player.breath = HIDE_DURATION; player.hideCooldown = 0;
   $('hiding-mask').classList.add('hidden'); $('hiding-status').classList.add('hidden'); $('crosshair').classList.remove('hidden');
   Object.keys(keys).forEach(k => { keys[k] = false; });
-  awakenTimer = 55; upperTimer = -1; distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
+  awakenTimer = 55; upperTimer = -1; distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; projectile = null; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
   world.questItems.forEach(item => { item.taken = false; item.group.visible = true; });
   world.doors.forEach(d => { d.open = false; d.collider.disabled = false; d.hinge.rotation.y = d.baseAngle; });
   pagesTaken = 0; doorUnlocked = false;
@@ -472,6 +478,7 @@ function refreshContinueButton() { $('btn-continue').classList.toggle('hidden', 
 function saveCheckpoint() {
   if (state !== GameState.PAUSED) return;
   if (player.hidden) { $('save-status').textContent = 'Перед сохранением выйди из укрытия.'; return; }
+  if (projectile) { $('save-status').textContent = 'Подожди, пока камень упадёт.'; return; }
   const snapshot = {
     version:1,
     player:{x:player.pos.x,z:player.pos.z,floor:player.floor,yaw:player.yaw,pitch:player.pitch,
@@ -496,7 +503,7 @@ function continueCheckpoint() {
   player.stamina=p.stamina; player.sanity=p.sanity; player.battery=p.battery;
   player.flashlightOn=p.flashlightOn; player.crouch=p.crouch;
   inventory=new Set(saved.inventory); powerOn=saved.powerOn;
-  distractions=saved.distractions ?? MAX_DISTRACTIONS; distractionCooldown=0; noise=null; $('distraction-count').textContent=String(distractions);
+  distractions=saved.distractions ?? MAX_DISTRACTIONS; distractionCooldown=0; noise=null; projectile=null; stone.visible=false; $('distraction-count').textContent=String(distractions);
   doorUnlocked=inventory.has('exitKey');
   awakenTimer=saved.awakenTimer; upperTimer=saved.upperTimer;
   triggeredScares.clear(); saved.scared.forEach(type=>triggeredScares.add(type));
@@ -658,6 +665,21 @@ $('btn-map-back').addEventListener('click', () => { hide('map-screen'); resumeGa
 function updatePlayer(dt) {
   distractionCooldown = Math.max(0, distractionCooldown - dt);
   if (noise) { noise.life -= dt; if (noise.life <= 0) noise = null; }
+  if (projectile) {
+    projectile.time += dt;
+    const p=projectilePosition(projectile.start,projectile.end,projectile.time/FLIGHT_DURATION);
+    stone.position.set(p.x,p.y,p.z); stone.rotation.x += dt*10; stone.rotation.z += dt*7;
+    stone.visible = projectile.floor === player.floor;
+    if (projectile.time >= FLIGHT_DURATION) {
+      noise = {x:projectile.end.x,z:projectile.end.z,floor:projectile.floor,life:DISTRACTION_DURATION};
+      if (monster.mode !== 'hunt') monster.pathTimer = 0;
+      if (projectile.floor === player.floor) {
+        audio.stoneImpact(stereoPan(noise, player.pos, player.yaw));
+        showToast('Камень упал. Монстр может проверить звук.', 2200);
+      }
+      projectile=null; stone.visible=false;
+    }
+  }
   const speedBase = player.crouch ? 1.6 : 3.4;
   const wantRun = keys['ShiftLeft'] || keys['ShiftRight'];
   const wantsMove = keys['KeyW'] || keys['KeyA'] || keys['KeyS'] || keys['KeyD'] || keys['ArrowUp'] || keys['ArrowDown'] || keys['ArrowLeft'] || keys['ArrowRight'];

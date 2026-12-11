@@ -15,3 +15,20 @@ export function distractionTarget(origin, yaw, blocked, range = 4) {
 export function canInvestigateNoise({mode, monsterFloor, noiseFloor, distance}) {
   return mode !== 'hunt' && monsterFloor === noiseFloor && distance < 14;
 }
+
+// Pure trajectory and stereo math kept separate for deterministic testing.
+export const FLIGHT_DURATION = .65;
+export function projectilePosition(start, end, progress) {
+  const t = Math.max(0, Math.min(1, progress));
+  return {
+    x:start.x+(end.x-start.x)*t,
+    y:start.y+(end.y-start.y)*t + Math.sin(Math.PI*t)*.55,
+    z:start.z+(end.z-start.z)*t,
+  };
+}
+export function stereoPan(source, listener, yaw) {
+  const dx=source.x-listener.x, dz=source.z-listener.z;
+  const distance=Math.hypot(dx,dz);
+  if (distance < .001) return 0;
+  return Math.max(-1,Math.min(1,(dx*Math.cos(yaw)-dz*Math.sin(yaw))/distance));
+}
