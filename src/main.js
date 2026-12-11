@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { buildWorld, updateTV } from './world.js';
 import { HorrorAudio } from './audio.js';
+import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 
 const canvas = document.getElementById('game-canvas');
 const $ = (id) => document.getElementById(id);
@@ -17,19 +18,24 @@ let settings = { ...defaults };
 try { settings = { ...settings, ...JSON.parse(localStorage.getItem('horrror-settings') || '{}') }; } catch { /* defaults */ }
 let settingsReturn = 'menu';
 let awakenTimer = -1;
+let inventory = new Set();
+let powerOn = false;
+let upperTimer = -1;
+const triggeredScares = new Set();
 const story = [
   'Запись 1. Мама заколотила окна северного крыла. Говорит, папа вернётся, когда дом забудет его голос.',
   'Запись 2. Ночью из ванной слышно, как кто-то считает шаги. Я закрыла дверь, но счёт продолжился внутри.',
   'Запись 3. Отец нашёл под домом старый архив. На фотографиях людей нет лиц — кроме его собственного.',
   'Запись 4. Существо не любит свет, но любит звук. Я оставила радио в гостиной и успела спрятаться.',
-  'Запись 5. Ключа от парадной двери больше нет. Мама спрятала механизм: он узнаёт все страницы вместе.',
+  'Запись 5. Мама спрятала ключ от выхода в кабинете наверху. Ключ от кабинета она положила в западной комнате.',
   'Запись 6. В библиотеке я нашла имя: Хранитель. Когда-то он охранял этот дом, теперь дом охраняет его.',
   'Запись 7. Архив сгорел не случайно. Отец запер Хранителя здесь, пожертвовав собственной тенью.',
-  'Запись 8. Если ты читаешь это, я уже ушла через старый ход. Прости. Собери страницы и уходи до рассвета.'
+  'Запись 8. Если ты читаешь это, я уже ушла через старый ход. Прости. Найди ключ от выхода и уходи до рассвета.'
 ];
 
 const player = {
   pos: new THREE.Vector3(0, 0, 6.2),
+  floor: 0,
   vel: new THREE.Vector3(),
   yaw: 0, // смотрим на север (в дом)
   pitch: 0,
@@ -48,6 +54,7 @@ const player = {
 
 const monster = {
   pos: new THREE.Vector3(8, 0, 6.5),
+  floor: 0,
   speed: 0,
   mode: 'dormant', // dormant | patrol | hunt | stalk
   waypointIdx: 0,
@@ -80,6 +87,7 @@ scene.fog = new THREE.FogExp2(0x05060a, 0.055);
 const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 120);
 camera.rotation.order = 'YXZ';
 
+scene.add(camera);
 const world = buildWorld(scene, quality);
 const audio = new HorrorAudio();
 
@@ -90,6 +98,23 @@ flashlight.shadow.mapSize.set(1024, 1024);
 flashlight.shadow.bias = -0.0004;
 scene.add(flashlight);
 scene.add(flashlight.target);
+// Sketchfab flashlight model held in view; light remains independent of geometry.
+const viewTorch = new THREE.Group(); viewTorch.position.set(.34, -.28, -.65); camera.add(viewTorch);
+const torchReady = new Promise(resolve => new ColladaLoader().load(`${import.meta.env.BASE_URL}models/torch/model.dae`, result => {
+  const model = result.scene;
+  const bounds = new THREE.Box3().setFromObject(model);
+  const size = bounds.getSize(new THREE.Vector3());
+  const max = Math.max(size.x,size.y,size.z); if (!max) { resolve(); return; }
+  model.scale.multiplyScalar(.48 / max);
+  const adjusted = new THREE.Box3().setFromObject(model), center = adjusted.getCenter(new THREE.Vector3());
+  model.position.sub(center);
+  model.rotation.y = Math.PI / 2;
+  const texture = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}models/torch/textures/DefaultMaterial_albedo.jpg`);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  model.traverse(o => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({map:texture, roughness:.65, metalness:.35}); });
+  viewTorch.add(model); resolve();
+}, undefined, error => { console.warn('Flashlight model:', error); resolve(); }));
+
 
 // ---------- ввод ----------
 const keys = {};
@@ -130,9 +155,9 @@ window.addEventListener('resize', () => {
 });
 
 // ---------- коллизии ----------
-function collide(pos, radius) {
+function collide(pos, radius, floor = player.floor) {
   for (const c of world.colliders) {
-    if (c.disabled) continue;
+    if (c.disabled || (c.floor || 0) !== floor) continue;
     const nx = Math.max(c.minX, Math.min(pos.x, c.maxX));
     const nz = Math.max(c.minZ, Math.min(pos.z, c.maxZ));
     const dx = pos.x - nx, dz = pos.z - nz;
@@ -162,7 +187,7 @@ function collide(pos, radius) {
 // прямая видимость (2D, отрезок vs AABB)
 function hasLOS(a, b) {
   for (const c of world.colliders) {
-    if (!c.disabled && segmentHitsAABB(a, b, c)) return false;
+    if (!c.disabled && (c.floor || 0) === player.floor && segmentHitsAABB(a, b, c)) return false;
   }
   return true;
 }
@@ -193,6 +218,7 @@ function segmentHitsAABB(a, b, c) {
 function nearestInteractable() {
   let best = null, bestD = Infinity;
   for (const it of world.interactables) {
+    if ((it.floor || 0) !== player.floor || (it.group && it.taken)) continue;
     if (it.pageIndex !== undefined && world.pages[it.pageIndex].taken) continue;
     const d = player.pos.distanceTo(it.pos);
     if (d < it.radius && d < bestD) { best = it; bestD = d; }
@@ -205,6 +231,7 @@ function tryInteract() {
   if (!it) return;
   if (it.id === 'door') {
     const door = it.door;
+    if (door.lock && !inventory.has(door.lock + 'Key')) { showToast(door.lock === 'blue' ? 'Синий замок. Ключ лежит на кухне.' : 'Красный замок. Ищи ключ в комнате напротив.', 4500); audio.doorCreak(); return; }
     if (door.open && Math.hypot(player.pos.x - it.pos.x, player.pos.z - it.pos.z) < .8) {
       showToast('Отойди от двери, чтобы закрыть её.'); return;
     }
@@ -214,28 +241,41 @@ function tryInteract() {
     audio.doorCreak();
     return;
   }
+  if (['blueKey','redKey','fuse','exitKey'].includes(it.id)) {
+    it.taken = true; it.group.visible = false; inventory.add(it.id); audio.pickup();
+    if (it.id === 'blueKey') { showToast('Синий ключ найден. Открой дверь в северное крыло.', 5500); scare('shadow'); }
+    if (it.id === 'fuse') { showToast('Предохранитель найден. Вернись к щиту в прихожей.', 5500); scare('static'); }
+    if (it.id === 'redKey') showToast('Красный ключ найден. Открой северный кабинет на этом этаже.', 5500);
+    if (it.id === 'exitKey') { doorUnlocked = true; monster.enraged = true; showToast('Ключ от выхода найден! Вернись вниз к входной двери.', 5500); scare('face'); }
+    updateObjective(); return;
+  }
+  if (it.id === 'breaker') {
+    if (powerOn) { showToast('Электричество уже восстановлено. Иди к лестнице.'); return; }
+    if (!inventory.has('fuse')) { showToast('Щиту нужен предохранитель. Он в библиотеке северного крыла.', 5000); return; }
+    powerOn = true; audio.pickup(); showToast('Питание восстановлено. Поднимись по лестнице в прихожей.', 5500); scare('static'); updateObjective(); return;
+  }
+  if (it.id === 'stairs') {
+    if (player.floor === 0 && !powerOn) { showToast('Лестница перекрыта решёткой. Восстанови питание в щите.', 5000); return; }
+    player.floor = 1 - player.floor;
+    player.pos.set(player.floor ? 0 : 3, 0, player.floor ? 5.8 : 4.7);
+    player.yaw = player.floor ? 0 : Math.PI;
+    if (player.floor === 1 && upperTimer < 0 && !triggeredScares.has('upstairs')) { upperTimer = 35; triggeredScares.add('upstairs'); scare('shadow'); }
+    audio.doorCreak(); updateObjective();
+    showToast(player.floor ? 'Второй этаж. Сначала найди красный ключ в комнате слева.' : 'Первый этаж. Выход — в прихожей.', 5000); return;
+  }
   if (it.pageIndex !== undefined) {
     world.pages[it.pageIndex].taken = true;
-    world.pages[it.pageIndex].group.visible = false;
+    // Keep the point light present (intensity 0) to avoid recompiling every shader on pickup.
+    world.pages[it.pageIndex].paper.visible = false;
+    world.pages[it.pageIndex].glow.intensity = 0;
     pagesTaken++;
     audio.pickup();
     showToast(story[it.pageIndex] + '  [J — дневник]', 8500);
     updateObjective();
-    if (pagesTaken === 1) {
-      awakenTimer = 35;
-
-    }
-    if (pagesTaken >= world.pages.length) {
-      doorUnlocked = true;
-      monster.enraged = true;
-      showToast('Все страницы собраны! Вернись к парадной двери.', 6000);
-      audio.monsterGrowl();
-      updateObjective();
-    }
   } else if (it.id === 'frontdoor') {
     if (doorUnlocked) winGame();
     else {
-      showToast('Заперто. Нужны все 8 страниц.');
+      showToast('Заперто. Ключ от выхода находится в кабинете на втором этаже.');
       audio.doorCreak();
     }
   }
@@ -251,16 +291,29 @@ function showToast(text, ms = 3200) {
 }
 
 function updateObjective() {
-  $('pages-count').textContent = `Страницы: ${pagesTaken} / ${world.pages.length}`;
-  $('objective-text').textContent = doorUnlocked
-    ? 'Дверь открыта! Выбирайся через прихожую (юг).'
-    : 'Найди 8 страниц дневника сестры';
+  let objective;
+  if (!inventory.has('blueKey')) objective = '1. Найди синий ключ на кухонном столе.';
+  else if (!inventory.has('fuse')) objective = '2. Открой синюю дверь в ванной и найди предохранитель в библиотеке.';
+  else if (!powerOn) objective = '3. Вернись в прихожую и вставь предохранитель в щит.';
+  else if (!inventory.has('redKey')) objective = '4. Поднимись на второй этаж и найди красный ключ слева.';
+  else if (!doorUnlocked) objective = '5. Открой северный кабинет красным ключом и возьми ключ от выхода.';
+  else objective = '6. Вернись на первый этаж и открой входную дверь.';
+  $('pages-count').textContent = `Этаж ${player.floor + 1}  ·  Записи: ${pagesTaken} / ${world.pages.length} (необязательно)`;
+  $('objective-text').textContent = objective;
+}
+function scare(type) {
+  if (triggeredScares.has(type)) return;
+  triggeredScares.add(type);
+  const el = $('event-scare');
+  el.textContent = type === 'shadow' ? 'ОН УЖЕ ЗДЕСЬ' : type === 'static' ? 'НЕ ОБОРАЧИВАЙСЯ' : 'Я ВИЖУ ТЕБЯ';
+  el.dataset.kind = type; el.classList.remove('hidden'); audio.whisper();
+  setTimeout(() => el.classList.add('hidden'), type === 'face' ? 900 : 600);
 }
 
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 function showOnly(id) {
-  ['menu', 'help', 'settings', 'journal', 'map-screen', 'pause', 'death', 'win', 'loading'].forEach((x) => { if (x !== id) hide(x); });
+  ['menu', 'help', 'settings', 'journal', 'map-screen', 'credits', 'pause', 'death', 'win', 'loading'].forEach((x) => { if (x !== id) hide(x); });
   if (id) show(id);
 }
 
@@ -268,18 +321,19 @@ function startGame() {
   audio.init();
   audio.resume();
   // сброс
-  player.pos.set(0, 0, 6.2);
+  player.pos.set(0, 0, 6.2); player.floor = 0;
   player.yaw = 0; player.pitch = 0;
   player.stamina = 100; player.sanity = 100; player.battery = 100;
   player.flashlightOn = true; player.crouch = false;
   Object.keys(keys).forEach(k => { keys[k] = false; });
-  awakenTimer = -1;
+  awakenTimer = 55; upperTimer = -1; inventory = new Set(); powerOn = false; triggeredScares.clear();
+  world.questItems.forEach(item => { item.taken = false; item.group.visible = true; });
   world.doors.forEach(d => { d.open = false; d.collider.disabled = false; d.hinge.rotation.y = d.baseAngle; });
   pagesTaken = 0; doorUnlocked = false;
   monster.pos.set(8, 0, 6.5);
-  monster.active = false; monster.mode = 'dormant'; monster.enraged = false;
+  monster.active = false; monster.floor = 0; monster.mode = 'dormant'; monster.enraged = false;
   monster.waypointIdx = 0; monster.loseTimer = 0; monster.chaseTime = 0; monster.path = []; monster.pathTimer = 0;
-  world.pages.forEach((p) => { p.taken = false; p.group.visible = true; });
+  world.pages.forEach((p) => { p.taken = false; p.paper.visible = true; p.glow.intensity = 1.2; });
   world.monster.visible = false;
   if (world.monster.userData.sketchfab) world.monster.userData.sketchfab.visible = false;
   state = GameState.PLAYING;
@@ -287,7 +341,7 @@ function startGame() {
   show('hud');
   updateObjective();
   canvas.requestPointerLock();
-  showToast('Найди дневник сестры. Нажми J, чтобы перечитать записи.', 5000);
+  showToast('Найди синий ключ на кухне. M — план, J — дневник.', 6000);
 }
 
 function pauseGame() {
@@ -340,6 +394,8 @@ function jumpscare() {
 
 $('btn-play').addEventListener('click', startGame);
 $('btn-help').addEventListener('click', () => { showOnly('help'); });
+$('btn-credits').addEventListener('click', () => showOnly('credits'));
+$('btn-credits-back').addEventListener('click', () => showOnly('menu'));
 $('btn-help-back').addEventListener('click', () => { showOnly('menu'); });
 $('btn-resume').addEventListener('click', resumeGame);
 $('btn-restart').addEventListener('click', startGame);
@@ -393,16 +449,25 @@ function openMap() {
   g.fillStyle = '#171512'; g.fillRect(0, 0, c.width, c.height);
   g.fillStyle = '#999080';
   for (const wall of world.colliders) {
-    if (wall.disabled) continue;
+    if (wall.disabled || (wall.floor || 0) !== player.floor) continue;
     g.fillRect(x(wall.minX), z(wall.minZ), Math.max(3, (wall.maxX-wall.minX)*25), Math.max(3, (wall.maxZ-wall.minZ)*25));
   }
   g.fillStyle = '#bb5555';
-  for (const door of world.doors) if (!door.open) {
+  for (const door of world.doors) if (!door.open && (door.floor || 0) === player.floor) {
     const wall = door.collider;
     g.fillRect(x(wall.minX), z(wall.minZ), Math.max(4, (wall.maxX-wall.minX)*25), Math.max(4, (wall.maxZ-wall.minZ)*25));
   }
   g.font = '15px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#dfd2bb';
-  for (const [label, px, pz] of [['Библиотека',-7,-9.3],['Архив',0,-9.3],['Детская',7,-9.3],['Спальня',-7,-2.2],['Ванная',0,-2.2],['Кухня',7,-2.2],['Гостиная',-8,1],['Прихожая',0,2],['Кабинет',8,1]]) g.fillText(label, x(px), z(pz));
+  const labels = player.floor ? [['Спальня',-7,3],['Гостиная',7,3],['Комната',-7,-4],['Комната',7,-4],['Архив',-7,-11],['Кабинет',7,-11]] : [['Библиотека',-7,-9.3],['Архив',0,-9.3],['Детская',7,-9.3],['Спальня',-7,-2.2],['Ванная',0,-2.2],['Кухня',7,-2.2],['Гостиная',-8,1],['Прихожая',0,2],['Кабинет',8,1]];
+  for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
+  let marker;
+  if (!inventory.has('blueKey')) marker = player.floor === 0 ? [7,-4.5] : [0,5.8];
+  else if (!inventory.has('fuse')) marker = player.floor === 0 ? [-7,-12] : [0,5.8];
+  else if (!powerOn) marker = player.floor === 0 ? [-4,4.8] : [0,5.8];
+  else if (!inventory.has('redKey')) marker = player.floor === 1 ? [-7,-4] : [3,4.7];
+  else if (!doorUnlocked) marker = player.floor === 1 ? [7,-12] : [3,4.7];
+  else marker = player.floor === 0 ? [0,7.2] : [0,5.8];
+  g.fillStyle = '#f5c74e'; g.beginPath(); g.arc(x(marker[0]), z(marker[1]), 8, 0, Math.PI*2); g.fill();
   g.fillStyle = '#fff'; g.beginPath(); g.arc(x(player.pos.x), z(player.pos.z), 7, 0, Math.PI*2); g.fill();
   g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(x(player.pos.x), z(player.pos.z)); g.lineTo(x(player.pos.x-Math.sin(player.yaw)*.65), z(player.pos.z-Math.cos(player.yaw)*.65)); g.stroke();
   showOnly('map-screen');
@@ -447,7 +512,9 @@ function updatePlayer(dt) {
 
   const bobY = player.moving ? Math.sin(player.bobPhase) * 0.035 : 0;
   const eyeH = player.crouch ? 1.15 : player.eyeH;
-  camera.position.set(player.pos.x, eyeH + bobY, player.pos.z);
+  camera.position.set(player.pos.x, player.floor * 3.4 + eyeH + bobY, player.pos.z);
+  viewTorch.visible = true;
+  viewTorch.rotation.z = player.moving ? Math.sin(player.bobPhase) * .025 : 0;
   camera.rotation.set(player.pitch, player.yaw, player.moving ? Math.sin(player.bobPhase * 0.5) * 0.006 : 0);
 
   // фонарь
@@ -466,7 +533,7 @@ function updatePlayer(dt) {
   }
 
   // рассудок
-  const distToMonster = player.pos.distanceTo(monster.pos);
+  const distToMonster = player.floor === monster.floor ? player.pos.distanceTo(monster.pos) : Infinity;
   let drain = 0;
   if (!player.flashlightOn || player.battery <= 0) drain += 0.35;
   if (monster.active && distToMonster < 6) drain += (6 - distToMonster) * 1.6;
@@ -515,7 +582,7 @@ function findPath(from, to) {
   const position = (x, z) => new THREE.Vector3(minX + x * step, 0, minZ + z * step);
   const blocked = (x, z) => {
     const px = minX + x * step, pz = minZ + z * step;
-    return world.colliders.some(c => !c.disabled && px > c.minX - .28 && px < c.maxX + .28 && pz > c.minZ - .28 && pz < c.maxZ + .28);
+    return world.colliders.some(c => !c.disabled && (c.floor || 0) === monster.floor && px > c.minX - .28 && px < c.maxX + .28 && pz > c.minZ - .28 && pz < c.maxZ + .28);
   };
   const [sx, sz] = coord(from), [tx, tz] = coord(to);
   const start = index(sx, sz), goal = index(tx, tz);
@@ -548,14 +615,22 @@ function updateMonster(dt) {
         const candidates = [[0,-12],[-8,-10],[8,-10],[-8,2],[8,2]];
         candidates.sort((a,b) => Math.hypot(b[0]-player.pos.x,b[1]-player.pos.z) - Math.hypot(a[0]-player.pos.x,a[1]-player.pos.z));
         monster.pos.set(candidates[0][0], 0, candidates[0][1]);
-        collide(monster.pos, .35);
+        monster.floor = 0; collide(monster.pos, .35, monster.floor);
         monster.active = true; monster.mode = 'patrol'; monster.pathTimer = 0;
         audio.monsterGrowl(); showToast('В глубине дома раздался рёв. Кто-то проснулся.', 5500);
       }
     }
     return;
   }
-  world.monster.visible = true;
+  if (upperTimer >= 0 && player.floor === 1) {
+    upperTimer -= dt;
+    if (upperTimer < 0) {
+      monster.floor = 1; monster.pos.set(0,0,5.8); monster.mode = 'patrol'; monster.pathTimer = 0;
+      audio.monsterGrowl(); showToast('Он поднялся на второй этаж!', 4000);
+    }
+  }
+  world.monster.visible = monster.floor === player.floor;
+  if (monster.floor !== player.floor) return;
   const toPlayer = new THREE.Vector3().subVectors(player.pos, monster.pos);
   const dist = toPlayer.length();
   const seesPlayer = dist < 9 && hasLOS(monster.pos, player.pos) && (player.flashlightOn && player.battery > 0 || dist < 4.5);
@@ -583,13 +658,14 @@ function updateMonster(dt) {
       direction.normalize();
       const speed = monster.mode === 'hunt' ? (monster.enraged ? 2.6 : 2.15) : 1.05;
       monster.pos.addScaledVector(direction, Math.min(distance, speed * dt));
-      collide(monster.pos, .27);
+      collide(monster.pos, .27, monster.floor);
       world.monster.rotation.y = Math.atan2(direction.x, direction.z);
     }
   }
   if (monster.mode === 'hunt') world.monster.lookAt(player.pos.x, 0, player.pos.z);
   monster.sway += dt * (monster.mode === 'hunt' ? 6 : 3);
-  world.monster.position.set(monster.pos.x, Math.sin(monster.sway) * .025, monster.pos.z);
+  world.monster.position.set(monster.pos.x, monster.floor * 3.4 + Math.sin(monster.sway) * .025, monster.pos.z);
+  world.monster.userData.mixer?.update(dt);
   const limbs = world.monster.userData.limbs;
   if (limbs) limbs.forEach((limb, i) => { limb.rotation.x = Math.sin(monster.sway + (i % 2 ? Math.PI : 0)) * .28; });
 }
@@ -622,7 +698,7 @@ function loop() {
     const t = elapsed * 0.08;
     camera.position.set(Math.sin(t) * 6, 1.7, Math.cos(t) * 3 + 3);
     camera.lookAt(0, 1.2, 0);
-    flashlight.intensity = 0;
+    flashlight.intensity = 0; viewTorch.visible = false;
   }
 
   updateFlicker(elapsed);
@@ -643,5 +719,5 @@ function loop() {
 // старт
 showOnly('loading');
 loop();
-// меню после короткой загрузки
-setTimeout(() => { showOnly('menu'); }, 600);
+// Load and parse larger 3D models before allowing interaction.
+Promise.race([Promise.allSettled([world.modelReady, torchReady]), new Promise(resolve => setTimeout(resolve, 15000))]).then(() => showOnly('menu'));

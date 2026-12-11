@@ -5,6 +5,8 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { buildUpper } from './upper.js';
 
 export const HOUSE = {
   minX: -11, maxX: 11,
@@ -290,7 +292,7 @@ export function buildWorld(scene, quality = 'high') {
     box(0.07, 0.07, 0.09, M.metal, width - .14, 1, .06, hinge);
     world.add(hinge);
     const collider = addCollider(x, z, alongZ ? .16 : width, alongZ ? width : .16);
-    const door = { hinge, baseAngle, collider, open: false };
+    const door = { hinge, baseAngle, collider, open: false, lock: (x === 0 && z === -8) ? 'blue' : null, floor: 0 };
     doors.push(door);
     interactables.push({ id: 'door', door, pos: new THREE.Vector3(x, 0, z), label: 'Открыть / закрыть дверь', radius: 1.7 });
   }
@@ -605,12 +607,35 @@ export function buildWorld(scene, quality = 'high') {
     glow.position.y = 0.15;
     g.add(glow);
     world.add(g);
-    pages.push({ group: g, pos: new THREE.Vector3(s.x, 0.85, s.z), taken: false, room: s.room, index: i });
+    pages.push({ group: g, paper, glow, pos: new THREE.Vector3(s.x, 0.85, s.z), taken: false, room: s.room, index: i });
     interactables.push({
       id: `page-${i}`, pos: new THREE.Vector3(s.x, 0.85, s.z),
       label: `Подобрать страницу (${s.room})`, radius: 2.0, pageIndex: i,
     });
   });
+
+  // Progression props: a blue key, a fuse, and a breaker in the foyer.
+  const questItems = [];
+  function questItem(id, label, x, z, color, kind = 'key') {
+    const group = new THREE.Group(); group.position.set(x,.85,z);
+    if (kind === 'key') {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(.12,.035,8,16),new THREE.MeshStandardMaterial({color,metalness:.65,roughness:.35})); ring.rotation.x=Math.PI/2; group.add(ring);
+      box(.3,.05,.07,M.metal,.23,0,0,group);
+    } else box(.3,.12,.14,new THREE.MeshStandardMaterial({color}),0,0,0,group);
+    world.add(group);
+    const item = {id,label,pos:new THREE.Vector3(x,0,z),radius:1.8,group,floor:0};
+    questItems.push(item); interactables.push(item);
+  }
+  questItem('blueKey','Взять синий ключ',7,-4.5,0x4ca5df);
+  questItem('fuse','Взять предохранитель',-7,-12,0xffcc55,'fuse');
+  box(.55,.7,.16,M.metal,-4.5,1.3,4.8,world);
+  interactables.push({id:'breaker',label:'Электрощит: вставить предохранитель',pos:new THREE.Vector3(-4,0,4.8),radius:1.5,floor:0});
+  // The staircase changes floors only when interacted with (prevents clipping).
+  for (let i=0; i<8; i++) box(.9,.12,.28,M.woodDark,3.5,.1+i*.17,4.4-i*.28,world);
+  interactables.push({id:'stairs', label:'Подняться на 2-й этаж',pos:new THREE.Vector3(3,0,4.7),radius:1.5,floor:0});
+  interactables.push({id:'stairs', label:'Спуститься на 1-й этаж',pos:new THREE.Vector3(0,0,5.8),radius:1.5,floor:1});
+  const upper = buildUpper(world,colliders,interactables,doors);
+  questItems.push(...upper.items);
 
   // ----- точки патруля монстра -----
   const wp = [
@@ -695,6 +720,30 @@ export function buildWorld(scene, quality = 'high') {
   moonLight.shadow.camera.top = 20; moonLight.shadow.camera.bottom = -20;
   scene.add(moonLight);
 
+  // Real Sketchfab character: ReShi / Gwyn, CC BY 4.0. Keep fallback until loaded.
+  const manager = new THREE.LoadingManager();
+  manager.setURLModifier(url => /\.(png|jpg|jpeg)$/i.test(url) ? `${import.meta.env?.BASE_URL || './'}models/monster-color.png` : url);
+  const modelReady = new Promise(resolve => new FBXLoader(manager).load(`${import.meta.env?.BASE_URL || './'}models/monster-sepulchre.fbx`, model => {
+    const bounds = new THREE.Box3().setFromObject(model);
+    const height = bounds.getSize(new THREE.Vector3()).y;
+    if (!height || !Number.isFinite(height)) { resolve(); return; }
+    const texture = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL || './'}models/monster-color.png`);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    model.scale.setScalar(2.35 / height);
+    const normalized = new THREE.Box3().setFromObject(model);
+    const center = normalized.getCenter(new THREE.Vector3());
+    model.position.set(-center.x, -normalized.min.y, -center.z);
+    for (const child of monster.children) if (!child.isLight) child.visible = false;
+    model.traverse(child => { if (child.isMesh) { child.frustumCulled = false; child.castShadow = true; child.material = new THREE.MeshStandardMaterial({map: texture, color: 0xffffff, roughness: .85, emissive: 0x120808}); } });
+    monster.add(model);
+    if (model.animations.length) {
+      const mixer = new THREE.AnimationMixer(model);
+      const clip = model.animations.find(a => /walk/i.test(a.name)) || model.animations[0];
+      mixer.clipAction(clip).play(); monster.userData.mixer = mixer;
+    }
+    resolve();
+  }, undefined, error => { console.warn('Monster model: ', error); resolve(); }));
+
   // ----- Sketchfab GLB (опционально) -----
   // Если пользователь положил .glb в public/models/ — подгружаем и заменяем процедурные.
   const sketchfabSlots = [
@@ -752,7 +801,7 @@ export function buildWorld(scene, quality = 'high') {
     });
   });
 
-  return { colliders, flickerLights, pages, interactables, waypoints, monster, world, frontDoor, doors };
+  return { colliders, flickerLights, pages, interactables, waypoints, monster, world, frontDoor, doors, questItems, upper, modelReady };
 }
 
 // анимация статики ТВ

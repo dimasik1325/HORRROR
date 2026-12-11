@@ -47,7 +47,7 @@
     #menu .foot { margin-top: 26px; font-size: 12px; color: #5d594e; max-width: 640px; line-height: 1.6; }
     #menu .foot a { color: #9a917c; }
 
-    #pause, #death, #win, #help, #settings, #journal, #map-screen { background: rgba(0,0,0,.86); backdrop-filter: blur(3px); }
+    #pause, #death, #win, #help, #settings, #journal, #map-screen, #credits { background: rgba(0,0,0,.86); backdrop-filter: blur(3px); }
     #death h1, #win h1 { font-size: clamp(36px, 7vw, 72px); letter-spacing: .2em; }
     #death h1 { color: #a31212; text-shadow: 0 0 40px rgba(163,18,18,.8); }
     #win h1 { color: #c9b458; text-shadow: 0 0 40px rgba(201,180,88,.6); }
@@ -110,6 +110,11 @@
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
       animation: grain 0.6s steps(4) infinite;
     }
+    #event-scare { position:fixed; inset:0; z-index:29; display:flex; justify-content:center; align-items:center;
+      pointer-events:none; color:#e9ddd0; font-size:clamp(28px,7vw,76px); font-weight:bold; text-shadow:0 0 20px #ff1818, 3px 3px #480000; background:radial-gradient(circle,transparent,#120000e8); animation:flicker .3s infinite; }
+    #event-scare::before { content: ''; position:absolute; left:50%; top:15%; transform:translateX(-50%); width:min(45vw,400px); height:50vh; opacity:.8; background:radial-gradient(ellipse at 35% 35%,#f4d6cc 0 2%,transparent 3%),radial-gradient(ellipse at 65% 35%,#f4d6cc 0 2%,transparent 3%),radial-gradient(ellipse at 50% 47%,#150b0b 0 35%,transparent 70%); }
+    #event-scare[data-kind="static"] { background:repeating-linear-gradient(0deg,#120404e0 0px,#7777 2px,#090505cc 5px); color:#eee; }
+    #event-scare[data-kind="face"] { background:radial-gradient(circle,#8b2020,#000 65%); }
     #jumpscare {
       position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
       background: #000; opacity: 0; pointer-events: none;
@@ -134,12 +139,13 @@
   <div id="grain"></div>
   <div id="vignette"></div>
   <div id="damage-flash"></div>
+  <div id="event-scare" class="hidden" aria-hidden="true"></div>
 
   <!-- HUD -->
   <div id="hud" class="hidden">
     <div id="crosshair"></div>
     <div id="objective">
-      <div id="objective-text">Найди 8 страниц</div>
+      <div id="objective-text">Найди синий ключ на кухне</div>
       <div class="pages" id="pages-count">Страницы: 0 / 8</div>
     </div>
     <div id="prompt" class="hidden"></div>
@@ -162,13 +168,14 @@
     <h1>HORRROR</h1>
     <h2>ДОМ НА ХОЛМЕ</h2>
     <p class="story">
-      Ты вернулся в дом семьи Вороновых после исчезновения сестры. Восемь страниц её дневника раскроют тайну северного крыла и помогут открыть дверь. Кто-то всё ещё ждёт тебя в темноте.
+      Сестра пропала в доме Вороновых. Найди ключи и предохранитель, восстанови питание, открой второй этаж и выберись. Записи дневника необязательны: они расскажут, что здесь произошло.
     </p>
     <div>
       <button class="btn" id="btn-play">Играть</button>
       <button class="btn" id="btn-help">Как играть</button>
       <button class="btn" id="btn-settings">Настройки</button>
       <button class="btn" id="btn-exit">Выйти из игры</button>
+      <button class="btn small" id="btn-credits">Авторы моделей</button>
     </div>
     <div class="controls-grid">
       <b>W A S D</b><span>движение</span>
@@ -181,7 +188,7 @@
       <b>Esc</b><span>пауза</span>
     </div>
     <p class="foot">
-      Модель жука: «Blaps mortisaga», Sketchfab, CC0. Остальная геометрия процедурная.
+      Модели со Sketchfab: «Monster from Sepulchre» — ReShi и Gwyn; «Flashlight» — Wenedi, CC BY 4.0; «Blaps mortisaga» — CC0. Подробности и ссылки — в титрах.
       Наушники рекомендуются. Игра содержит скримеры.
     </p>
   </div>
@@ -189,7 +196,7 @@
   <!-- Help -->
   <div id="help" class="overlay hidden">
     <h1>КАК ИГРАТЬ</h1>
-    <p>Цель: собрать 8 страниц, затем выйти через парадную дверь в прихожей (юг дома).</p>
+    <p>Найди синий ключ на кухне, открой северное крыло, принеси предохранитель к щиту, затем поднимись на второй этаж и найди ключ от выхода. Записи дневника собирать не обязательно.</p>
     <div class="controls-grid">
       <b>W A S D</b><span>движение</span>
       <b>Мышь</b><span>осмотр (клик по экрану — захват)</span>
@@ -240,8 +247,13 @@
   <div id="map-screen" class="overlay hidden">
     <h1>ПЛАН ДОМА</h1>
     <canvas id="map-canvas" width="600" height="660"></canvas>
-    <p>Белая точка — ты. Красные линии — закрытые двери.</p>
+    <p>Белая точка — ты; золотая точка — текущая цель; красные линии — закрытые двери.</p>
     <button class="btn" id="btn-map-back">Вернуться</button>
+  </div>
+  <div id="credits" class="overlay hidden">
+    <h1>АВТОРЫ МОДЕЛЕЙ</h1>
+    <p style="max-width:850px;line-height:1.8;margin:25px">Monster from Sepulchre — ReShi, текстуры Gwyn. <br>https://sketchfab.com/3d-models/monster-from-sepulchre-3f74904f1504404dab1543ddda54a213<br><br>Flashlight — Wenedi. <br>https://sketchfab.com/3d-models/horror-game-flashlight-download-game-ready-a8def4fb92ee4b3383726d053ff0f0e1<br><br>Обе модели: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); масштаб изменён.<br>Blaps mortisaga — Sketchfab, CC0. Детали: public/models/CREDITS.txt.</p>
+    <button class="btn" id="btn-credits-back">Назад</button>
   </div>
   <!-- Death -->
   <div id="death" class="overlay hidden">

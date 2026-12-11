@@ -12,6 +12,7 @@ export class HorrorAudio {
     this.heartbeatTimer = null;
     this.creakTimer = null;
     this.windGain = null;
+    this.noiseCache = new Map();
   }
 
   init() {
@@ -58,10 +59,12 @@ export class HorrorAudio {
   }
 
   _noiseBuffer(seconds = 2) {
+    if (this.noiseCache.has(seconds)) return this.noiseCache.get(seconds);
     const len = Math.floor(this.ctx.sampleRate * seconds);
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const data = buf.getChannelData(0);
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    this.noiseCache.set(seconds, buf);
     return buf;
   }
 

@@ -2,20 +2,22 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { buildWorld } from '../src/world.js';
 
 // Canvas drawing is irrelevant to map navigation in this headless test.
 const ctx = new Proxy({}, { get: (_, p) => p === 'createImageData' ? () => ({ data: new Uint8Array() }) : () => {}, set: () => true });
 globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) };
 GLTFLoader.prototype.load = function () {};
+FBXLoader.prototype.load = function () {};
 
-function reachable(world) {
+function reachable(world, floor = 0, sx = 0, sz = 6.2) {
   const step = .25, width = 85, height = 93, minX = -10.5, minZ = -15.5;
   const id = (x, z) => z * width + x;
   const position = i => [minX + (i % width) * step, minZ + Math.floor(i / width) * step];
-  const start = id(Math.round((0-minX)/step), Math.round((6.2-minZ)/step));
+  const start = id(Math.round((sx-minX)/step), Math.round((sz-minZ)/step));
   const seen = new Set([start]), queue = [start];
-  const blocked = (x,z) => world.colliders.some(c => !c.disabled && x > c.minX-.35 && x < c.maxX+.35 && z > c.minZ-.35 && z < c.maxZ+.35);
+  const blocked = (x,z) => world.colliders.some(c => !c.disabled && (c.floor || 0) === floor && x > c.minX-.35 && x < c.maxX+.35 && z > c.minZ-.35 && z < c.maxZ+.35);
   for(let i=0;i<queue.length;i++) {
     const current = queue[i], x=current%width, z=Math.floor(current/width);
     for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
@@ -31,7 +33,7 @@ function reachable(world) {
 test('all diary pages are reachable after opening interior doors', () => {
   const world = buildWorld(new THREE.Scene());
   assert.equal(world.pages.length, 8);
-  assert.equal(world.doors.length, 4);
+  assert.equal(world.doors.length, 5);
   for (const door of world.doors) door.collider.disabled = true;
   const cells = reachable(world);
   for (const page of world.pages) {
@@ -46,15 +48,41 @@ test('doors can be reached and opened in sequence from the entrance', () => {
   while (changed) {
     changed = false;
     const cells = reachable(world);
-    for (const it of world.interactables.filter(i => i.id === 'door' && !i.door.collider.disabled)) {
+    for (const it of world.interactables.filter(i => i.id === 'door' && (i.floor || 0) === 0 && !i.door.collider.disabled)) {
       if (cells.some(([x,z]) => Math.hypot(x-it.pos.x,z-it.pos.z) < it.radius)) {
         it.door.collider.disabled = true; changed = true;
       }
     }
   }
-  assert.ok(world.doors.every(d => d.collider.disabled));
+  assert.ok(world.doors.filter(d => !d.floor).every(d => d.collider.disabled));
   const cells = reachable(world);
   for (const page of world.pages) assert.ok(cells.some(([x,z]) => Math.hypot(x-page.pos.x,z-page.pos.z,page.pos.y) < 2), page.room);
   const exit = world.interactables.find(i => i.id === 'frontdoor');
   assert.ok(cells.some(([x,z]) => Math.hypot(x-exit.pos.x,z-exit.pos.z,exit.pos.y) < exit.radius));
+});
+
+
+test('quest route spans both floors and both locks guard the intended areas', () => {
+  const world = buildWorld(new THREE.Scene());
+  const downstairs = reachable(world);
+  const blueKey = world.questItems.find(i => i.id === 'blueKey');
+  const fuse = world.questItems.find(i => i.id === 'fuse');
+  const blueDoor = world.doors.find(d => d.lock === 'blue');
+  assert.ok(downstairs.some(([x,z]) => Math.hypot(x-blueKey.pos.x,z-blueKey.pos.z) < blueKey.radius), 'blue key accessible');
+  assert.ok(!downstairs.some(([x,z]) => Math.hypot(x-fuse.pos.x,z-fuse.pos.z) < fuse.radius), 'closed blue door protects fuse');
+  for (const door of world.doors.filter(d => !d.floor)) door.collider.disabled = true;
+  const openDown = reachable(world);
+  assert.ok(openDown.some(([x,z]) => Math.hypot(x-fuse.pos.x,z-fuse.pos.z) < fuse.radius));
+  for (const id of ['breaker','stairs']) {
+    const it = world.interactables.find(i => i.id === id && !i.floor);
+    assert.ok(openDown.some(([x,z]) => Math.hypot(x-it.pos.x,z-it.pos.z) < it.radius), id);
+  }
+  const redKey = world.questItems.find(i => i.id === 'redKey');
+  const exitKey = world.questItems.find(i => i.id === 'exitKey');
+  const upper = reachable(world,1,0,5.8);
+  assert.ok(upper.some(([x,z]) => Math.hypot(x-redKey.pos.x,z-redKey.pos.z) < redKey.radius));
+  assert.ok(!upper.some(([x,z]) => Math.hypot(x-exitKey.pos.x,z-exitKey.pos.z) < exitKey.radius));
+  world.doors.find(d => d.lock === 'red').collider.disabled = true;
+  assert.ok(reachable(world,1,0,5.8).some(([x,z]) => Math.hypot(x-exitKey.pos.x,z-exitKey.pos.z) < exitKey.radius));
+  assert.ok(blueDoor);
 });

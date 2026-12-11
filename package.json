@@ -1,7 +1,7 @@
 {
   "name": "horrror",
-  "version": "1.1.0",
-  "description": "HORRROR — исследуй дом, найди дневник сестры и спасись от Хранителя.",
+  "version": "1.2.0",
+  "description": "HORRROR — исследуй двухэтажный дом, найди ключи и спасиcь от Хранителя.",
   "type": "module",
   "main": "electron/main.js",
   "scripts": {
