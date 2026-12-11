@@ -61,7 +61,7 @@ try {
   await page.locator('#btn-resume').click();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await page.keyboard.press('KeyE');
-  await page.locator('#hiding-status.hidden').waitFor();
+  await page.locator('#hiding-status').waitFor({state:'hidden'});
   assert.deepEqual(errors,[]);
   console.log('Browser smoke test passed: menu, settings, movement, saving, continue, distractions and hiding.');
 } catch (error) {
