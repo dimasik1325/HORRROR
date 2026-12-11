@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { buildWorld, updateTV } from './world.js';
 import { HorrorAudio } from './audio.js';
 import { NavigationGrid } from './navigation.js';
+import { FramePacer } from './frame-pacer.js';
+import { SAVE_KEY, parseCheckpoint } from './save.js';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 
 const canvas = document.getElementById('game-canvas');
@@ -132,6 +134,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC' && state === GameState.PLAYING) player.crouch = !player.crouch;
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+window.addEventListener('blur', () => { Object.keys(keys).forEach(k => { keys[k] = false; }); });
 
 let pointerLocked = false;
 canvas.addEventListener('click', () => {
@@ -263,7 +266,10 @@ function tryInteract() {
     updateFloorVisibility();
     player.pos.set(1.1, 0, player.floor ? 1.1 : 6.1);
     player.yaw = player.floor ? 0 : Math.PI;
-    if (player.floor === 1 && upperTimer < 0 && !triggeredScares.has('upstairs')) { upperTimer = 35; triggeredScares.add('upstairs'); scare('shadow'); }
+    // The creature follows after a delay, in either direction. Returning
+    // downstairs must not strand it upstairs for the remainder of the game.
+    upperTimer = monster.floor !== player.floor ? 35 : -1;
+    if (player.floor === 1 && !triggeredScares.has('upstairs')) { triggeredScares.add('upstairs'); scare('shadow'); }
     audio.doorCreak(); updateObjective();
     showToast(player.floor ? 'Второй этаж. Сначала найди красный ключ в комнате слева.' : 'Первый этаж. Выход — в прихожей.', 5000); return;
   }
@@ -337,7 +343,7 @@ function startGame() {
   pagesTaken = 0; doorUnlocked = false;
   monster.pos.set(8, 0, 6.5);
   monster.active = false; monster.floor = 0; monster.mode = 'dormant'; monster.enraged = false;
-  monster.waypointIdx = 0; monster.loseTimer = 0; monster.chaseTime = 0; monster.path = []; monster.pathTimer = 0;
+  monster.waypointIdx = 0; monster.loseTimer = 0; monster.chaseTime = 0; monster.graceTimer = 0; monster.path = []; monster.pathTimer = 0;
   navigationVersion++;
   world.pages.forEach((p) => { p.taken = false; p.paper.visible = true; p.glow.intensity = 1.2; });
   world.monster.visible = false;
@@ -353,6 +359,8 @@ function startGame() {
 function pauseGame() {
   if (state !== GameState.PLAYING) return;
   state = GameState.PAUSED;
+  Object.keys(keys).forEach(k => { keys[k] = false; });
+  $('save-status').textContent = '';
   show('pause');
   audio.stopHeartbeat();
 }
@@ -398,6 +406,54 @@ function jumpscare() {
   }, 900);
 }
 
+function getCheckpoint() {
+  try { return parseCheckpoint(localStorage.getItem(SAVE_KEY), world.doors.length, world.pages.length); }
+  catch { return null; }
+}
+function refreshContinueButton() { $('btn-continue').classList.toggle('hidden', !getCheckpoint()); }
+function saveCheckpoint() {
+  if (state !== GameState.PAUSED) return;
+  const snapshot = {
+    version:1,
+    player:{x:player.pos.x,z:player.pos.z,floor:player.floor,yaw:player.yaw,pitch:player.pitch,
+      stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
+    monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
+    inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
+    scared:[...triggeredScares], awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+  };
+  try {
+    if (!parseCheckpoint(JSON.stringify(snapshot),world.doors.length,world.pages.length)) throw new Error('invalid checkpoint');
+    localStorage.setItem(SAVE_KEY,JSON.stringify(snapshot));
+    $('save-status').textContent = 'Игра сохранена на этом устройстве.';
+    refreshContinueButton();
+  } catch { $('save-status').textContent = 'Не удалось сохранить: локальное хранилище недоступно.'; }
+}
+function continueCheckpoint() {
+  const saved = getCheckpoint();
+  if (!saved) { refreshContinueButton(); return; }
+  startGame();
+  const p=saved.player, m=saved.monster;
+  player.pos.set(p.x,0,p.z); player.floor=p.floor; player.yaw=p.yaw; player.pitch=p.pitch;
+  player.stamina=p.stamina; player.sanity=p.sanity; player.battery=p.battery;
+  player.flashlightOn=p.flashlightOn; player.crouch=p.crouch;
+  inventory=new Set(saved.inventory); powerOn=saved.powerOn;
+  doorUnlocked=inventory.has('exitKey');
+  awakenTimer=saved.awakenTimer; upperTimer=saved.upperTimer;
+  triggeredScares.clear(); saved.scared.forEach(type=>triggeredScares.add(type));
+  world.doors.forEach((d,i)=> { d.open=saved.doors[i]; d.collider.disabled=d.open; d.hinge.rotation.y=d.baseAngle+(d.open?Math.PI/2:0); });
+  world.questItems.forEach(item=> { item.taken=inventory.has(item.id); item.group.visible=!item.taken; });
+  world.pages.forEach((page,i)=> { page.taken=saved.pages[i]; page.paper.visible=!page.taken; page.glow.intensity=page.taken?0:1.2; });
+  pagesTaken=saved.pages.filter(Boolean).length;
+  monster.pos.set(m.x,0,m.z); monster.floor=m.floor; monster.active=m.active; monster.enraged=m.enraged;
+  // Resuming doesn't preserve an attack in progress: give the player a fair moment.
+  monster.mode=m.active?'patrol':'dormant'; monster.chaseTime=0; monster.graceTimer=3; monster.path=[]; monster.pathTimer=0;
+  world.monster.position.set(m.x,m.floor*3.4,m.z); world.monster.visible=m.active && m.floor===p.floor;
+  navigationVersion++; updateFloorVisibility(); updateObjective();
+  showToast('Сохранение загружено. M — план, J — дневник.',4000);
+}
+$('btn-save').addEventListener('click', saveCheckpoint);
+$('btn-continue').addEventListener('click', continueCheckpoint);
+refreshContinueButton();
 $('btn-play').addEventListener('click', startGame);
 $('btn-help').addEventListener('click', () => { showOnly('help'); });
 $('btn-credits').addEventListener('click', () => showOnly('credits'));
@@ -656,20 +712,20 @@ function updateMonster(dt) {
         const spawn = navigationFor(0).spawnAwayFrom(anchor, 6, clear);
         if (!spawn) { awakenTimer = 3; return; }
         monster.pos.set(spawn.x, 0, spawn.z);
-        monster.active = true; monster.mode = 'patrol'; monster.pathTimer = 0;
+        awakenTimer = -1; monster.active = true; monster.mode = 'patrol'; monster.pathTimer = 0;
         audio.monsterGrowl(); showToast('В глубине дома раздался рёв. Кто-то проснулся.', 5500);
       }
     }
     return;
   }
-  if (upperTimer >= 0 && player.floor === 1) {
+  if (upperTimer >= 0 && player.floor !== monster.floor) {
     upperTimer -= dt;
     if (upperTimer < 0) {
-      const clear = new NavigationGrid(world.colliders, 1, 1.2);
-      const spawn = navigationFor(1).spawnAwayFrom(player.pos, 6, clear);
+      const clear = new NavigationGrid(world.colliders, player.floor, 1.2);
+      const spawn = navigationFor(player.floor).spawnAwayFrom(player.pos, 6, clear);
       if (!spawn) { upperTimer = 5; return; }
-      monster.floor = 1; monster.pos.set(spawn.x,0,spawn.z); monster.mode = 'patrol'; monster.pathTimer = 0;
-      audio.monsterGrowl(); showToast('Он поднялся на второй этаж!', 4000);
+      upperTimer = -1; monster.floor = player.floor; monster.pos.set(spawn.x,0,spawn.z); monster.mode = 'patrol'; monster.pathTimer = 0; monster.graceTimer = 2;
+      audio.monsterGrowl(); showToast('Он перешёл на твой этаж!', 4000);
     }
   }
   world.monster.visible = monster.floor === player.floor;
@@ -686,7 +742,8 @@ function updateMonster(dt) {
   const dist = toPlayer.length();
   const seesPlayer = dist < 9 && hasLOS(monster.pos, player.pos) && (player.flashlightOn && player.battery > 0 || dist < 4.5);
   const hearsPlayer = player.running && player.moving && dist < 5 && hasLOS(monster.pos, player.pos);
-  if (seesPlayer || hearsPlayer) {
+  monster.graceTimer = Math.max(0, (monster.graceTimer || 0) - dt);
+  if ((seesPlayer || hearsPlayer) && monster.graceTimer <= 0) {
     if (monster.mode !== 'hunt') { monster.chaseTime = 0; audio.monsterGrowl(); showToast('Он заметил тебя! Прячься за дверью.', 3000); }
     monster.mode = 'hunt'; monster.loseTimer = 0;
   } else if (monster.mode === 'hunt') {
@@ -739,13 +796,12 @@ function updateFlicker(t) {
 // ---------- цикл ----------
 const clock = new THREE.Clock();
 let tvTimer = 0;
-let previousRenderTime = 0, fpsFrames = 0, fpsStart = performance.now();
+const framePacer = new FramePacer();
+let fpsFrames = 0, fpsStart = performance.now();
 
 function loop(now = performance.now()) {
   requestAnimationFrame(loop);
-  const cap = Number(settings.fpsCap);
-  if (cap > 0 && previousRenderTime && now - previousRenderTime < 1000 / cap - .5) return;
-  previousRenderTime = now;
+  if (!framePacer.shouldRender(now, Number(settings.fpsCap))) return;
   fpsFrames++;
   if (now - fpsStart >= 1000) {
     if (settings.showFPS) $('fps-counter').textContent = 'FPS: ' + Math.round(fpsFrames * 1000 / (now - fpsStart));
@@ -777,7 +833,7 @@ function loop(now = performance.now()) {
     }
   }
 
-  renderer.render(scene, camera);
+  if (state !== GameState.MENU) renderer.render(scene, camera);
 }
 
 // старт

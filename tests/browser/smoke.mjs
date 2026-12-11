@@ -1,0 +1,47 @@
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import assert from 'node:assert/strict';
+
+const server = spawn('npm', ['run','dev','--','--port','5189','--strictPort'], {stdio:['ignore','pipe','pipe'], shell:process.platform==='win32'});
+server.stdout.pipe(process.stdout); server.stderr.pipe(process.stderr);
+let browser;
+try {
+  await new Promise((resolve,reject) => {
+    const timer=setTimeout(()=>reject(new Error('Vite startup timed out')),30000);
+    server.stdout.on('data',data=>{ if (String(data).includes('Local:')) { clearTimeout(timer); resolve(); } });
+    server.on('exit',code=>reject(new Error(`Vite exited: ${code}`)));
+  });
+  browser = await chromium.launch({headless:true, args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  const page = await browser.newPage({viewport:{width:1280,height:720}});
+  const errors=[]; page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('http://127.0.0.1:5189/',{waitUntil:'domcontentloaded'});
+  await page.locator('#menu:not(.hidden)').waitFor({timeout:45000});
+  await page.locator('#btn-settings').click();
+  await page.locator('#setting-quality').selectOption('low');
+  assert.equal(await page.locator('#setting-renderScale').inputValue(),'0.65');
+  await page.locator('#setting-showFPS').check();
+  await page.locator('#btn-settings-back').click();
+  await page.locator('#btn-play').click();
+  await page.locator('#hud:not(.hidden)').waitFor();
+  await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await page.keyboard.down('KeyW'); await page.waitForTimeout(750); await page.keyboard.up('KeyW');
+  await page.evaluate(() => document.exitPointerLock());
+  await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();
+  await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+  const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('horrror-checkpoint-v1')));
+  assert.ok(saved.player.z < 6.0, `W did not move the player: ${saved.player.z}`);
+  await page.locator('#btn-quit').click();
+  await page.locator('#btn-continue:not(.hidden)').click();
+  await page.locator('#hud:not(.hidden)').waitFor();
+  await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await page.evaluate(() => document.exitPointerLock());
+  await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();
+  const loaded = JSON.parse(await page.evaluate(() => localStorage.getItem('horrror-checkpoint-v1')));
+  assert.ok(Math.abs(loaded.player.z-saved.player.z)<0.05, 'checkpoint position was not restored');
+  assert.deepEqual(errors,[]);
+  console.log('Browser smoke test passed: menu, settings, movement, pause, save and continue.');
+} finally {
+  await browser?.close(); server.kill();
+}
