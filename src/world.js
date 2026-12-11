@@ -652,6 +652,25 @@ export function buildWorld(scene, quality = 'high') {
   ];
   const loader = new GLTFLoader();
   const base = import.meta.env.BASE_URL || './';
+  // CC0 Sketchfab beetle, adapted from the Objaverse mirror.
+  loader.load(`${base}models/beetle.glb`, ({ scene: model }) => {
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = bounds.getSize(new THREE.Vector3());
+    const scale = 0.38 / Math.max(size.x, size.y, size.z);
+    for (const [x, z, angle] of [[-6.3, -6.95, 0.7], [6.8, -4.4, 2.3], [8.25, 1.55, -1]]) {
+      const wrapper = new THREE.Group();
+      const bug = model.clone(true);
+      bug.scale.setScalar(scale);
+      const adjusted = new THREE.Box3().setFromObject(bug);
+      const center = adjusted.getCenter(new THREE.Vector3());
+      bug.position.set(-center.x, -adjusted.min.y, -center.z);
+      wrapper.position.set(x, 0.76, z);
+      wrapper.rotation.y = angle;
+      wrapper.add(bug);
+      world.add(wrapper);
+    }
+  }, undefined, (error) => console.warn('Beetle model failed to load', error));
+
   sketchfabSlots.forEach((slot) => {
     loader.load(`${base}models/${slot.file}`, (gltf) => {
       const model = gltf.scene;

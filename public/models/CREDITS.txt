@@ -1,0 +1,5 @@
+Blaps mortisaga — 3D model, CC0 1.0 Universal.
+Source: https://sketchfab.com/3d-models/d7d0e0204d4a4a5cb428f021d9429487
+Downloaded as a decimated GLB from https://github.com/codepawl/3d-scenes/tree/main/roach-glow
+The source project states the model was obtained through the Objaverse mirror and decimated to 24k faces. Rescaled in this game.
+License: https://creativecommons.org/publicdomain/zero/1.0/
