@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HORRROR — Дом на холме</title>
+  <link rel="icon" href="./icon.png">
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Courier New', monospace; }
@@ -46,7 +47,7 @@
     #menu .foot { margin-top: 26px; font-size: 12px; color: #5d594e; max-width: 640px; line-height: 1.6; }
     #menu .foot a { color: #9a917c; }
 
-    #pause, #death, #win, #help { background: rgba(0,0,0,.86); backdrop-filter: blur(3px); }
+    #pause, #death, #win, #help, #settings, #journal, #map-screen { background: rgba(0,0,0,.86); backdrop-filter: blur(3px); }
     #death h1, #win h1 { font-size: clamp(36px, 7vw, 72px); letter-spacing: .2em; }
     #death h1 { color: #a31212; text-shadow: 0 0 40px rgba(163,18,18,.8); }
     #win h1 { color: #c9b458; text-shadow: 0 0 40px rgba(201,180,88,.6); }
@@ -55,6 +56,17 @@
     #help .controls-grid b { color: #d8d3c3; text-align: right; }
     #help h1 { font-size: 34px; letter-spacing: .2em; color: #d8d3c3; }
 
+    #menu, #settings, #journal, #help { overflow-y: auto; }
+    .settings-grid { display:grid; grid-template-columns: 200px 220px; gap:16px; align-items:center; text-align:left; margin:26px; max-width:100%; }
+    .settings-grid select, .settings-grid input { width:100%; accent-color:#a31212; }
+    .settings-grid select { background:#16120f; color:#eee; border:1px solid #6b1a1a; padding:8px; }
+    #map-canvas { width:min(75vw, 600px); max-height:65vh; object-fit:contain; background:#14110e; border:1px solid #6b1a1a; margin:16px; }
+    #journal-list { max-width: 720px; max-height:55vh; overflow:auto; line-height:1.8; text-align:left; padding:20px; }
+    #journal-list p { margin: 10px 0; color:#d8d3c3; }
+    #menu { justify-content:center; }
+    #menu .story { margin: 14px auto; }
+    #menu .controls-grid { margin-top:12px; }
+    #menu .foot { margin-top: 12px; }
     /* ---------- HUD ---------- */
     #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
     #crosshair {
@@ -127,8 +139,8 @@
   <div id="hud" class="hidden">
     <div id="crosshair"></div>
     <div id="objective">
-      <div id="objective-text">Найди 5 страниц</div>
-      <div class="pages" id="pages-count">Страницы: 0 / 5</div>
+      <div id="objective-text">Найди 8 страниц</div>
+      <div class="pages" id="pages-count">Страницы: 0 / 8</div>
     </div>
     <div id="prompt" class="hidden"></div>
     <div id="toast" class="hidden"></div>
@@ -150,15 +162,13 @@
     <h1>HORRROR</h1>
     <h2>ДОМ НА ХОЛМЕ</h2>
     <p class="story">
-      Ты проснулся в чужом доме. Дверь захлопнулась. В коридорах кто-то ходит.
-      Найди <b>5 страниц</b> из дневника, отопри <b>парадную дверь</b> и выберись на рассвете.
-      Не смотри в глаза <b>Ему</b>. Не беги без нужды — он слышит шаги.
-      Фонарь на <b>F</b>, действие на <b>E</b>.
+      Ты вернулся в дом семьи Вороновых после исчезновения сестры. Восемь страниц её дневника раскроют тайну северного крыла и помогут открыть дверь. Кто-то всё ещё ждёт тебя в темноте.
     </p>
     <div>
       <button class="btn" id="btn-play">Играть</button>
       <button class="btn" id="btn-help">Как играть</button>
-      <button class="btn" id="btn-quality">Качество: Высокое</button>
+      <button class="btn" id="btn-settings">Настройки</button>
+      <button class="btn" id="btn-exit">Выйти из игры</button>
     </div>
     <div class="controls-grid">
       <b>W A S D</b><span>движение</span>
@@ -167,6 +177,7 @@
       <b>C</b><span>красться (тихо)</span>
       <b>F</b><span>фонарь</span>
       <b>E</b><span>подобрать / открыть</span>
+      <b>J / M</b><span>дневник / карта</span>
       <b>Esc</b><span>пауза</span>
     </div>
     <p class="foot">
@@ -178,7 +189,7 @@
   <!-- Help -->
   <div id="help" class="overlay hidden">
     <h1>КАК ИГРАТЬ</h1>
-    <p>Цель: собрать 5 страниц, затем выйти через парадную дверь в прихожей (юг дома).</p>
+    <p>Цель: собрать 8 страниц, затем выйти через парадную дверь в прихожей (юг дома).</p>
     <div class="controls-grid">
       <b>W A S D</b><span>движение</span>
       <b>Мышь</b><span>осмотр (клик по экрану — захват)</span>
@@ -186,10 +197,11 @@
       <b>C</b><span>красться — медленно и тихо</span>
       <b>F</b><span>фонарь вкл/выкл (батарея садится)</span>
       <b>E</b><span>подобрать страницу / открыть дверь</span>
+      <b>J / M</b><span>дневник / карта дома</span>
       <b>Esc</b><span>пауза</span>
     </div>
     <p>
-      Монстр патрулирует дом. Если он видит тебя — прячься за мебелью и не свети фонарём в глаза.
+      Монстр появляется не сразу. Если он видит тебя — прячься за стенами и дверями. Перед атакой он издаёт рычание.
       Рассудок падает в темноте и рядом с Ним. Если рассудок на нуле — ты сойдёшь с ума.
       Батарея медленно заряжается, когда фонарь выключен.
     </p>
@@ -202,11 +214,35 @@
     <p>Он всё ещё где-то там…</p>
     <div>
       <button class="btn" id="btn-resume">Продолжить</button>
+      <button class="btn" id="btn-pause-settings">Настройки</button>
       <button class="btn" id="btn-restart">Заново</button>
       <button class="btn" id="btn-quit">В меню</button>
     </div>
   </div>
 
+  <div id="settings" class="overlay hidden">
+    <h1>НАСТРОЙКИ</h1>
+    <div class="settings-grid">
+      <label for="setting-quality">Графика</label><select id="setting-quality"><option value="low">Низкая</option><option value="medium">Средняя</option><option value="high">Высокая</option></select>
+      <label for="setting-brightness">Яркость</label><input type="range" id="setting-brightness" min="0.7" max="1.8" step="0.05">
+      <label for="setting-volume">Общая громкость</label><input type="range" id="setting-volume" min="0" max="1" step="0.05">
+      <label for="setting-music">Музыка</label><input type="range" id="setting-music" min="0" max="1" step="0.05">
+      <label for="setting-sensitivity">Чувствительность мыши</label><input type="range" id="setting-sensitivity" min="0.0008" max="0.005" step="0.0001">
+      <label for="setting-fov">Поле зрения</label><input type="range" id="setting-fov" min="60" max="95" step="1">
+    </div>
+    <button class="btn" id="btn-settings-back">Назад</button>
+  </div>
+  <div id="journal" class="overlay hidden">
+    <h1>ДНЕВНИК СЕСТРЫ</h1><div id="journal-list"></div>
+    <button class="btn" id="btn-journal-back">Вернуться</button>
+  </div>
+
+  <div id="map-screen" class="overlay hidden">
+    <h1>ПЛАН ДОМА</h1>
+    <canvas id="map-canvas" width="600" height="660"></canvas>
+    <p>Белая точка — ты. Красные линии — закрытые двери.</p>
+    <button class="btn" id="btn-map-back">Вернуться</button>
+  </div>
   <!-- Death -->
   <div id="death" class="overlay hidden">
     <h1>ОН НАШЁЛ ТЕБЯ</h1>

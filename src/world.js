@@ -194,7 +194,9 @@ export function buildWorld(scene, quality = 'high') {
   const waypoints = [];
 
   const addCollider = (cx, cz, w, d) => {
-    colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2 });
+    const c = { minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2 };
+    colliders.push(c);
+    return c;
   };
 
   const world = new THREE.Group();
@@ -210,6 +212,11 @@ export function buildWorld(scene, quality = 'high') {
   ceil.rotation.x = Math.PI / 2;
   ceil.position.y = HOUSE.wallH;
   world.add(ceil);
+  // Новое северное крыло: библиотека, архив и детская.
+  const wingFloor = new THREE.Mesh(new THREE.PlaneGeometry(22, 8), M.floor);
+  wingFloor.rotation.x = -Math.PI / 2; wingFloor.position.set(0, 0, -12); wingFloor.receiveShadow = true; world.add(wingFloor);
+  const wingCeil = new THREE.Mesh(new THREE.PlaneGeometry(22, 8), M.ceiling);
+  wingCeil.rotation.x = Math.PI / 2; wingCeil.position.set(0, HOUSE.wallH, -12); world.add(wingCeil);
 
   // ----- стены -----
   // Стена: от (x1,z1) до (x2,z2) с проёмами [{at, w}] — at = координата вдоль стены.
@@ -253,7 +260,7 @@ export function buildWorld(scene, quality = 'high') {
   }
 
   // внешние стены (кирпич)
-  wall(HOUSE.minX, HOUSE.minZ, HOUSE.maxX, HOUSE.minZ, [], M.brick, true); // север
+  wall(HOUSE.minX, HOUSE.minZ, HOUSE.maxX, HOUSE.minZ, [{ at: 0, w: 1.5 }], M.brick, true); // север
   wall(HOUSE.minX, HOUSE.maxZ, HOUSE.maxX, HOUSE.maxZ, [{ at: 0, w: 1.4 }], M.brick, true); // юг + парадная дверь
   wall(HOUSE.minX, HOUSE.minZ, HOUSE.minX, HOUSE.maxZ, [{ at: -4, w: 1.1 }], M.brick, true); // запад (окно)
   wall(HOUSE.maxX, HOUSE.minZ, HOUSE.maxX, HOUSE.maxZ, [{ at: 4, w: 1.1 }], M.brick, true); // восток (окно)
@@ -264,6 +271,33 @@ export function buildWorld(scene, quality = 'high') {
   wall(3, HOUSE.minZ, 3, -1, [{ at: -4.5, w: 1.0 }]); // ванная | кухня
   wall(-5, -1, -5, HOUSE.maxZ, [{ at: 3.5, w: 1.1 }]); // гостиная | прихожая
   wall(5, -1, 5, HOUSE.maxZ, [{ at: 3.5, w: 1.1 }]); // прихожая | кабинет
+
+  wall(-11, -16, 11, -16, [], M.brick);
+  wall(-11, -16, -11, -8, [], M.brick);
+  wall(11, -16, 11, -8, [], M.brick);
+  wall(-3.5, -16, -3.5, -8, [{at: -11.5, w: 1.5}]);
+  wall(3.5, -16, 3.5, -8, [{at: -11.5, w: 1.5}]);
+
+  // Рабочие двери: коллайдер отключается при открытии, у каждой своя петля.
+  const doors = [];
+  function interiorDoor(x, z, alongZ = false) {
+    const hinge = new THREE.Group();
+    const width = 1.3;
+    hinge.position.set(x - (alongZ ? 0 : width / 2), 0, z - (alongZ ? width / 2 : 0));
+    if (alongZ) hinge.rotation.y = -Math.PI / 2;
+    const baseAngle = hinge.rotation.y;
+    box(width, 2.05, 0.08, M.door, width / 2, 1.025, 0, hinge);
+    box(0.07, 0.07, 0.09, M.metal, width - .14, 1, .06, hinge);
+    world.add(hinge);
+    const collider = addCollider(x, z, alongZ ? .16 : width, alongZ ? width : .16);
+    const door = { hinge, baseAngle, collider, open: false };
+    doors.push(door);
+    interactables.push({ id: 'door', door, pos: new THREE.Vector3(x, 0, z), label: 'Открыть / закрыть дверь', radius: 1.7 });
+  }
+  interiorDoor(0, -8);
+  interiorDoor(-3.5, -11.5, true);
+  interiorDoor(3.5, -11.5, true);
+  interiorDoor(0, -1);
 
   // ----- окна (светящиеся плоскости + рамы) -----
   function window_(x, z, rotY) {
@@ -282,6 +316,9 @@ export function buildWorld(scene, quality = 'high') {
   }
   window_(HOUSE.minX + 0.16, -4, Math.PI / 2);
   window_(HOUSE.maxX - 0.16, 4, -Math.PI / 2);
+  // Window openings are not walkable exits.
+  addCollider(HOUSE.minX, -4, HOUSE.wallT, 1.1);
+  addCollider(HOUSE.maxX, 4, HOUSE.wallT, 1.1);
   window_(-7, HOUSE.minZ + 0.16, 0);
   window_(7, HOUSE.minZ + 0.16, 0);
 
@@ -335,7 +372,7 @@ export function buildWorld(scene, quality = 'high') {
     box(0.9, 0.12, 0.7, M.fabricGrey, -0.5, 0.62, 0.05, g);
     box(0.9, 0.12, 0.7, M.fabricGrey, 0.5, 0.62, 0.05, g);
     world.add(g);
-    addCollider(x, z, 2.2, 0.9);
+    addCollider(x, z, Math.abs(Math.sin(rotY)) > .7 ? 0.9 : 2.2, Math.abs(Math.sin(rotY)) > .7 ? 2.2 : 0.9);
     return g;
   }
 
@@ -348,7 +385,7 @@ export function buildWorld(scene, quality = 'high') {
     box(1.5, 0.12, 0.5, M.ceramic, 0, 0.6, -0.7, g); // подушка
     box(1.6, 0.9, 0.08, M.woodDark, 0, 0.55, -1.05, g); // изголовье
     world.add(g);
-    addCollider(x, z, 1.6, 2.1);
+    addCollider(x, z, Math.abs(Math.sin(rotY)) > .7 ? 2.1 : 1.6, Math.abs(Math.sin(rotY)) > .7 ? 1.6 : 2.1);
     return g;
   }
 
@@ -365,7 +402,7 @@ export function buildWorld(scene, quality = 'high') {
       }
     }
     world.add(g);
-    addCollider(x, z, 1.2, 0.3);
+    addCollider(x, z, Math.abs(Math.sin(rotY)) > .7 ? .3 : 1.2, Math.abs(Math.sin(rotY)) > .7 ? 1.2 : .3);
     return g;
   }
 
@@ -375,7 +412,7 @@ export function buildWorld(scene, quality = 'high') {
     box(1.4, 2.1, 0.6, M.woodDark, 0, 1.05, 0, g);
     box(0.02, 1.8, 0.02, M.metal, 0, 1.05, 0.31, g);
     world.add(g);
-    addCollider(x, z, 1.4, 0.6);
+    addCollider(x, z, Math.abs(Math.sin(rotY)) > .7 ? .6 : 1.4, Math.abs(Math.sin(rotY)) > .7 ? 1.4 : .6);
     return g;
   }
 
@@ -517,7 +554,7 @@ export function buildWorld(scene, quality = 'high') {
   ceilingLamp(7, -4.5, true);
 
   // Гостиная (x -11..-5, z -1..8)
-  sofa(-8, 4.5, Math.PI / 2);
+  sofa(-7.6, 6.2, 0);
   tv(-10.3, 4.5, Math.PI / 2);
   table(-8, 4.5, 1.1, 0.6);
   bookshelf(-10.5, 0.5, Math.PI / 2);
@@ -538,6 +575,15 @@ export function buildWorld(scene, quality = 'high') {
   rug(8, 4.0, 2.6, 2.2);
   ceilingLamp(8, 4.0, false);
 
+  // Мебель и свет северного крыла.
+  bookshelf(-10, -15.4); bookshelf(-8.5, -15.4); bookshelf(-7, -15.4);
+  table(-7, -12, 1.5, .8); chair(-7, -10.9, Math.PI);
+  rug(-7, -12, 3, 2.4); ceilingLamp(-7, -11.5, true);
+  table(0, -14.8, 1.6, .8); chair(1.2, -13.5, Math.PI);
+  bookshelf(-2.4, -15.4); ceilingLamp(0, -12, false);
+  bed(7.5, -14.1); doll(9, -10.5); wardrobe(10, -15.4);
+  rug(7.5, -11.5, 3, 2.2); ceilingLamp(7, -12, true);
+
   // ----- страницы -----
   const pageSpots = [
     { x: -6, z: -7.0, room: 'спальня' },
@@ -545,6 +591,9 @@ export function buildWorld(scene, quality = 'high') {
     { x: 7, z: -4.5, room: 'кухня' },
     { x: -8, z: 4.5, room: 'гостиная' },
     { x: 8, z: 1.5, room: 'кабинет' },
+    { x: -7, z: -12, room: 'библиотека' },
+    { x: 0, z: -14.8, room: 'архив' },
+    { x: 7.5, z: -14.1, room: 'детская' },
   ];
   pageSpots.forEach((s, i) => {
     const g = new THREE.Group();
@@ -573,7 +622,7 @@ export function buildWorld(scene, quality = 'high') {
   // ----- монстр -----
   const monster = new THREE.Group();
   monster.userData.kind = 'monster';
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x050507, roughness: 1 });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x62616b, emissive: 0x22202a, emissiveIntensity: 0.8, roughness: 1 });
   const body = cyl(0.28, 0.42, 1.9, bodyMat, 0, 1.15, 0, monster, 10);
   body.scale.z = 0.7;
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), bodyMat);
@@ -581,22 +630,28 @@ export function buildWorld(scene, quality = 'high') {
   head.scale.set(0.85, 1.25, 0.9);
   head.castShadow = true;
   monster.add(head);
+  const face = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12), new THREE.MeshStandardMaterial({color: 0xc4b8aa, emissive: 0x4e2222, roughness: 1}));
+  face.position.set(0, 2.37, .13); face.scale.set(.85, 1.2, .6); monster.add(face);
   // длинные руки
   const armL = cyl(0.05, 0.04, 1.5, bodyMat, -0.42, 1.1, 0, monster, 8);
   armL.rotation.z = 0.12;
   const armR = cyl(0.05, 0.04, 1.5, bodyMat, 0.42, 1.1, 0, monster, 8);
   armR.rotation.z = -0.12;
+  const legL = cyl(.09, .08, 1.05, bodyMat, -.18, .52, 0, monster, 8);
+  const legR = cyl(.09, .08, 1.05, bodyMat, .18, .52, 0, monster, 8);
+  monster.userData.limbs = [armL, armR, legL, legR];
   // светящиеся глаза
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   [-0.09, 0.09].forEach((ex) => {
     const e = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), eyeMat);
-    e.position.set(ex, 2.42, 0.2);
+    e.position.set(ex, 2.42, 0.255);
     monster.add(e);
   });
   // рот — чёрная щель
-  box(0.16, 0.05, 0.02, new THREE.MeshBasicMaterial({ color: 0x000000 }), 0, 2.28, 0.21, monster);
+  box(0.16, 0.05, 0.02, new THREE.MeshBasicMaterial({ color: 0x000000 }), 0, 2.28, 0.255, monster);
   monster.position.set(8, 0, 6.5);
   monster.visible = false;
+  const eerie = new THREE.PointLight(0x993333, 2.3, 5); eerie.position.set(0, 2.3, .4); monster.add(eerie);
   world.add(monster);
 
   // ----- экстерьер: земля, деревья, луна -----
@@ -651,7 +706,7 @@ export function buildWorld(scene, quality = 'high') {
     { file: 'chair.glb', kind: 'chair', scale: 1 },
   ];
   const loader = new GLTFLoader();
-  const base = import.meta.env.BASE_URL || './';
+  const base = import.meta.env?.BASE_URL || './';
   // CC0 Sketchfab beetle, adapted from the Objaverse mirror.
   loader.load(`${base}models/beetle.glb`, ({ scene: model }) => {
     const bounds = new THREE.Box3().setFromObject(model);
@@ -697,7 +752,7 @@ export function buildWorld(scene, quality = 'high') {
     });
   });
 
-  return { colliders, flickerLights, pages, interactables, waypoints, monster, world, frontDoor };
+  return { colliders, flickerLights, pages, interactables, waypoints, monster, world, frontDoor, doors };
 }
 
 // анимация статики ТВ

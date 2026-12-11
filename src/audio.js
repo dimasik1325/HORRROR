@@ -6,6 +6,9 @@ export class HorrorAudio {
     this.ctx = null;
     this.master = null;
     this.muted = false;
+    this.volume = 0.55;
+    this.musicVolume = 0.35;
+    this.musicGain = null;
     this.heartbeatTimer = null;
     this.creakTimer = null;
     this.windGain = null;
@@ -17,9 +20,10 @@ export class HorrorAudio {
     if (!AC) return;
     this.ctx = new AC();
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.55;
+    this.master.gain.value = this.volume;
     this.master.connect(this.ctx.destination);
     this._startWind();
+    this._startMusic();
     this._scheduleCreaks();
   }
 
@@ -29,7 +33,28 @@ export class HorrorAudio {
 
   setMuted(m) {
     this.muted = m;
-    if (this.master) this.master.gain.value = m ? 0 : 0.55;
+    if (this.master) this.master.gain.value = m ? 0 : this.volume;
+  }
+
+  setVolume(volume) {
+    this.volume = volume;
+    if (this.master) this.master.gain.value = this.muted ? 0 : volume;
+  }
+
+  setMusicVolume(volume) {
+    this.musicVolume = volume;
+    if (this.musicGain) this.musicGain.gain.value = volume * .07;
+  }
+
+  _startMusic() {
+    this.musicGain = this.ctx.createGain();
+    this.musicGain.gain.value = this.musicVolume * .07;
+    this.musicGain.connect(this.master);
+    for (const freq of [55, 82.41, 110.7]) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine'; osc.frequency.value = freq;
+      osc.connect(this.musicGain); osc.start();
+    }
   }
 
   _noiseBuffer(seconds = 2) {
@@ -116,7 +141,7 @@ export class HorrorAudio {
   heartbeat(intensity = 0.5) {
     // intensity 0..1 — частота и громкость
     if (!this.ctx) return;
-    this.stopHeartbeat();
+    if (this.heartbeatTimer) return;
     const interval = 1100 - intensity * 650; // 1100ms -> 450ms
     const beat = () => {
       if (!this.ctx) return;

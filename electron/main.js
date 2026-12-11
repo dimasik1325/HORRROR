@@ -1,5 +1,5 @@
 // HORRROR — Electron-обёртка для .exe (Windows).
-import { app, BrowserWindow, Menu } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,14 +14,20 @@ function createWindow() {
     minHeight: 540,
     backgroundColor: '#000000',
     autoHideMenuBar: true,
+    icon: path.join(__dirname, '..', 'assets', 'icon.png'),
     webPreferences: {
       contextIsolation: true,
+      preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
     },
   });
   Menu.setApplicationMenu(null);
   win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
 }
+
+ipcMain.on('quit-game', (event) => {
+  if (BrowserWindow.fromWebContents(event.sender)) app.quit();
+});
 
 app.whenReady().then(() => {
   createWindow();

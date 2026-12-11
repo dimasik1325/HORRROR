@@ -1,7 +1,7 @@
 {
   "name": "horrror",
-  "version": "1.0.0",
-  "description": "HORRROR — хоррор от первого лица в заброшенном доме. Найди 5 страниц и выберись, пока монстр не нашёл тебя.",
+  "version": "1.1.0",
+  "description": "HORRROR — исследуй дом, найди дневник сестры и спасись от Хранителя.",
   "type": "module",
   "main": "electron/main.js",
   "scripts": {
@@ -10,7 +10,8 @@
     "preview": "vite preview --host 0.0.0.0 --port 5173",
     "electron": "vite build && electron .",
     "dist:win": "vite build && electron-builder --win --x64 --publish never",
-    "dist:win:portable": "vite build && electron-builder --win portable --x64 --publish never"
+    "dist:win:portable": "vite build && electron-builder --win portable --x64 --publish never",
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "three": "^0.170.0"
@@ -29,7 +30,8 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
-      "package.json"
+      "package.json",
+      "assets/icon.png"
     ],
     "win": {
       "target": [
@@ -45,7 +47,8 @@
             "x64"
           ]
         }
-      ]
+      ],
+      "icon": "assets/icon.ico"
     },
     "nsis": {
       "oneClick": false,
