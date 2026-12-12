@@ -421,8 +421,16 @@ try {
   const flashCheckpoint=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
   assert.equal(flashCheckpoint.flashDevice.crafted,true);
   await page.getByText(/Механизм узнал мелодию/).waitFor();
-  await page.locator('#prompt').filter({hasText:'Уйти через старый ход'}).waitFor();
-  await page.keyboard.press('KeyE');
+  await page.locator('#prompt').filter({hasText:'Спуститься в старый ход'}).waitFor();
+  await page.keyboard.press('KeyE');await page.locator('#pages-count').filter({hasText:'Старый ход'}).waitFor();
+  await page.keyboard.press('KeyE');await page.locator('#pages-count').filter({hasText:'Подвал'}).waitFor();
+  await interactWith(-9,-8,'Спуститься в старый ход');
+  await page.locator('#pages-count').filter({hasText:'Старый ход'}).waitFor();
+  await interactWith(-7,-10.5,'Повернуть колесо решётки');
+  await page.getByText(/Решётка старого хода поднялась/).waitFor();
+  await interactWith(0,-14.5,'Выйти из старого хода');
+  const gateSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.equal(gateSave.secret.gate,true);assert.equal(gateSave.player.floor,5);
   await page.locator('#win:not(.hidden)').waitFor();
   await page.locator('#win-text').filter({hasText:'старый ход'}).waitFor();
   await page.locator('#btn-win-menu').click();

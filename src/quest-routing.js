@@ -1,6 +1,6 @@
 import { NURSERY_NOTES, NURSERY_CHEST } from './nursery.js';
 import { FLASH_PARTS, FLASH_BENCH } from './flash-device.js';
-import { SECRET_CLUE, SECRET_HATCH } from './secret-exit.js';
+import { SECRET_CLUE, SECRET_HATCH, TUNNEL_WHEEL, TUNNEL_EXIT } from './secret-exit.js';
 import { PUMP_VALVE, PUMP_PANEL } from './pump-quest.js';
 import { ATTIC_OBJECTS, ATTIC_SOLUTION } from './attic-puzzle.js';
 import { PORTALS } from './extra-areas.js';
@@ -28,7 +28,7 @@ function nextTransition(from,to) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor}) {
   if(kind==='nursery' && nursery) {
     if(nursery.opened)return {complete:true,label:'Сундук детской открыт.'};
     const note=NURSERY_NOTES.find(n=>!nursery.notes.includes(n.id));
@@ -39,7 +39,10 @@ export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice
     const part=FLASH_PARTS.find(p=>!flashDevice.parts.includes(p.id));
     return part?{...part,label:`Найти деталь вспышки: ${part.name}`}:FLASH_BENCH;
   }
-  if(kind==='secret' && secret) return secret.clue?{...SECRET_HATCH,label:secret.open?'Уйти через старый ход':SECRET_HATCH.label}:SECRET_CLUE;
+  if(kind==='secret' && secret) {
+    if(floor===5) return secret.gate?TUNNEL_EXIT:TUNNEL_WHEEL;
+    return secret.clue?{...SECRET_HATCH,label:secret.open?'Спуститься в старый ход':SECRET_HATCH.label}:SECRET_CLUE;
+  }
   if(kind==='pump' && pump) {
     if(pump.drained) return {complete:true,label:'Подвал уже осушен.'};
     return pump.valve?PUMP_PANEL:PUMP_VALVE;

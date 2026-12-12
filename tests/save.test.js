@@ -145,3 +145,11 @@ test('nursery treasure is backward compatible and validates expanded battery cap
  d.batteries=3;assert.deepEqual(parse(d),d);
  d.nursery={notes:['nursery-note-1'],opened:true};assert.equal(parse(d),null);
 });
+
+test('old five-floor saves migrate and tunnel checkpoints require the open hatch',()=>{
+ const d=sample();d.mapPins=[null,null,null,null,null];d.exploration=[[],[],[],[],[]];assert.ok(parse(d));
+ d.player.floor=5;assert.equal(parse(d),null);
+ d.secret={clue:true,open:true,gate:true};d.pump={valve:true,drained:true};d.attic={clue:true,discs:[1,2,3],solved:true};d.inventory=['blueKey','fuse'];d.powerOn=true;
+ assert.deepEqual(parse(d),d);d.stats={seconds:0,distance:0,visited:[0,5],hides:0,throws:0,encounters:0};assert.deepEqual(parse(d),d);
+ d.secret.gate='yes';assert.equal(parse(d),null);
+});

@@ -7,14 +7,14 @@ import { RADIOS } from './radios.js';
 import { NURSERY_NOTES, NURSERY_CHEST } from './nursery.js';
 import { FLASH_PARTS, FLASH_BENCH } from './flash-device.js';
 import { BARRICADE_SUPPLIES } from './barricades.js';
-import { SECRET_CLUE, SECRET_HATCH } from './secret-exit.js';
+import { SECRET_CLUE, SECRET_HATCH, TUNNEL_WHEEL, TUNNEL_EXIT } from './secret-exit.js';
 import { TRAPS } from './traps.js';
 import { PUMP_VALVE, PUMP_PANEL } from './pump-quest.js';
 import { ATTIC_OBJECTS, ATTIC_SYMBOLS } from './attic-puzzle.js';
 
 // Additional spaces use separate collision/render layers. Transfers are
 // explicit interactions, like the existing staircase, not physical slopes.
-export const AREA_NAMES = {0:'Этаж 1',1:'Этаж 2',2:'Подвал и мастерская',3:'Чердак',4:'Двор и гараж'};
+export const AREA_NAMES = {0:'Этаж 1',1:'Этаж 2',2:'Подвал и мастерская',3:'Чердак',4:'Двор и гараж',5:'Старый ход'};
 export const PORTALS = [
   {from:0, to:2, x:3.6, z:2.1, destX:0, destZ:5.5, label:'Спуститься в подвал'},
   {from:2, to:0, x:0, z:6.4, destX:3.6, destZ:2.1, label:'Вернуться в прихожую'},
@@ -22,6 +22,7 @@ export const PORTALS = [
   {from:3, to:1, x:0, z:6.4, destX:0, destZ:5.7, label:'Спуститься на второй этаж'},
   {from:0, to:4, x:-2.3, z:7, destX:0, destZ:5.5, label:'Открыть заднюю дверь', requiresOpen:true},
   {from:4, to:0, x:0, z:6.4, destX:-2.3, destZ:6.6, label:'Вернуться в дом'},
+  {from:5, to:2, x:0, z:6.4, destX:-9, destZ:-6.7, label:'Вернуться к люку в подвале'},
 ];
 export const RECORDINGS = [
   {id:'rec-basement',floor:2,x:-6,z:-10,title:'Запись 1: Подвал',text:'Если ты слышишь это, я уже ушла. Папа прятал в подвале записи о Хранителе. Я нашла его мастерскую, но не нашла самого папу. Не верь голосу за стеной.'},
@@ -98,6 +99,21 @@ export function buildExtraAreas(scene, world) {
     box(yard,4,x,z,.35,2.3,.35,materials.timber,1.15,true);
     const leaves=new THREE.Mesh(new THREE.ConeGeometry(1.2,2.2,8),materials.ground); leaves.position.set(x,2.4,z); yard.add(leaves);
   }
+  // The old passage is a traversable collision layer with bends and a mechanical gate.
+  const tunnel=room(5,materials.concrete,materials.concrete);
+  for(const [z,leftEnd,rightStart] of [[1,-2,2],[-4,1,5],[-9,-5,-1],[-12,-1.2,1.2]]){
+    box(tunnel,5,(-11+leftEnd)/2,z,leftEnd+11,3.2,.3,materials.plaster,1.6,true);
+    box(tunnel,5,(rightStart+11)/2,z,11-rightStart,3.2,.3,materials.plaster,1.6,true);
+  }
+  for(const [x,z] of [[-7,-7],[5,-2],[-5,3]])box(tunnel,5,x,z,1.2,.4,.8,materials.timber,.2,false);
+  const gateMesh=box(tunnel,5,0,-12,2.2,2.5,.18,materials.metal,1.25,false);
+  const gateCollider={minX:-1.1,maxX:1.1,minZ:-12.09,maxZ:-11.91,floor:5,disabled:false};world.colliders.push(gateCollider);
+  const wheelGroup=new THREE.Group();wheelGroup.position.set(TUNNEL_WHEEL.x,0,TUNNEL_WHEEL.z);tunnel.add(wheelGroup);
+  const wheel=new THREE.Mesh(new THREE.TorusGeometry(.38,.07,8,20),materials.metal);wheel.position.y=1;wheelGroup.add(wheel);
+  const wheelItem={...TUNNEL_WHEEL,pos:new THREE.Vector3(TUNNEL_WHEEL.x,0,TUNNEL_WHEEL.z),radius:1.3,group:wheelGroup};world.interactables.push(wheelItem);
+  const exitGroup=new THREE.Group();exitGroup.position.set(TUNNEL_EXIT.x,0,TUNNEL_EXIT.z);tunnel.add(exitGroup);
+  box(exitGroup,5,0,0,1.4,2.2,.12,materials.timber,1.1,false);
+  const exitItem={...TUNNEL_EXIT,pos:new THREE.Vector3(TUNNEL_EXIT.x,0,TUNNEL_EXIT.z),radius:1.4,group:exitGroup};world.interactables.push(exitItem);
   // Lamps are emissive meshes, not additional expensive per-pixel lights.
   for(const [floor,g] of groups) for(const [x,z] of [[-6,-8],[6,-8],[0,2]]) box(g,floor,x,z,.2,.06,.2,materials.glow,3.0);
   function addPickup(spec,id,label,kind) {
@@ -244,8 +260,10 @@ export function buildExtraAreas(scene, world) {
   });
   function updateSecret(state){
     const hatch=secretItems.find(item=>item.kind==='secretHatch');
-    hatch.label=state.open?'Уйти через старый ход':'Осмотреть люк старого хода';
+    hatch.label=state.open?'Спуститься в старый ход':'Осмотреть люк старого хода';
     hatch.mesh.rotation.z=state.open?.6:0;
+    gateCollider.disabled=Boolean(state.gate);gateMesh.visible=!state.gate;wheel.rotation.z=state.gate?Math.PI/2:0;
+    wheelItem.label=state.gate?'Решётка поднята':'Повернуть колесо решётки';
   }
   const boards=BARRICADE_SUPPLIES.map(spec=>{
     const group=new THREE.Group(); group.position.set(spec.x,.15,spec.z); groups.get(spec.floor).add(group);
@@ -311,5 +329,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,boards,updateBoards,flashObjects,updateFlash,nurseryObjects,updateNursery};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,boards,updateBoards,flashObjects,updateFlash,nurseryObjects,updateNursery};
 }

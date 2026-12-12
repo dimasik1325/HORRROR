@@ -31,11 +31,11 @@ import { NURSERY_NOTES, newNursery, readNurseryNote, unlockNursery, batteryCapac
 import { FLASH_PARTS, FLASH_DURATION, newFlashDevice, collectFlashPart, craftFlash, useFlash } from './flash-device.js';
 import { newBarricades, collectBoard, toggleBarricade, breakBarricade, BREAK_SECONDS, MAX_BOARDS } from './barricades.js';
 import { staminaRecoveryRate, stressMessage } from './stress.js';
-import { newExploration, explorationCell, revealArea, MAP_COLS, MAP_ROWS } from './exploration.js';
+import { newExploration, normalizeExploration, explorationCell, revealArea, MAP_COLS, MAP_ROWS } from './exploration.js';
 import { trackedGoalLabel } from './goal-tracker.js';
-import { SECRET_TEXT, newSecretState, readSecretClue, useSecretHatch } from './secret-exit.js';
+import { SECRET_TEXT, TUNNEL_ENTRY, newSecretState, readSecretClue, useSecretHatch, openTunnelGate } from './secret-exit.js';
 import { newTrapState, armTrap, tripTrap, SNARE_STUN_SECONDS } from './traps.js';
-import { newMapPins, mapPixelToWorld, setMapPin } from './map-pins.js';
+import { newMapPins, normalizeMapPins, mapPixelToWorld, setMapPin } from './map-pins.js';
 import { mapMarkers } from './map-markers.js';
 import { newRunStats, visitFloor, formatRunStats } from './run-stats.js';
 import { newPumpState, closePumpValve, operatePump, movementWaterMultiplier } from './pump-quest.js';
@@ -428,11 +428,23 @@ function tryInteract() {
   }
   if (it.kind === 'secretHatch') {
     const result=useSecretHatch(secret,{pump,attic}); secret=result.state; extras.updateSecret(secret);
-    if(result.event==='escape') { winGame('secret'); return; }
-    const messages={'need-clue':'Люк закрыт неизвестным механизмом. Ищи схему старого хода во дворе.', 'need-drain':'Люк затоплен. Закрой клапан и запусти насос в подвале.', 'need-melody':'Вода ушла, но замок не отвечает. Восстанови мелодию сестры на чердаке.', 'opened':'Механизм узнал мелодию. Люк открыт; нажми ещё раз, чтобы уйти.'};
+    if(result.event==='escape') {
+      player.floor=TUNNEL_ENTRY.floor;player.pos.set(TUNNEL_ENTRY.x,0,TUNNEL_ENTRY.z);player.yaw=0;
+      doorAttack=null;$('barricade-status').classList.add('hidden');visitFloor(stats,player.floor);updateFloorVisibility();
+      upperTimer=monster.floor!==player.floor?Math.max(60,difficultyConfig(settings.difficulty).follow):-1;
+      $('map-goal').value='secret';updateObjective();updateTrackedGoal();audio.doorCreak();
+      showToast('Старый ход: найди колесо решётки и доберись до выхода. Можно вернуться к люку.',6500);return;
+    }
+    const messages={'need-clue':'Люк закрыт неизвестным механизмом. Ищи схему старого хода во дворе.', 'need-drain':'Люк затоплен. Закрой клапан и запусти насос в подвале.', 'need-melody':'Вода ушла, но замок не отвечает. Восстанови мелодию сестры на чердаке.', 'opened':'Механизм узнал мелодию. Люк открыт; нажми ещё раз, чтобы спуститься.'};
     if(result.event==='opened') { audio.doorCreak(); queueAutosave(); } else audio.doorCreak();
     showToast(messages[result.event],6500); return;
   }
+  if(it.kind==='tunnelWheel') {
+    if(secret.gate){showToast('Решётка уже поднята. Иди к выходу.');return;}
+    secret=openTunnelGate(secret);extras.updateSecret(secret);navigationVersion++;monster.pathTimer=0;audio.doorCreak();queueAutosave();
+    showToast('Решётка старого хода поднялась. Дверь наружу впереди.',5500);return;
+  }
+  if(it.kind==='tunnelExit'){if(!secret.gate){showToast('Путь перекрыт решёткой. Найди колесо.');return;}winGame('secret');return;}
   if (it.kind === 'snare') {
     const result=armTrap(traps,it.id,{monsterActive:monster.active,sameFloor:monster.floor===player.floor,distance:player.pos.distanceTo(monster.pos)});
     traps=result.state; extras.updateTraps(traps);
@@ -855,11 +867,11 @@ function continueCheckpoint(saved) {
   barricades=saved.barricades ?? newBarricades(); doorAttack=null; updateBarricades();
   flashDevice=saved.flashDevice ?? newFlashDevice(); updateFlashDevice();
   nursery=saved.nursery ?? newNursery(); extras.updateNursery(nursery); $('battery-capacity').textContent=String(batteryCapacity(nursery));
-  exploration=saved.exploration ?? newExploration(); lastExplorationCell='';
+  exploration=normalizeExploration(saved.exploration); lastExplorationCell='';
   $('map-goal').value=saved.mapGoal ?? 'main';
   secret=saved.secret ?? newSecretState(); extras.updateSecret(secret);
   traps=saved.traps ?? newTrapState(); extras.updateTraps(traps);
-  mapPins=saved.mapPins ?? newMapPins();
+  mapPins=normalizeMapPins(saved.mapPins);
   stats=saved.stats ?? newRunStats(); visitFloor(stats,p.floor);
   pump=saved.pump ?? newPumpState(); extras.updatePump(pump);
   attic=saved.attic ?? newAtticState(); extras.updateAttic(attic); player.breath=atticBreathDuration(attic);
@@ -1082,7 +1094,7 @@ function openJournal() {
   $('nursery-journal').textContent=nursery.opened?'Сундук детской открыт. Можно нести четыре батарейки.':`Детская игра: найдено записок ${nursery.notes.length}/3. `+NURSERY_NOTES.map(n=>nursery.notes.includes(n.id)?`Записка ${n.order}: ${n.text}`:`Записка ${n.order} ещё не найдена (${n.area}).`).join(' ');
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
   $('barricade-journal').textContent=`Доски: ${barricades.boards} / ${MAX_BOARDS}. Баррикад на дверях: ${barricades.doors.length}. Доски можно найти в подвале, на чердаке и во дворе. У закрытой обычной двери используй ${keyLabel(bindings.barricade)}.`;
-  $('secret-journal').textContent=secret.open?'Люк старого хода открыт в подвале. Можно уйти через него.':secret.clue?SECRET_TEXT:'Во дворе может находиться схема старого хода.';
+  $('secret-journal').textContent=secret.open?(secret.gate?'Решётка в старом ходе поднята. Ищи дверь наружу.':'Люк открыт в подвале. Спустись в старый ход и подними решётку.'):secret.clue?SECRET_TEXT:'Во дворе может находиться схема старого хода.';
   $('trap-journal').textContent=`Сигнальные ловушки: взведено ${traps.armed.length}, сработало ${traps.spent.length} из 3. Они задерживают Хранителя один раз; искать их можно в подвале, на чердаке и во дворе.`;
   $('pump-journal').textContent=pump.drained?'Подвал осушен: вода больше не замедляет движение.':pump.valve?'Впускной клапан закрыт. Включи питание в доме и запусти насос в мастерской.':'В затопленной части подвала есть впускной клапан. Перекрой его, затем запусти насос в мастерской после восстановления питания.';
   $('attic-journal').textContent=attic.solved?'Мелодия сестры восстановлена: дыхание в укрытии увеличено до 30 секунд.':attic.clue?`${ATTIC_CLUE} Диски: ${attic.discs.map((n,i)=>`${i+1}: ${ATTIC_SYMBOLS[n]}`).join(', ')}.`:'На чердаке можно найти письмо сестры и настроить три диска музыкальной шкатулки.';
@@ -1154,7 +1166,7 @@ function renderMap() {
   }
   g.font = '15px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#dfd2bb';
   const labels = player.floor ? [['Спальня',-7,3],['Гостиная',7,3],['Комната',-7,-4],['Комната',7,-4],['Архив',-7,-11],['Кабинет',7,-11]] : [['Библиотека',-7,-9.3],['Архив',0,-9.3],['Детская',7,-9.3],['Спальня',-7,-2.2],['Ванная',0,-2.2],['Кухня',7,-2.2],['Гостиная',-8,1],['Прихожая',0,2],['Кабинет',8,1]];
-  if (player.floor >= 2) labels.splice(0,labels.length,...(player.floor===2 ? [['Подвал',-6,-8],['Мастерская',6,-8]] : player.floor===3 ? [['Чердак',0,-8]] : [['Двор',-5,0],['Гараж',6,-11]]));
+  if (player.floor >= 2) labels.splice(0,labels.length,...(player.floor===2 ? [['Подвал',-6,-8],['Мастерская',6,-8]] : player.floor===3 ? [['Чердак',0,-8]] : player.floor===4 ? [['Двор',-5,0],['Гараж',6,-11]] : [['Старый ход',0,3],['Решётка',0,-12]]));
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
   let marker=mainObjectiveMarker();
   const selected=$('map-goal').value;

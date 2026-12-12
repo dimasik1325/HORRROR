@@ -190,3 +190,15 @@ test('nursery treasure clues and chest are reachable without masking other inter
   for(const other of world.interactables.filter(v=>(v.floor||0)===item.floor&&v!==item)) assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
  }
 });
+
+test('playable old tunnel has a reachable wheel, blocks the exit, then opens a returnable route',async()=>{
+ const {TUNNEL_ENTRY}=await import('../src/secret-exit.js');
+ const {world,extras}=makeWorld(),start={x:TUNNEL_ENTRY.x,z:TUNNEL_ENTRY.z};
+ let grid=new NavigationGrid(world.colliders,5);
+ assert.ok(grid.search(start,extras.tunnelWheel.pos).reached,'wheel not reachable');
+ assert.equal(grid.search(start,extras.tunnelExit.pos).reached,false,'closed gate should block exit');
+ const back=PORTALS.find(p=>p.from===5);assert.ok(grid.search(start,{x:back.x,z:back.z}).reached);
+ extras.updateSecret({clue:true,open:true,gate:true});grid=new NavigationGrid(world.colliders,5);
+ assert.ok(grid.search(start,extras.tunnelExit.pos).reached,'open exit not reachable');
+ extras.updateSecret({clue:true,open:true});assert.equal(extras.tunnelGate.disabled,false);
+});

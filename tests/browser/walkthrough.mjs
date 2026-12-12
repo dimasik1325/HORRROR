@@ -66,9 +66,33 @@ try {
  await walkTo('Кабинет — красный замок');
  await walkTo('Взять ключ от выхода');
  await walkTo('Спуститься по лестнице на 1-й этаж');
+ // Create a real checkpoint before finishing the main route.
+ await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+ await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+ await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
  await walkTo('Парадная дверь (заперта)');
  await page.locator('#win:not(.hidden)').waitFor();
+ // Supply optional-route prerequisites in a valid checkpoint, then walk the
+ // entire new tunnel with the same keyboard controls; no teleport inside it.
+ await page.locator('#btn-win-menu').click();
+ const tunnelSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+ Object.assign(tunnelSave.player,{floor:2,x:-9,z:-8,yaw:0});
+ Object.assign(tunnelSave.monster,{active:false,floor:0});tunnelSave.awakenTimer=-1;tunnelSave.upperTimer=-1;
+ tunnelSave.secret={clue:true,open:true};tunnelSave.pump={valve:true,drained:true};tunnelSave.attic={clue:true,discs:[1,2,3],solved:true};
+ await page.evaluate(s=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(s)),tunnelSave);
+ await page.locator('#btn-continue').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+ await walkTo('Спуститься в старый ход');await page.locator('#pages-count').filter({hasText:'Старый ход'}).waitFor();
+ await walkTo('Повернуть колесо решётки');
+ // Save and reload on the tunnel layer, then continue from the actual wheel.
+ await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+ await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+ const savedTunnel=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+ assert.equal(savedTunnel.player.floor,5);assert.equal(savedTunnel.secret.gate,true);
+ await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();
+ await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+ await walkTo('Выйти из старого хода');await page.locator('#win:not(.hidden)').waitFor();
+ await page.locator('#win-text').filter({hasText:'старый ход'}).waitFor();
  assert.deepEqual(errors,[]);
- console.log('Main quest completed on foot with keyboard events, no checkpoint repositioning.');
+ console.log('Main quest and the old tunnel were completed on foot; optional prerequisites used a checkpoint.');
 } catch(e){console.error('::error::'+String(e.stack||e).replaceAll('\n','%0A'));process.exitCode=1;}
 finally{await browser?.close();server.kill();}

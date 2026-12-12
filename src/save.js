@@ -30,7 +30,7 @@ const items = new Set(['blueKey','fuse','redKey','exitKey']);
 const scares = new Set(['shadow','static','face','upstairs']);
 const finiteRange = (n, min, max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
 const bools = (v, n) => Array.isArray(v) && v.length === n && v.every(x => typeof x === 'boolean');
-const position = p => p && Number.isInteger(p.floor) && p.floor >= 0 && p.floor <= 4 && finiteRange(p.x,-10.6,10.6) && finiteRange(p.z,-15.6,7.6);
+const position = p => p && Number.isInteger(p.floor) && p.floor >= 0 && p.floor <= 5 && finiteRange(p.x,-10.6,10.6) && finiteRange(p.z,-15.6,7.6);
 const list = (value, allowed) => Array.isArray(value) && new Set(value).size === value.length && value.every(v => allowed.has(v));
 
 export function parseCheckpoint(raw, doorCount, pageCount) {
@@ -58,6 +58,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.mapGoal !== undefined && !validGoal(data.mapGoal)) return null;
     if (data.secret !== undefined && !validSecretState(data.secret)) return null;
     if (data.secret?.open && (!data.pump?.drained || !data.attic?.solved)) return null;
+    if ((data.player.floor===5 || data.monster.floor===5) && !data.secret?.open) return null;
     if (data.traps !== undefined && !validTrapState(data.traps)) return null;
     if (data.mapPins !== undefined && !validMapPins(data.mapPins)) return null;
     if (data.stats !== undefined && !validRunStats(data.stats)) return null;

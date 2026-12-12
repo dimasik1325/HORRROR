@@ -21,3 +21,12 @@ test('secret route follows prerequisites without skipping power or floor transfe
  ctx.pump.drained=true;ctx.powerOn=true;assert.match(routeForOptional('secret',ctx).label,/прихожую|письмо/);
  ctx.attic={clue:true,discs:[1,2,3],solved:true};assert.match(routeForOptional('secret',ctx).label,/люк/);
 });
+
+test('tunnel wheel requires the opened hatch and routes to the mechanical exit',async()=>{
+ const {openTunnelGate}=await import('../src/secret-exit.js');let secret=newSecretState();
+ assert.equal(openTunnelGate(secret).gate,undefined);
+ secret={clue:true,open:true};const c={secret,floor:5,pump:{drained:true},attic:{solved:true},powerOn:true,mainMarker:[0,0]};
+ assert.match(routeForOptional('secret',c).label,/колесо/i);
+ c.secret=openTunnelGate(secret);assert.ok(validSecretState(c.secret));assert.match(routeForOptional('secret',c).label,/выйти/i);
+ assert.equal(validSecretState({clue:true,open:false,gate:true}),false);
+});
