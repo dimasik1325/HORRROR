@@ -1,3 +1,4 @@
+import { ATTIC_OBJECTS, ATTIC_SOLUTION } from './attic-puzzle.js';
 import { PORTALS } from './extra-areas.js';
 import { GARAGE_PARTS, GARAGE_PANEL } from './garage-quest.js';
 import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
@@ -23,7 +24,12 @@ function nextTransition(from,to) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop}) {
+export function optionalGoal(kind,{garage,workshop,attic}) {
+  if(kind==='attic' && attic) {
+    if(attic.solved) return {complete:true,label:'Мелодия сестры восстановлена.'};
+    const item=!attic.clue ? ATTIC_OBJECTS[0] : ATTIC_OBJECTS.find(v=>v.kind==='atticDisc' && attic.discs[v.index]!==ATTIC_SOLUTION[v.index]);
+    return {...item,label:item.kind==='atticClue'?item.label:`Настроить диск ${item.index+1}`};
+  }
   if(kind==='workshop') {
     if(workshop.claimed) return {complete:true,label:'Тайник мастерской уже открыт.'};
     let object;

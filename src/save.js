@@ -12,6 +12,7 @@ import { INVENTORY_CAPACITY, DIFFICULTIES } from './gameplay.js';
 import { MEMENTOS } from './mementos.js';
 import { SUPPLIES } from './supplies.js';
 import { validWorkshopState } from './workshop-puzzle.js';
+import { validAtticState } from './attic-puzzle.js';
 import { validGarageState } from './garage-quest.js';
 import { validUsedRadios } from './radios.js';
 import { RECORDINGS, BATTERIES } from './extra-areas.js';
@@ -40,6 +41,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.batteries !== undefined && (!Number.isInteger(data.batteries) || data.batteries < 0 || data.batteries > INVENTORY_CAPACITY)) return null;
     if (data.collectedExtras !== undefined && !list(data.collectedExtras,new Set([...RECORDINGS,...BATTERIES,...SUPPLIES].map(v=>v.id)))) return null;
     if (data.usedRadios !== undefined && !validUsedRadios(data.usedRadios)) return null;
+    if (data.attic !== undefined && !validAtticState(data.attic)) return null;
     if (data.garage !== undefined && !validGarageState(data.garage)) return null;
     if (data.workshop !== undefined && !validWorkshopState(data.workshop)) return null;
     if (data.seenMemories !== undefined && !list(data.seenMemories,new Set(MEMENTOS.map(v=>v.id)))) return null;

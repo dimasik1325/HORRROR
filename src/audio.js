@@ -252,6 +252,18 @@ export class HorrorAudio {
     });
   }
 
+  musicBox() {
+    if (!this.ctx || !this.musicGain) return;
+    const t=this.ctx.currentTime;
+    [523.25,659.25,783.99,659.25,587.33,783.99,1046.5].forEach((f,i)=>{
+      const start=t+i*.24, osc=this.ctx.createOscillator(), gain=this.ctx.createGain();
+      osc.type='sine'; osc.frequency.value=f;
+      gain.gain.setValueAtTime(.0001,start); gain.gain.exponentialRampToValueAtTime(.8,start+.015);
+      gain.gain.exponentialRampToValueAtTime(.0001,start+.7);
+      osc.connect(gain); gain.connect(this.musicGain); osc.start(start); osc.stop(start+.72);
+    });
+  }
+
   doorCreak() {
     this.creak();
     setTimeout(() => this.creak(), 350);

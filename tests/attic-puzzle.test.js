@@ -1,0 +1,30 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {newAtticState,readAtticClue,turnAtticDisc,validAtticState,atticBreathDuration} from '../src/attic-puzzle.js';
+import {tickHiding} from '../src/hiding.js';
+import {optionalGoal,routeForOptional} from '../src/quest-routing.js';
+test('attic discs cycle independently and grant a persistent hiding bonus only when solved',()=>{
+ let s=newAtticState(); assert.ok(validAtticState(s)); assert.equal(atticBreathDuration(s),20);
+ s=turnAtticDisc(s,0); s=turnAtticDisc(s,1); s=turnAtticDisc(s,1);
+ for(let i=0;i<3;i++) s=turnAtticDisc(s,2);
+ assert.equal(s.solved,false); assert.ok(validAtticState(s));
+ s=readAtticClue(s); assert.equal(s.solved,true); assert.equal(atticBreathDuration(s),30);
+ assert.deepEqual(turnAtticDisc(s,0),s);
+ assert.equal(tickHiding({hidden:false,breath:20,cooldown:0},5,atticBreathDuration(s)).breath,30);
+ assert.equal(validAtticState({...s,discs:[1,2,0]}),false);
+ assert.equal(validAtticState({...s,solved:false}),false);
+ assert.equal(validAtticState({...s,clue:false}),false);
+ assert.equal(validAtticState({...s,discs:[1,2,99]}),false);
+});
+test('map tracks clue, unsolved discs, floor transfers and completion',()=>{
+ let attic=newAtticState(), ctx={attic,floor:0,powerOn:false,mainMarker:[-4,4.8]};
+ assert.equal(optionalGoal('attic',ctx).id,'attic-clue');
+ assert.match(routeForOptional('attic',ctx).label,/питание/);
+ ctx.powerOn=true; assert.match(routeForOptional('attic',ctx).label,/второй этаж/);
+ attic=readAtticClue(attic); ctx.attic=attic; ctx.floor=3;
+ assert.equal(optionalGoal('attic',ctx).id,'attic-disc-1');
+ attic=turnAtticDisc(attic,0); ctx.attic=attic; assert.equal(optionalGoal('attic',ctx).id,'attic-disc-2');
+ for(let n=0;n<2;n++) attic=turnAtticDisc(attic,1);
+ for(let n=0;n<3;n++) attic=turnAtticDisc(attic,2);
+ ctx.attic=attic; assert.equal(optionalGoal('attic',ctx).complete,true);
+});

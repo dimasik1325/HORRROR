@@ -83,3 +83,11 @@ test('valid backups are preserved across failures and restored only on request',
   failKey=slotKey(1); assert.throws(()=>writeWithBackup(storage,1,original,validate)); assert.equal(storage.getItem(slotKey(1)),next);
   failKey=null; assert.equal(restoreBackup(storage,2,validate),false);
 });
+
+test('attic puzzle state round trips without breaking older checkpoints',()=>{
+ const d=sample(); assert.ok(parse(d));
+ d.attic={clue:true,discs:[1,2,3],solved:true}; assert.deepEqual(parse(d),d);
+ d.attic={clue:false,discs:[1,2,3],solved:true}; assert.equal(parse(d),null);
+ d.attic={clue:true,discs:[1,2,3],solved:false}; assert.equal(parse(d),null);
+ d.attic={clue:true,discs:[1,2,-1],solved:false}; assert.equal(parse(d),null);
+});

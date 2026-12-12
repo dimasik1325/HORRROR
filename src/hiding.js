@@ -6,14 +6,14 @@ export function canEnterHiding({cooldown, monsterActive, sameFloor, distance, vi
   if (monsterActive && sameFloor && distance < 6 && visible) return 'watched';
   return null;
 }
-export function tickHiding({hidden, breath, cooldown}, dt) {
+export function tickHiding({hidden, breath, cooldown}, dt, maxBreath=HIDE_DURATION) {
   const safeDt = Math.max(0, dt);
   const next = {hidden, breath, cooldown:Math.max(0,cooldown-safeDt), exhausted:false};
   if (hidden) {
     next.breath = Math.max(0,breath-safeDt);
     if (next.breath === 0) { next.hidden = false; next.cooldown = HIDE_COOLDOWN; next.exhausted = true; }
   } else {
-    next.breath = Math.min(HIDE_DURATION,breath+safeDt*2);
+    next.breath = Math.min(maxBreath,breath+safeDt*2);
   }
   return next;
 }

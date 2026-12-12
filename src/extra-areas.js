@@ -4,6 +4,7 @@ import { SUPPLIES } from './supplies.js';
 import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
 import { GARAGE_PARTS, GARAGE_PANEL } from './garage-quest.js';
 import { RADIOS } from './radios.js';
+import { ATTIC_OBJECTS, ATTIC_SYMBOLS } from './attic-puzzle.js';
 
 // Additional spaces use separate collision/render layers. Transfers are
 // explicit interactions, like the existing staircase, not physical slopes.
@@ -170,6 +171,22 @@ export function buildExtraAreas(scene, world) {
       }
     }
   }
+  // The three independent discs show their current symbol in the interaction prompt.
+  const atticObjects=ATTIC_OBJECTS.map(spec=>{
+    const group=new THREE.Group(); group.position.set(spec.x,0,spec.z); attic.add(group);
+    const base=new THREE.Mesh(new THREE.BoxGeometry(.65,.5,.45),materials.timber); base.position.y=.3; group.add(base);
+    const marker=new THREE.Mesh(spec.kind==='atticClue'?new THREE.BoxGeometry(.45,.03,.3):new THREE.TorusGeometry(.22,.05,8,20),
+      new THREE.MeshStandardMaterial({color:0xd3b071,emissive:0x604119}));
+    marker.position.y=.6; marker.rotation.x=-Math.PI/2; group.add(marker);
+    const item={...spec,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.1,group,marker}; world.interactables.push(item); return item;
+  });
+  function updateAttic(state){
+    for(const item of atticObjects) if(item.kind==='atticDisc') {
+      item.label=`Диск ${item.index+1}: ${ATTIC_SYMBOLS[state.discs[item.index]]}${state.solved?' (настроен)':' — повернуть'}`;
+      item.marker.rotation.z=state.discs[item.index]*Math.PI/2;
+      item.marker.material.emissive.setHex(state.solved?0x236b36:0x604119);
+    }
+  }
   // Objects belonging to the optional garage route have their own saved state.
   const partGeometries=[new THREE.CylinderGeometry(.08,.08,.35,10),new THREE.TorusGeometry(.12,.035,8,16),new THREE.BoxGeometry(.26,.34,.16)];
   const partMaterial=new THREE.MeshStandardMaterial({color:0xd3b071,emissive:0x5b3e1c,roughness:.65});
@@ -206,5 +223,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic};
 }

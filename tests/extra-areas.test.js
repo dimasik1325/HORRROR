@@ -121,3 +121,14 @@ test('patrol routes adapt to all three added layouts',async()=>{
     for(const target of route.points) assert.ok(grid.search(start,target).reached,`floor ${floor} unreachable`);
   }
 });
+
+test('attic music box objects are reachable and do not mask other interactions',()=>{
+ const {world,extras}=makeWorld(); const entry=PORTALS.find(p=>p.to===3), start={x:entry.destX,z:entry.destZ};
+ const grid=new NavigationGrid(world.colliders,3), reachable=new Set(grid.search(start,start,true).cells);
+ assert.equal(extras.atticObjects.length,4);
+ for(const item of extras.atticObjects) {
+   const [x,z]=grid.toCell(item.pos); assert.ok(reachable.has(grid.id(x,z)),item.id);
+   for(const other of world.interactables.filter(v=>v.floor===3 && v!==item))
+     assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+});
