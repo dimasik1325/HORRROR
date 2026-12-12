@@ -176,7 +176,7 @@ try {
   await interactWith(6,3,'Осмотреть насос');
   const dynamoSaved=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
   assert.deepEqual(dynamoSaved.dynamos,['dynamo-basement']);
-  assert.ok(dynamoSaved.player.battery>20,'generator did not recharge the flashlight');
+  assert.ok(dynamoSaved.player.battery>=55,'generator did not add 35% charge');
   await page.getByText(/Насосу нужно электричество/).waitFor();
   await interactWith(2,-1,'Взвести сигнальную ловушку');
   await page.locator('#toast').filter({hasText:'Ловушка взведена.'}).waitFor();
@@ -435,7 +435,7 @@ try {
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await interactWith(0,5.8,'Вернуться в дом');
   await interactWith(3.6,2.1,'Спуститься в подвал');
-  await interactWith(5,0,'Осмотреть открытый тайник',{battery:90});
+  await interactWith(5,0,'Осмотреть открытый тайник',{battery:90,flashlightOn:true});
   await page.getByText(/Детектор собран/).waitFor();
   await page.keyboard.press('KeyH');await page.locator('#detector-status:not(.hidden)').filter({hasText:'ДЕТЕКТОР ('}).waitFor();
   await page.keyboard.press('KeyH');await page.getByText(/Детектор восстанавливается/).waitFor();
