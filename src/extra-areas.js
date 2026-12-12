@@ -4,6 +4,7 @@ import { SUPPLIES } from './supplies.js';
 import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
 import { GARAGE_PARTS, GARAGE_PANEL } from './garage-quest.js';
 import { RADIOS } from './radios.js';
+import { BARRICADE_SUPPLIES } from './barricades.js';
 import { SECRET_CLUE, SECRET_HATCH } from './secret-exit.js';
 import { TRAPS } from './traps.js';
 import { PUMP_VALVE, PUMP_PANEL } from './pump-quest.js';
@@ -244,6 +245,13 @@ export function buildExtraAreas(scene, world) {
     hatch.label=state.open?'Уйти через старый ход':'Осмотреть люк старого хода';
     hatch.mesh.rotation.z=state.open?.6:0;
   }
+  const boards=BARRICADE_SUPPLIES.map(spec=>{
+    const group=new THREE.Group(); group.position.set(spec.x,.15,spec.z); groups.get(spec.floor).add(group);
+    const plank=new THREE.Mesh(new THREE.BoxGeometry(.95,.12,.22),materials.timber); plank.rotation.y=.5; group.add(plank);
+    const item={...spec,kind:'board',label:'Подобрать доску для баррикады',pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.1,group,taken:false};
+    world.interactables.push(item); return item;
+  });
+  function updateBoards(state){for(const item of boards){item.taken=state.collected.includes(item.id);item.group.visible=!item.taken;}}
   // Objects belonging to the optional garage route have their own saved state.
   const partGeometries=[new THREE.CylinderGeometry(.08,.08,.35,10),new THREE.TorusGeometry(.12,.035,8,16),new THREE.BoxGeometry(.26,.34,.16)];
   const partMaterial=new THREE.MeshStandardMaterial({color:0xd3b071,emissive:0x5b3e1c,roughness:.65});
@@ -280,5 +288,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,boards,updateBoards};
 }

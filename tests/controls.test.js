@@ -15,3 +15,9 @@ test('binding an occupied key swaps the two actions without conflicts',()=>{
  assert.deepEqual(bindAction(next,'interact','KeyW'),next);
  assert.equal(keyLabel('Digit1'),'1'); assert.equal(keyLabel('KeyQ'),'Q');
 });
+
+test('old eight-action bindings migrate without losing remapped keys',()=>{
+ const {barricade,...old}=DEFAULT_BINDINGS;old.interact='KeyQ';old.map='KeyT';
+ const migrated=normalizeBindings(old);assert.equal(migrated.interact,'KeyQ');assert.equal(migrated.map,'KeyT');
+ assert.notEqual(migrated.barricade,'KeyT');assert.ok(validBindings(migrated));
+});

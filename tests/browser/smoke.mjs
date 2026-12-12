@@ -121,6 +121,9 @@ try {
   await page.locator('#map-goal-status').filter({hasText:'Свеча зажигания'}).waitFor();
   await page.locator('#map-goal').selectOption('attic');
   await page.locator('#map-goal-status').filter({hasText:'питание'}).waitFor();
+  await page.locator('#map-discovery').check();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-settings')).mapFog),true);
+  await page.locator('#map-discovery').uncheck();
   await page.locator('#map-overlay').selectOption('resources');
   await page.locator('#map-overlay-count').filter({hasText:'Доступно на этом этаже:'}).waitFor();
   await page.locator('#map-overlay').selectOption('none');
@@ -172,6 +175,8 @@ try {
   await page.locator('#hiding-status:not(.hidden)').waitFor();
   await page.keyboard.press('KeyE');
   await page.locator('#hiding-status').waitFor({state:'hidden'});
+  await interactWith(-5,-1,'Подобрать доску для баррикады');
+  await page.locator('#board-count').filter({hasText:'1'}).waitFor();
   // Follow the side quest through the real interactions; checkpointAt also
   // exercises reloading partial and completed progress between actions.
   await interactWith(7,-14,'Прочитать записку отца');
@@ -252,6 +257,36 @@ try {
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await interactWith(0,5.8,'Вернуться в прихожую');
   await page.locator('#pages-count').filter({hasText:'Этаж 1'}).waitFor();
+  await checkpointAt(0,.4);
+  await page.locator('#prompt').filter({hasText:'Открыть / закрыть дверь'}).waitFor();
+  await page.keyboard.press('KeyT');
+  await page.getByText(/Дверь забаррикадирована/).waitFor();
+  await page.locator('#board-count').filter({hasText:'0'}).waitFor();
+  await page.evaluate(()=>document.exitPointerLock());
+  await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();
+  await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+  const barricadeSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.deepEqual(barricadeSave.barricades.doors,[3]);
+  Object.assign(barricadeSave.player,{floor:0,x:0,z:5.5});
+  Object.assign(barricadeSave.monster,{floor:0,x:0,z:-2,active:true});
+  barricadeSave.awakenTimer=-1;
+  await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),barricadeSave);
+  await page.locator('#btn-quit').click(); await page.locator('#btn-continue').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#barricade-status:not(.hidden)').waitFor({timeout:20000});
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.getByText('Подожди, пока Хранитель закончит ломать баррикаду.').waitFor();
+  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#barricade-status').waitFor({state:'hidden',timeout:90000});
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+  const brokenSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.deepEqual(brokenSave.barricades.doors,[]);assert.equal(brokenSave.doors[3],true);
+  brokenSave.monster.active=false; brokenSave.awakenTimer=90;
+  await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),brokenSave);
+  await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   await interactWith(-2.3,7,'Открыть заднюю дверь');
   await page.locator('#prompt').filter({hasText:'Выйти во двор'}).waitFor();
   await page.keyboard.press('KeyE');
@@ -367,6 +402,17 @@ try {
   assert.equal(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1-slot-2-previous')),previousSlot2);
   assert.deepEqual(JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1-slot-2'))),JSON.parse(oldBackup));
   assert.equal(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')),oldBackup);
+  // Exercise a real monster capture and direct return to the manual checkpoint.
+  await page.locator('#menu-slot').selectOption('1');
+  const capture=JSON.parse(oldBackup);
+  Object.assign(capture.player,{floor:0,x:0,z:5.5,sanity:100,flashlightOn:true,battery:100});
+  Object.assign(capture.monster,{floor:0,x:0,z:.5,active:true});
+  capture.awakenTimer=-1; capture.upperTimer=-1;
+  await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),capture);
+  await page.locator('#btn-continue').click();
+  await page.locator('#death:not(.hidden)').waitFor({timeout:120000});
+  await page.locator('#btn-death-save:not(.hidden)').click();
+  await page.locator('#hud:not(.hidden)').waitFor();
   assert.deepEqual(errors,[]);
   console.log('Browser smoke test passed: menu, settings, movement, saving, difficulty, inventory, extras, narration controls and quest interactions.');
 } catch (error) {

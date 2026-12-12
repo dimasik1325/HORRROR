@@ -38,7 +38,10 @@ try {
      while(idx<plan.path.length && Math.hypot(plan.path[idx].x-p.x,plan.path[idx].z-p.z)<.15)idx++;
      if(idx>=plan.path.length){release();resolve({error:'path exhausted before prompt',snapshot:p,target:plan.target,prompt:prompt().textContent});return;}
      const next=plan.path[idx],dx=next.x-p.x,dz=next.z-p.z;
-     const code=Math.abs(dx)>Math.abs(dz)?(dx>0?'KeyD':'KeyA'):(dz>0?'KeyS':'KeyW');
+     // WASD is relative to view; staircase transitions can rotate yaw by π.
+     const forward=-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz;
+     const right=Math.cos(p.yaw)*dx-Math.sin(p.yaw)*dz;
+     const code=Math.abs(right)>Math.abs(forward)?(right>0?'KeyD':'KeyA'):(forward>0?'KeyW':'KeyS');
      setKey(code);frames++;requestAnimationFrame(tick);
     }
     tick();

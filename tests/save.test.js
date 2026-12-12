@@ -116,3 +116,15 @@ test('secret hatch is rejected when its prerequisites are inconsistent',()=>{
  const d=sample(); assert.ok(parse(d)); d.secret={clue:true,open:true}; assert.equal(parse(d),null);
  d.inventory=['blueKey','fuse']; d.powerOn=true; d.pump={valve:true,drained:true}; d.attic={clue:true,discs:[1,2,3],solved:true}; assert.deepEqual(parse(d),d);
 });
+
+test('optional map discovery and tracked goal round trip; malformed states rejected',()=>{
+ const d=sample();assert.ok(parse(d));d.exploration=[[0,1],[],[12],[],[]];d.mapGoal='garage';assert.deepEqual(parse(d),d);
+ d.exploration[0].push(0);assert.equal(parse(d),null);d.exploration[0]=[0];d.mapGoal='bad';assert.equal(parse(d),null);
+});
+
+test('barricades must be consistent with collected boards and closed doors',()=>{
+ const d=sample();assert.ok(parse(d)); d.doors=[false,false,false,false,false];
+ const parse5=x=>parseCheckpoint(JSON.stringify(x),5,2);
+ d.barricades={boards:0,collected:['board-basement'],doors:[3]};assert.deepEqual(parse5(d),d);
+ d.doors[3]=true;assert.equal(parse5(d),null);d.doors[3]=false;d.barricades.boards=2;assert.equal(parse5(d),null);
+});

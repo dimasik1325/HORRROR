@@ -22,6 +22,10 @@ import { buildPatrolRoute, patrolCacheValid } from './patrol.js';
 import { autoSaveKey, autosaveSafe } from './autosave.js';
 import { encodeTransfer, decodeTransfer, TRANSFER_MAX_BYTES } from './save-transfer.js';
 import { DEFAULT_BINDINGS, ACTION_LABELS, ALLOWED_CODES, normalizeBindings, bindAction, keyLabel } from './controls.js';
+import { newBarricades, collectBoard, toggleBarricade, breakBarricade, BREAK_SECONDS, MAX_BOARDS } from './barricades.js';
+import { staminaRecoveryRate, stressMessage } from './stress.js';
+import { newExploration, explorationCell, revealArea, MAP_COLS, MAP_ROWS } from './exploration.js';
+import { trackedGoalLabel } from './goal-tracker.js';
 import { SECRET_TEXT, newSecretState, readSecretClue, useSecretHatch } from './secret-exit.js';
 import { newTrapState, armTrap, tripTrap, SNARE_STUN_SECONDS } from './traps.js';
 import { newMapPins, mapPixelToWorld, setMapPin } from './map-pins.js';
@@ -43,7 +47,7 @@ const $ = (id) => document.getElementById(id);
 const GameState = { MENU: 'menu', PLAYING: 'playing', PAUSED: 'paused', DEAD: 'dead', WIN: 'win' };
 let state = GameState.MENU;
 let quality = 'high';
-const defaults = { difficulty:'normal', scareLevel:'normal', quality:'medium', renderScale:.85, adaptiveScale:false, shadows:'off', distance:38, brightness:1.2, fpsCap:0, showFPS:true, soundCaptions:false, grain:false, bob:true, invertY:false, volume:.55, music:.35, sensitivity:.0022, fov:72 };
+const defaults = { difficulty:'normal', scareLevel:'normal', quality:'medium', renderScale:.85, adaptiveScale:false, mapFog:false, stressEffects:true, shadows:'off', distance:38, brightness:1.2, fpsCap:0, showFPS:true, soundCaptions:false, grain:false, bob:true, invertY:false, volume:.55, music:.35, sensitivity:.0022, fov:72 };
 let settings = { ...defaults };
 try { const saved = JSON.parse(localStorage.getItem('horrror-settings') || '{}'); settings = { ...settings, ...saved }; if (!('renderScale' in saved)) settings.quality = 'medium'; } catch { /* defaults */ }
 let settingsReturn = 'menu';
@@ -63,6 +67,11 @@ let stats = newRunStats();
 let mapPins = newMapPins();
 let traps = newTrapState();
 let secret = newSecretState();
+let exploration = newExploration();
+let lastExplorationCell = '';
+let trackerTimer=0;
+let barricades=newBarricades();
+let doorAttack=null;
 let garage = newGarageState();
 let usedRadios = new Set();
 let autosavePending=0;
@@ -170,6 +179,14 @@ const torchReady = new Promise(resolve => new ColladaLoader().load(`${import.met
 }, undefined, error => { console.warn('Flashlight model:', error); resolve(); }));
 
 
+const barricadeMeshes=world.doors.map(door=>{
+  const board=new THREE.Mesh(new THREE.BoxGeometry(.95,.16,.12),new THREE.MeshStandardMaterial({color:0x70523a,roughness:.95}));
+  board.position.set(.65,1.08,.12); board.rotation.z=.09; board.visible=false; door.hinge.add(board); return board;
+});
+function updateBarricades(){
+  barricadeMeshes.forEach((mesh,index)=>{mesh.visible=barricades.doors.includes(index);});
+  extras.updateBoards(barricades); $('board-count').textContent=String(barricades.boards);
+}
 // ---------- ввод ----------
 const keys = {};
 window.addEventListener('keydown', (e) => {
@@ -187,6 +204,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === bindings.interact && state === GameState.PLAYING) tryInteract();
   if (e.code === bindings.throw && state === GameState.PLAYING) throwDistraction();
+  if (e.code === bindings.barricade && state === GameState.PLAYING) interactBarricade();
   if (e.code === bindings.crouch && state === GameState.PLAYING && !player.hidden) player.crouch = !player.crouch;
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -331,6 +349,16 @@ function setHiding(hidden, exhausted = false) {
   $('crosshair').classList.toggle('hidden', player.hidden);
   if (state === GameState.PLAYING) audio.doorCreak();
 }
+function interactBarricade() {
+  if(player.hidden){showToast('Сначала выйди из укрытия.');return;}
+  const item=nearestInteractable();
+  if(!item || item.id!=='door'){showToast('Подойди к закрытой обычной двери, чтобы поставить или снять баррикаду.');return;}
+  const index=world.doors.indexOf(item.door);
+  const result=toggleBarricade(barricades,index,{open:item.door.open,monsterNear:monster.active&&monster.floor===player.floor&&player.pos.distanceTo(monster.pos)<3});
+  barricades=result.state; updateBarricades();
+  const messages={locked:'Замковую дверь нельзя забаррикадировать.',open:'Сначала закрой дверь.',danger:'Хранитель слишком близко.',full:'Нет места для снятой доски.',empty:'Нет досок. Ищи их в дополнительных локациях.',removed:'Баррикада снята, доска возвращена.',placed:'Дверь забаррикадирована. Хранителю понадобится время, чтобы её сломать.'};
+  showToast(messages[result.event],4500);if(result.event==='placed'||result.event==='removed')audio.doorCreak();
+}
 function tryInteract() {
   if (player.hidden) { setHiding(false); return; }
   const it = nearestInteractable();
@@ -341,6 +369,12 @@ function tryInteract() {
     if(!signal) { showToast('Батарея этого радио разряжена.'); return; }
     usedRadios.add(it.id); extras.updateRadios(usedRadios); noise=signal; monster.pathTimer=0;
     showToast('Радио шумит до 12 секунд. Оно отвлечёт монстра, если он не преследует тебя.',5000); return;
+  }
+  if (it.kind === 'board') {
+    const result=collectBoard(barricades,it.id); barricades=result.state; updateBarricades();
+    if(result.event==='full'){showToast('Можно нести не больше двух досок.');return;}
+    if(result.event==='collected'){audio.pickup();showToast(`Доска найдена: ${barricades.boards} / ${MAX_BOARDS}. У закрытой обычной двери используй ${keyLabel(bindings.barricade)}.`,5500);}
+    return;
   }
   if (it.kind === 'secretClue') {
     secret=readSecretClue(secret); showToast(SECRET_TEXT,8500); return;
@@ -432,7 +466,7 @@ function tryInteract() {
       backDoorOpen=true; it.label='Выйти во двор'; it.sign.rotation.y=Math.PI/2;
       audio.doorCreak(); showToast('Задняя дверь открыта. Нажми E ещё раз, чтобы выйти во двор.',4500); return;
     }
-    player.floor=p.to; visitFloor(stats,player.floor); player.pos.set(p.destX,0,p.destZ); player.yaw=0;
+    player.floor=p.to; doorAttack=null; $('barricade-status').classList.add('hidden'); visitFloor(stats,player.floor); player.pos.set(p.destX,0,p.destZ); player.yaw=0;
     updateFloorVisibility(); upperTimer=monster.floor !== player.floor ? difficultyConfig(settings.difficulty).follow : -1;
     audio.doorCreak(); updateObjective();
     showToast(AREA_NAMES[player.floor] + '. Найди записи и батарейки; возвращайся через отмеченный выход.',5000);
@@ -448,6 +482,7 @@ function tryInteract() {
   }
   if (it.id === 'door') {
     const door = it.door;
+    if (barricades.doors.includes(world.doors.indexOf(door))) { showToast(`Дверь забаррикадирована. ${keyLabel(bindings.barricade)} — снять доску.`); return; }
     if (door.lock && !inventory.has(door.lock + 'Key')) { showToast(door.lock === 'blue' ? 'Синий замок. Ключ лежит на кухне.' : 'Красный замок. Ищи ключ в комнате напротив.', 4500); audio.doorCreak(); return; }
     if (door.open && (Math.hypot(player.pos.x - it.pos.x, player.pos.z - it.pos.z) < .8 || (monster.active && monster.floor === player.floor && Math.hypot(monster.pos.x - it.pos.x, monster.pos.z - it.pos.z) < .8))) {
       showToast('Отойди от двери, чтобы закрыть её.'); return;
@@ -549,7 +584,7 @@ function showOnly(id) {
 }
 
 function startGame() {
-  autosavePending=0; stats=newRunStats(); mapPins=newMapPins(); traps=newTrapState(); extras.updateTraps(traps); secret=newSecretState(); extras.updateSecret(secret); $('autosave-status').textContent='';
+  autosavePending=0; stats=newRunStats(); mapPins=newMapPins(); barricades=newBarricades(); doorAttack=null; updateBarricades(); exploration=newExploration(); lastExplorationCell=''; $('map-goal').value='main'; traps=newTrapState(); extras.updateTraps(traps); secret=newSecretState(); extras.updateSecret(secret); $('autosave-status').textContent='';
   restoreArmed=false; clearTimeout(restoreTimer); $('restore-status').textContent=''; refreshContinueButton();
   audio.init();
   audio.resume();
@@ -558,7 +593,7 @@ function startGame() {
   player.yaw = 0; player.pitch = 0;
   player.stamina = 100; player.sanity = 100; player.battery = 100;
   player.flashlightOn = true; player.crouch = false; player.hidden = false; player.breath = HIDE_DURATION; player.hideCooldown = 0;
-  $('snare-status').classList.add('hidden');
+  $('snare-status').classList.add('hidden'); $('barricade-status').classList.add('hidden');
   $('hiding-mask').classList.add('hidden'); $('hiding-status').classList.add('hidden'); $('crosshair').classList.remove('hidden');
   Object.keys(keys).forEach(k => { keys[k] = false; });
   awakenTimer = difficultyConfig(settings.difficulty).awaken; upperTimer = -1; backDoorOpen=false; resetBackDoor(); batteries=0; collectedExtras=new Set(); workshop=newWorkshopState(); extras.updateWorkshop(workshop); attic=newAtticState(); extras.updateAttic(attic); pump=newPumpState(); extras.updatePump(pump); garage=newGarageState(); extras.updateGarage(garage); usedRadios=new Set(); extras.updateRadios(usedRadios); seenMemories=new Set(); extras.markMemories(seenMemories); $('battery-count').textContent='0'; extras.pickups.forEach(item=>{item.taken=false;item.group.visible=true;}); distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; projectile = null; footsteps={cue:null,cooldown:0}; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
@@ -575,7 +610,7 @@ function startGame() {
   state = GameState.PLAYING;
   showOnly(null);
   show('hud');
-  updateObjective();
+  updateObjective(); updateTrackedGoal();
   canvas.requestPointerLock();
   showToast('Найди синий ключ на кухне. M — план, J — дневник.', 6000);
 }
@@ -602,6 +637,10 @@ function die(reason) {
   document.exitPointerLock?.();
   audio.stopHeartbeat();
   $('death-text').textContent = reason;
+  const manual=getCheckpoint(), automatic=getAutosave();
+  $('btn-death-save').classList.toggle('hidden',!manual); $('btn-death-auto').classList.toggle('hidden',!automatic);
+  const describe=(name,snapshot)=>snapshot?`${name}: ${AREA_NAMES[snapshot.player.floor]}${snapshot.savedAt?' · '+new Date(snapshot.savedAt).toLocaleString('ru-RU'):''}`:null;
+  $('death-save-summary').textContent=[describe('Авто',automatic),describe('Ручное',manual)].filter(Boolean).join(' | ') || 'В выбранном слоте пока нет сохранений.';
   showOnly('death');
   hide('hud');
 }
@@ -714,12 +753,12 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, barricades, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
 function attemptAutosave() {
-  if(!autosavePending || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
+  if(!autosavePending || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
     radio:noise?.kind==='radio',monsterActive:monster.active,sameFloor:monster.floor===player.floor,
     monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) return;
   const slot=autosavePending; autosavePending=0;
@@ -734,6 +773,7 @@ function saveCheckpoint() {
   if (state !== GameState.PAUSED) return;
   if (player.hidden) { $('save-status').textContent = 'Перед сохранением выйди из укрытия.'; return; }
   if (projectile) { $('save-status').textContent = 'Подожди, пока камень упадёт.'; return; }
+  if (doorAttack) { $('save-status').textContent = 'Подожди, пока Хранитель закончит ломать баррикаду.'; return; }
   if (monster.stunTimer>0) { $('save-status').textContent = 'Подожди, пока ловушка перестанет действовать.'; return; }
   if (noise?.kind==='radio') { $('save-status').textContent = 'Подожди, пока радио перестанет звучать.'; return; }
   const snapshot=createCheckpoint();
@@ -757,6 +797,9 @@ function continueCheckpoint(saved) {
   usedRadios=new Set(saved.usedRadios ?? []); extras.updateRadios(usedRadios);
   garage=saved.garage ?? newGarageState(); extras.updateGarage(garage);
   workshop=saved.workshop ?? newWorkshopState(); extras.updateWorkshop(workshop);
+  barricades=saved.barricades ?? newBarricades(); doorAttack=null; updateBarricades();
+  exploration=saved.exploration ?? newExploration(); lastExplorationCell='';
+  $('map-goal').value=saved.mapGoal ?? 'main';
   secret=saved.secret ?? newSecretState(); extras.updateSecret(secret);
   traps=saved.traps ?? newTrapState(); extras.updateTraps(traps);
   mapPins=saved.mapPins ?? newMapPins();
@@ -786,7 +829,7 @@ function continueCheckpoint(saved) {
   monster.pos.set(safeMonster.position.x,0,safeMonster.position.z); monster.floor=m.floor; monster.active=m.active; monster.enraged=m.enraged;
   monster.mode=m.active?'patrol':'dormant'; resetAwareness(monster); monster.chaseTime=0; monster.graceTimer=safeMonster.grace; monster.stunTimer=0; monster.path=[]; monster.pathTimer=0;
   world.monster.position.set(monster.pos.x,m.floor*3.4,monster.pos.z); world.monster.visible=m.active && m.floor===p.floor;
-  updateFloorVisibility(); updateObjective();
+  updateFloorVisibility(); updateObjective(); updateTrackedGoal();
   showToast(playerRepair.moved?'Сохранение загружено: персонаж перемещён из препятствия. M — план, J — дневник.':'Сохранение загружено. M — план, J — дневник.',4000);
 }
 $('btn-restore-backup').addEventListener('click',()=>{
@@ -816,6 +859,8 @@ $('btn-resume').addEventListener('click', resumeGame);
 $('btn-restart').addEventListener('click', startGame);
 $('btn-quit').addEventListener('click', () => { state = GameState.MENU; showOnly('menu'); hide('hud'); });
 $('btn-retry').addEventListener('click', startGame);
+$('btn-death-save').addEventListener('click',()=>continueCheckpoint(getCheckpoint()));
+$('btn-death-auto').addEventListener('click',()=>continueCheckpoint(getAutosave()));
 $('btn-death-menu').addEventListener('click', () => { state = GameState.MENU; showOnly('menu'); });
 $('btn-again').addEventListener('click', startGame);
 $('btn-win-menu').addEventListener('click', () => { state = GameState.MENU; showOnly('menu'); });
@@ -852,6 +897,7 @@ function applySettings() {
   audio.setVolume(Number(settings.volume)); audio.setMusicVolume(Number(settings.music));
   $('grain').style.display = settings.grain ? '' : 'none';
   $('fps-counter').style.display = settings.showFPS ? '' : 'none';
+  $('map-discovery').checked=Boolean(settings.mapFog);
   if(!settings.soundCaptions) $('sound-caption').classList.add('hidden');
   if(settings.scareLevel==='off') $('event-scare').classList.add('hidden');
   for (const key of Object.keys(defaults)) {
@@ -918,7 +964,7 @@ $('btn-exit').addEventListener('click', () => {
 const inventoryLabels={blueKey:'Синий ключ',fuse:'Предохранитель',redKey:'Красный ключ',exitKey:'Ключ выхода'};
 function refreshInventory() {
   const keyNames=[...inventory].map(id=>inventoryLabels[id] || id);
-  $('inventory-content').textContent=`Ячейки: ${batteries} / ${INVENTORY_CAPACITY} — батарейки. Связка: ${keyNames.length ? keyNames.join(', ') : 'пуста'}. Камни: ${distractions}. Фонарь: ${workshop.claimed ? "регулятор установлен (расход −30%)" : "обычный"}.`;
+  $('inventory-content').textContent=`Доски: ${barricades.boards} / ${MAX_BOARDS}. Ячейки: ${batteries} / ${INVENTORY_CAPACITY} — батарейки. Связка: ${keyNames.length ? keyNames.join(', ') : 'пуста'}. Камни: ${distractions}. Фонарь: ${workshop.claimed ? "регулятор установлен (расход −30%)" : "обычный"}.`;
   $('battery-count').textContent=String(batteries);
 }
 function consumeBattery() {
@@ -962,6 +1008,7 @@ function openJournal() {
   });
   if (!pagesTaken) list.textContent = 'Пока не найдено ни одной страницы.';
   $('run-stats').textContent=formatRunStats(stats);
+  $('barricade-journal').textContent=`Доски: ${barricades.boards} / ${MAX_BOARDS}. Баррикад на дверях: ${barricades.doors.length}. Доски можно найти в подвале, на чердаке и во дворе. У закрытой обычной двери используй ${keyLabel(bindings.barricade)}.`;
   $('secret-journal').textContent=secret.open?'Люк старого хода открыт в подвале. Можно уйти через него.':secret.clue?SECRET_TEXT:'Во дворе может находиться схема старого хода.';
   $('trap-journal').textContent=`Сигнальные ловушки: взведено ${traps.armed.length}, сработало ${traps.spent.length} из 3. Они задерживают Хранителя один раз; искать их можно в подвале, на чердаке и во дворе.`;
   $('pump-journal').textContent=pump.drained?'Подвал осушен: вода больше не замедляет движение.':pump.valve?'Впускной клапан закрыт. Включи питание в доме и запусти насос в мастерской.':'В затопленной части подвала есть впускной клапан. Перекрой его, затем запусти насос в мастерской после восстановления питания.';
@@ -995,6 +1042,24 @@ function renderMemories() {
 $('memory-search').addEventListener('input',renderMemories);
 $('memory-area').addEventListener('change',renderMemories);
 $('btn-journal-back').addEventListener('click', () => { stopRecording(); hide('journal'); resumeGame(); });
+function mainObjectiveMarker() {
+  let marker;
+  if (!inventory.has('blueKey')) marker = player.floor === 0 ? [7,-4.5] : [1.1,1.3];
+  else if (!inventory.has('fuse')) marker = player.floor === 0 ? (world.doors.find(d => d.lock === 'blue').open ? [-7,-12] : [0,-8]) : [1.1,1.3];
+  else if (!powerOn) marker = player.floor === 0 ? [-4,4.8] : [1.1,1.3];
+  else if (!inventory.has('redKey')) marker = player.floor === 1 ? [-7,-4] : [1.1,6.1];
+  else if (!doorUnlocked) marker = player.floor === 1 ? [7,-12] : [1.1,6.1];
+  else marker = player.floor === 0 ? [0,7.2] : [1.1,1.3];
+  if (player.floor >= 2) { const exit=PORTALS.find(p=>p.from===player.floor); marker=[exit.x,exit.z]; }
+  return marker;
+}
+function updateTrackedGoal() {
+  const selected=$('map-goal').value;
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret});
+  const label=trackedGoalLabel(selected,optional,mapPins[player.floor]);
+  const element=$('side-objective'); element.classList.toggle('hidden',!label);
+  if(label) element.textContent=`ВЫБРАННЫЙ МАРШРУТ: ${label}`;
+}
 function openMap() {
   state = GameState.PAUSED; document.exitPointerLock?.(); audio.stopHeartbeat();
   renderMap(); showOnly('map-screen');
@@ -1017,14 +1082,7 @@ function renderMap() {
   const labels = player.floor ? [['Спальня',-7,3],['Гостиная',7,3],['Комната',-7,-4],['Комната',7,-4],['Архив',-7,-11],['Кабинет',7,-11]] : [['Библиотека',-7,-9.3],['Архив',0,-9.3],['Детская',7,-9.3],['Спальня',-7,-2.2],['Ванная',0,-2.2],['Кухня',7,-2.2],['Гостиная',-8,1],['Прихожая',0,2],['Кабинет',8,1]];
   if (player.floor >= 2) labels.splice(0,labels.length,...(player.floor===2 ? [['Подвал',-6,-8],['Мастерская',6,-8]] : player.floor===3 ? [['Чердак',0,-8]] : [['Двор',-5,0],['Гараж',6,-11]]));
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
-  let marker;
-  if (!inventory.has('blueKey')) marker = player.floor === 0 ? [7,-4.5] : [1.1,1.3];
-  else if (!inventory.has('fuse')) marker = player.floor === 0 ? (world.doors.find(d => d.lock === 'blue').open ? [-7,-12] : [0,-8]) : [1.1,1.3];
-  else if (!powerOn) marker = player.floor === 0 ? [-4,4.8] : [1.1,1.3];
-  else if (!inventory.has('redKey')) marker = player.floor === 1 ? [-7,-4] : [1.1,6.1];
-  else if (!doorUnlocked) marker = player.floor === 1 ? [7,-12] : [1.1,6.1];
-  else marker = player.floor === 0 ? [0,7.2] : [1.1,1.3];
-  if (player.floor >= 2) { const exit=PORTALS.find(p=>p.from===player.floor); marker=[exit.x,exit.z]; }
+  let marker=mainObjectiveMarker();
   const selected=$('map-goal').value;
   const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret});
   $('map-goal-status').textContent=optional ? optional.label : 'Основная цель: '+$('objective-text').textContent;
@@ -1064,6 +1122,10 @@ function renderMap() {
     g.beginPath(); g.moveTo(x(portal.x),z(portal.z)-7); g.lineTo(x(portal.x)+7,z(portal.z));
     g.lineTo(x(portal.x),z(portal.z)+7); g.lineTo(x(portal.x)-7,z(portal.z)); g.closePath(); g.stroke();
   }
+  if(settings.mapFog) {
+    const revealed=new Set(exploration[player.floor]); g.fillStyle='rgba(3,5,7,.95)';
+    for(let row=0;row<MAP_ROWS;row++) for(let col=0;col<MAP_COLS;col++) if(!revealed.has(row*MAP_COLS+col)) g.fillRect(x(-11+2*col),z(-16+2*row),50,50);
+  }
   if(pin) { g.strokeStyle='#ff90cb'; g.lineWidth=3; g.strokeRect(x(pin.x)-8,z(pin.z)-8,16,16); }
   if(marker) { g.fillStyle = '#f5c74e'; g.beginPath(); g.arc(x(marker[0]), z(marker[1]), 8, 0, Math.PI*2); g.fill(); }
   g.fillStyle = '#fff'; g.beginPath(); g.arc(x(player.pos.x), z(player.pos.z), 7, 0, Math.PI*2); g.fill();
@@ -1072,7 +1134,7 @@ function renderMap() {
 function placePersonalPin(point) {
   const pins=setMapPin(mapPins,player.floor,point,navigationFor(player.floor));
   if(!pins) { $('map-pin-status').textContent='Точка вне карты или недоступна.'; return; }
-  mapPins=pins; $('map-goal').value='personal'; renderMap();
+  mapPins=pins; $('map-goal').value='personal'; renderMap(); updateTrackedGoal();
 }
 $('map-canvas').addEventListener('click',event=>{
   const canvas=$('map-canvas'), bounds=canvas.getBoundingClientRect();
@@ -1084,15 +1146,19 @@ $('btn-pin-coordinates').addEventListener('click',()=>{
   const xs=$('pin-x').value, zs=$('pin-z').value;
   placePersonalPin(xs!=='' && zs!==''?{x:Number(xs),z:Number(zs)}:null);
 });
-$('btn-pin-clear').addEventListener('click',()=>{ mapPins[player.floor]=null; renderMap(); });
-$('map-goal').addEventListener('change',renderMap);
+$('btn-pin-clear').addEventListener('click',()=>{ mapPins[player.floor]=null; renderMap(); updateTrackedGoal(); });
+$('map-goal').addEventListener('change',()=>{renderMap();updateTrackedGoal();});
 $('map-overlay').addEventListener('change',renderMap);
+$('map-discovery').addEventListener('change',e=>{settings.mapFog=e.target.checked;applySettings();renderMap();});
 $('btn-map-back').addEventListener('click', () => { hide('map-screen'); resumeGame(); });
 
 
 // ---------- обновление игрока ----------
 function updatePlayer(dt) {
   stats.seconds+=dt; visitFloor(stats,player.floor);
+  const cell=explorationCell(player.pos), key=cell?`${player.floor}:${cell.x}:${cell.z}`:'';
+  if(key && key!==lastExplorationCell){revealArea(exploration,player.floor,player.pos);lastExplorationCell=key;}
+  trackerTimer-=dt; if(trackerTimer<=0){trackerTimer=.5;updateTrackedGoal();}
   distractionCooldown = Math.max(0, distractionCooldown - dt);
   if (noise) {
     noise.life -= dt;
@@ -1153,7 +1219,7 @@ function updatePlayer(dt) {
   }
 
   if(player.running && player.moving) player.stamina=Math.max(0,player.stamina-22*dt);
-  else player.stamina=Math.min(100,player.stamina+14*dt);
+  else player.stamina=Math.min(100,player.stamina+staminaRecoveryRate(player.sanity,settings.stressEffects)*dt);
 
   const bobY = settings.bob && player.moving ? Math.sin(player.bobPhase) * 0.035 : 0;
   const eyeH = player.crouch ? 1.15 : player.eyeH;
@@ -1205,6 +1271,7 @@ function updatePlayer(dt) {
 
   // HUD
   $('sanity-fill').style.width = `${player.sanity}%`;
+  const stress=stressMessage(player.sanity,settings.stressEffects); $('stress-status').textContent=stress; $('stress-status').classList.toggle('hidden',!stress);
   $('battery-fill').style.width = `${player.battery}%`;
   $('stamina-fill').style.width = `${player.stamina}%`;
 
@@ -1238,7 +1305,7 @@ function navigationFor(floor) {
 
 function updateMonster(dt) {
   if (!monster.active) {
-    $('snare-status').classList.add('hidden');
+    $('snare-status').classList.add('hidden'); doorAttack=null; $('barricade-status').classList.add('hidden');
     world.monster.visible = false;
     if (awakenTimer >= 0) {
       awakenTimer -= dt;
@@ -1266,7 +1333,7 @@ function updateMonster(dt) {
     }
   }
   world.monster.visible = monster.floor === player.floor;
-  if (monster.floor !== player.floor) { $('snare-status').classList.add('hidden'); footsteps={cue:null,cooldown:0}; return; }
+  if (monster.floor !== player.floor) { $('snare-status').classList.add('hidden'); doorAttack=null; $('barricade-status').classList.add('hidden'); footsteps={cue:null,cooldown:0}; return; }
   if(monster.stunTimer>0) {
     monster.stunTimer=Math.max(0,monster.stunTimer-dt);
     $('snare-status').classList.toggle('hidden',monster.stunTimer===0);
@@ -1279,14 +1346,26 @@ function updateMonster(dt) {
     traps=sprung.state; extras.updateTraps(traps); monster.stunTimer=SNARE_STUN_SECONDS; monster.pathTimer=0;
     $('snare-status').classList.remove('hidden'); audio.snare(); showToast('Ловушка сработала! Хранитель задержан на несколько секунд.',4000); return;
   }
+  let attacking=false;
   for (const it of world.interactables) {
     if (it.id !== 'door' || (it.floor || 0) !== monster.floor || it.door.open || it.door.lock) continue;
     if (Math.hypot(monster.pos.x-it.pos.x, monster.pos.z-it.pos.z) < 1.15) {
+      const index=world.doors.indexOf(it.door);
+      if(barricades.doors.includes(index)) {
+        if(!doorAttack || doorAttack.index!==index) {doorAttack={index,time:0}; audio.doorCreak();}
+        doorAttack.time+=dt; attacking=true;
+        $('barricade-status').textContent=`Хранитель ломает баррикаду: ${Math.max(0,Math.ceil(BREAK_SECONDS-doorAttack.time))} с`;
+        $('barricade-status').classList.remove('hidden');
+        if(doorAttack.time<BREAK_SECONDS) return;
+        barricades=breakBarricade(barricades,index); updateBarricades(); doorAttack=null; $('barricade-status').classList.add('hidden');
+        showToast('Хранитель сломал баррикаду!',3000);
+      }
       it.door.open = true; it.door.collider.disabled = true;
       it.door.hinge.rotation.y = it.door.baseAngle + Math.PI/2;
       navigationVersion++; monster.pathTimer = 0; audio.doorCreak(); break;
     }
   }
+  if(!attacking && doorAttack){doorAttack=null; $('barricade-status').classList.add('hidden');}
   const toPlayer = new THREE.Vector3().subVectors(player.pos, monster.pos);
   const dist = toPlayer.length();
   const difficulty = difficultyConfig(settings.difficulty);
