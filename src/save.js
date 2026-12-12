@@ -12,6 +12,8 @@ import { INVENTORY_CAPACITY, DIFFICULTIES } from './gameplay.js';
 import { MEMENTOS } from './mementos.js';
 import { SUPPLIES } from './supplies.js';
 import { validWorkshopState } from './workshop-puzzle.js';
+import { validRunStats } from './run-stats.js';
+import { validPumpState } from './pump-quest.js';
 import { validAtticState } from './attic-puzzle.js';
 import { validGarageState } from './garage-quest.js';
 import { validUsedRadios } from './radios.js';
@@ -41,11 +43,14 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.batteries !== undefined && (!Number.isInteger(data.batteries) || data.batteries < 0 || data.batteries > INVENTORY_CAPACITY)) return null;
     if (data.collectedExtras !== undefined && !list(data.collectedExtras,new Set([...RECORDINGS,...BATTERIES,...SUPPLIES].map(v=>v.id)))) return null;
     if (data.usedRadios !== undefined && !validUsedRadios(data.usedRadios)) return null;
+    if (data.stats !== undefined && !validRunStats(data.stats)) return null;
+    if (data.pump !== undefined && !validPumpState(data.pump)) return null;
     if (data.attic !== undefined && !validAtticState(data.attic)) return null;
     if (data.garage !== undefined && !validGarageState(data.garage)) return null;
     if (data.workshop !== undefined && !validWorkshopState(data.workshop)) return null;
     if (data.seenMemories !== undefined && !list(data.seenMemories,new Set(MEMENTOS.map(v=>v.id)))) return null;
     if (data.difficulty !== undefined && !Object.hasOwn(DIFFICULTIES,data.difficulty)) return null;
+    if (data.pump?.drained && !data.powerOn) return null;
     if ((data.powerOn && !data.inventory.includes('fuse')) ||
         (data.inventory.includes('exitKey') && !data.inventory.includes('redKey'))) return null;
     return data;

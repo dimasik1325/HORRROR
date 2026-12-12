@@ -1,0 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mapMarkers} from '../src/map-markers.js';
+test('overlays are opt-in, floor-specific, exclude used or collected objects',()=>{
+ const mk=(id,kind,floor=2,taken=false)=>({id,kind,floor,taken,pos:{x:1,z:2}});
+ const items=[mk('bat','battery'),mk('taken','battery',2,true),mk('other','battery',3),mk('stone','stoneSupply'),mk('radio','radio'),mk('memory','memory'),mk('read','memory'),mk('rec','recording')];
+ const ctx={floor:2,category:'none',seenMemories:new Set(['read']),usedRadios:new Set(['radio'])};
+ assert.deepEqual(mapMarkers(items,ctx),[]);
+ assert.deepEqual(mapMarkers(items,{...ctx,category:'resources'}).map(v=>v.id),['bat','stone']);
+ assert.deepEqual(mapMarkers(items,{...ctx,category:'story'}).map(v=>v.id),['memory','rec']);
+ assert.deepEqual(mapMarkers(items,{...ctx,category:'resources',floor:3}).map(v=>v.id),['other']);
+});

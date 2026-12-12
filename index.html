@@ -213,7 +213,7 @@
   <!-- HUD -->
   <div id="hud" class="hidden">
     <div id="hiding-mask" class="hidden"></div>
-    <div id="hiding-status" class="hidden"><div>В УКРЫТИИ · [E] ВЫЙТИ</div><div id="hiding-bar"><div id="hiding-fill"></div></div><div>ДЫХАНИЕ</div></div>
+    <div id="hiding-status" class="hidden"><div>В УКРЫТИИ · <span data-control="interact">E</span> — ВЫЙТИ</div><div id="hiding-bar"><div id="hiding-fill"></div></div><div>ДЫХАНИЕ</div></div>
     <div id="crosshair"></div>
     <div id="fps-counter">FPS: —</div><div id="autosave-status" role="status"></div><div id="sound-caption" class="hidden" role="status" aria-live="polite"></div>
     <div id="objective">
@@ -223,10 +223,10 @@
     <div id="prompt" class="hidden"></div>
     <div id="toast" class="hidden"></div>
     <div id="bars">
-      <div style="margin-bottom:8px;color:#cbbca6;font-size:11px">[B] БАТАРЕЙКИ: <span id="battery-count">0</span> / 3 · [I] ИНВЕНТАРЬ</div>
+      <div style="margin-bottom:8px;color:#cbbca6;font-size:11px">[<span data-control="battery">B</span>] БАТАРЕЙКИ: <span id="battery-count">0</span> / 3 · [<span data-control="inventory">I</span>] ИНВЕНТАРЬ</div>
       <div class="bar-row"><span>РАССУДОК</span><div class="bar"><div id="sanity-fill"></div></div></div>
       <div class="bar-row"><span>БАТАРЕЯ</span><div class="bar"><div id="battery-fill"></div></div></div>
-      <div style="margin-bottom:8px;color:#cbbca6;font-size:11px;letter-spacing:.08em">[R] КАМНИ: <span id="distraction-count">3</span></div>
+      <div style="margin-bottom:8px;color:#cbbca6;font-size:11px;letter-spacing:.08em">[<span data-control="throw">R</span>] КАМНИ: <span id="distraction-count">3</span></div>
       <div class="bar-row"><span>ВЫНОСЛИВОСТЬ</span><div class="bar"><div id="stamina-fill"></div></div></div>
     </div>
   </div>
@@ -250,6 +250,9 @@
         <button class="btn hidden" id="btn-autosave">Продолжить автосохранение</button>
         <button class="btn hidden" id="btn-continue">Продолжить сохранение</button>
         <button class="btn hidden" id="btn-restore-backup">Восстановить предыдущую версию</button><span id="restore-status" class="slot-summary" role="status"></span>
+        <button class="btn small hidden" id="btn-export-save">Экспорт сохранения</button>
+        <label class="slot-summary" for="import-save-file">Импорт файла сохранения в выбранный слот</label><input type="file" id="import-save-file" accept=".json,application/json">
+        <button class="btn small" id="btn-import-save" disabled>Импортировать</button><span id="transfer-status" class="slot-summary" role="status"></span>
         <button class="btn" id="btn-settings">Настройки</button>
         <button class="btn" id="btn-help">Управление и подсказки</button>
         <button class="btn" id="btn-credits">Авторы моделей</button>
@@ -268,18 +271,18 @@
       <b>W A S D</b><span>движение</span>
       <b>Мышь</b><span>осмотр (клик по экрану — захват)</span>
       <b>Shift</b><span>бег — быстро, но монстр слышит</span>
-      <b>C</b><span>красться — медленно и тихо</span>
-      <b>F</b><span>фонарь вкл/выкл (батарея садится)</span>
-      <b>E</b><span>взаимодействовать / спрятаться / выйти</span>
-      <b>R</b><span>бросить камень и отвлечь монстра (3 шт.)</span>
-      <b>B / I</b><span>использовать батарейку / инвентарь</span>
-      <b>J / M</b><span>дневник и записи / карта дома</span>
+      <b data-control="crouch">C</b><span>красться — медленно и тихо</span>
+      <b data-control="flashlight">F</b><span>фонарь вкл/выкл (батарея садится)</span>
+      <b data-control="interact">E</b><span>взаимодействовать / спрятаться / выйти</span>
+      <b data-control="throw">R</b><span>бросить камень и отвлечь монстра (3 шт.)</span>
+      <b data-control="battery inventory">B / I</b><span>использовать батарейку / инвентарь</span>
+      <b data-control="journal map">J / M</b><span>дневник и записи / карта дома</span>
       <b>Esc</b><span>пауза</span>
     </div>
     <p>
       Монстр появляется не сразу. Если он видит тебя — прячься за стенами и дверями. Перед атакой он издаёт рычание.
       Рассудок падает в темноте и рядом с Ним. Низкий рассудок предупреждает об опасности.
-      Батарея понемногу заряжается, когда фонарь выключен; найденные батарейки используются клавишей B. В некоторых шкафах можно спрятаться клавишей E, пока монстр не смотрит. Дыхание ограничено: выйди до того, как оно закончится.
+      Батарея понемногу заряжается, когда фонарь выключен; найденные батарейки используются клавишей <span data-control="battery">B</span>. В некоторых шкафах можно спрятаться клавишей <span data-control="interact">E</span>, пока монстр не смотрит. Дыхание ограничено: выйди до того, как оно закончится.
     </p>
     <button class="btn" id="btn-help-back">Назад</button>
   </div>
@@ -320,6 +323,7 @@
       <label for="setting-sensitivity">Чувствительность мыши</label><input type="range" id="setting-sensitivity" min="0.0008" max="0.005" step="0.0001">
       <label for="setting-fov">Поле зрения <output id="value-fov"></output></label><input type="range" id="setting-fov" min="60" max="95" step="1">
     </div>
+    <h2>КЛАВИШИ ДЕЙСТВИЙ</h2><p class="setting-help">WASD, стрелки, Shift и Escape закреплены за движением и паузой. При выборе занятой клавиши действия поменяются местами.</p><div class="settings-grid" id="controls-grid"></div><p id="control-status" role="status"></p><button class="btn small" id="btn-reset-controls">Сбросить клавиши</button>
     <p class="setting-help">Для слабого ПК выбери «Производительность», уменьши масштаб разрешения и выключи тени. FPS зависит от видеокарты, разрешения и частоты экрана.</p>
     <div><button class="btn small" id="btn-fullscreen">Полный экран</button><button class="btn small" id="btn-reset-settings">По умолчанию</button></div>
     <button class="btn" id="btn-settings-back">Назад</button>
@@ -331,16 +335,17 @@
     <button class="btn" id="btn-inventory-back">Вернуться</button>
   </div>
   <div id="journal" class="overlay hidden">
-    <h1>ДНЕВНИК СЕСТРЫ</h1><div id="journal-list"></div><h2>ГАРАЖ · ВТОРОЙ ПУТЬ</h2><p id="garage-journal"></p><h2>МАСТЕРСКАЯ ОТЦА</h2><p id="workshop-journal"></p><h2>МЕЛОДИЯ СЕСТРЫ</h2><p id="attic-journal"></p><h2>НАХОДКИ ДОМА · <span id="memories-count">0 / 50</span></h2><div class="memory-filter"><label for="memory-search">Поиск находки</label><input id="memory-search" type="search" placeholder="Название или текст"><label for="memory-area">Место</label><select id="memory-area"><option value="">Все места</option><option value="2">Подвал и мастерская</option><option value="3">Чердак</option><option value="4">Двор и гараж</option></select><span id="memory-results" role="status"></span></div><div id="memories-list"></div><h2>ЗАПИСИ ДИКТОФОНА</h2><div id="recordings-list"></div><p id="recording-status" role="status"></p><button class="btn small" id="btn-stop-recording">Остановить запись</button>
+    <h1>ДНЕВНИК СЕСТРЫ</h1><div id="journal-list"></div><h2>ГАРАЖ · ВТОРОЙ ПУТЬ</h2><p id="garage-journal"></p><h2>МАСТЕРСКАЯ ОТЦА</h2><p id="workshop-journal"></p><h2>ПРОХОЖДЕНИЕ</h2><p id="run-stats"></p><h2>НАСОС ПОДВАЛА</h2><p id="pump-journal"></p><h2>МЕЛОДИЯ СЕСТРЫ</h2><p id="attic-journal"></p><h2>НАХОДКИ ДОМА · <span id="memories-count">0 / 50</span></h2><div class="memory-filter"><label for="memory-search">Поиск находки</label><input id="memory-search" type="search" placeholder="Название или текст"><label for="memory-area">Место</label><select id="memory-area"><option value="">Все места</option><option value="2">Подвал и мастерская</option><option value="3">Чердак</option><option value="4">Двор и гараж</option></select><span id="memory-results" role="status"></span></div><div id="memories-list"></div><h2>ЗАПИСИ ДИКТОФОНА</h2><div id="recordings-list"></div><p id="recording-status" role="status"></p><button class="btn small" id="btn-stop-recording">Остановить запись</button>
     <button class="btn" id="btn-journal-back">Вернуться</button>
   </div>
 
   <div id="map-screen" class="overlay hidden">
     <h1>ПЛАН ДОМА</h1>
-    <div class="slot-picker"><label for="map-goal">Показывать маршрут</label><select id="map-goal"><option value="main">Основной сюжет</option><option value="workshop">Тайник мастерской</option><option value="garage">Побег через гараж</option><option value="attic">Мелодия сестры</option></select></div>
+    <div class="slot-picker"><label for="map-goal">Показывать маршрут</label><select id="map-goal"><option value="main">Основной сюжет</option><option value="workshop">Тайник мастерской</option><option value="garage">Побег через гараж</option><option value="attic">Мелодия сестры</option><option value="pump">Осушение подвала</option></select></div>
     <p id="map-goal-status" role="status"></p>
+    <div class="slot-picker"><label for="map-overlay">Дополнительные отметки (раскрывают расположение)</label><select id="map-overlay"><option value="none">Не показывать</option><option value="resources">Ресурсы и радио</option><option value="story">Неосмотренные находки и записи</option></select><span id="map-overlay-count" class="slot-summary"></span></div>
     <canvas id="map-canvas" width="600" height="660"></canvas>
-    <p>Белая точка — ты; золотая — цель; пунктир — маршрут; красные линии — двери; зелёные квадраты — шкафы-укрытия; голубые ромбы — переходы между локациями.</p>
+    <p>Белая точка — ты; золотая — цель; пунктир — маршрут; красные линии — двери; зелёные квадраты — шкафы-укрытия; голубые ромбы — переходы между локациями. Дополнительные отметки: голубые — батарейки, серые — камни, розовые — фотографии, оранжевые — радио, сиреневые — находки, жёлтые — записи.</p>
     <button class="btn" id="btn-map-back">Вернуться</button>
   </div>
   <div id="credits" class="overlay hidden">
@@ -361,7 +366,7 @@
   <!-- Win -->
   <div id="win" class="overlay hidden">
     <h1>ТЫ ВЫБРАЛСЯ</h1>
-    <p id="win-text">Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…</p>
+    <p id="win-text">Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…</p><p id="win-stats"></p>
     <div>
       <button class="btn" id="btn-again">Играть снова</button>
       <button class="btn" id="btn-win-menu">В меню</button>

@@ -4,6 +4,7 @@ import { SUPPLIES } from './supplies.js';
 import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
 import { GARAGE_PARTS, GARAGE_PANEL } from './garage-quest.js';
 import { RADIOS } from './radios.js';
+import { PUMP_VALVE, PUMP_PANEL } from './pump-quest.js';
 import { ATTIC_OBJECTS, ATTIC_SYMBOLS } from './attic-puzzle.js';
 
 // Additional spaces use separate collision/render layers. Transfers are
@@ -63,7 +64,7 @@ export function buildExtraAreas(scene, world) {
   }
   const basement=room(2,materials.concrete,materials.concrete);
   // Shallow flood water; the player can wade through it without getting stuck.
-  box(basement,2,-5,-10,10,.04,11,materials.water,.025);
+  const floodWater=box(basement,2,-5,-10,10,.04,11,materials.water,.025);
   // Doorway through partition connects cellar to the father's workshop.
   for(const [z,d] of [[-12,8], [2,11]]) box(basement,2,1,z,.25,3.2,d,materials.plaster,1.6,true);
   for(const [x,z] of [[-8,-10],[-6,-3],[6,-11],[6,-3]]) {
@@ -187,6 +188,33 @@ export function buildExtraAreas(scene, world) {
       item.marker.material.emissive.setHex(state.solved?0x236b36:0x604119);
     }
   }
+  const pumpItems=[PUMP_VALVE,PUMP_PANEL].map(spec=>{
+    const group=new THREE.Group(); group.position.set(spec.x,0,spec.z); basement.add(group);
+    const body=new THREE.Mesh(new THREE.BoxGeometry(.7,.8,.4),materials.metal); body.position.y=.45; group.add(body);
+    const indicator=new THREE.Mesh(spec.kind==='pumpValve'?new THREE.TorusGeometry(.22,.055,8,20):new THREE.SphereGeometry(.1,10,8),
+      new THREE.MeshStandardMaterial({color:0xc66b50,emissive:0x813519}));
+    indicator.position.set(0,.85,.23); group.add(indicator);
+    const item={...spec,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.1,group,indicator}; world.interactables.push(item); return item;
+  });
+  function updatePump(state){
+    floodWater.visible=!state.drained;
+    for(const item of pumpItems){
+      const done=item.kind==='pumpValve'?state.valve:state.drained;
+      item.label=item.kind==='pumpValve'?(done?'Впускной клапан закрыт':'Перекрыть впускной клапан'):(done?'Насос работает':'Осмотреть насос');
+      item.indicator.material.color.setHex(done?0x79ce90:0xc66b50); item.indicator.material.emissive.setHex(done?0x24683a:0x813519);
+      if(item.kind==='pumpValve') item.indicator.rotation.z=done?Math.PI/2:0;
+    }
+  }
+  // Solid hiding cabinets use the same rules as the wardrobes in the house.
+  const extraHiding=[];
+  for(const spec of [{floor:2,x:-7,z:2},{floor:3,x:9,z:-5},{floor:4,x:8,z:-2}]) {
+    const group=new THREE.Group(); group.position.set(spec.x,0,spec.z); groups.get(spec.floor).add(group);
+    const body=new THREE.Mesh(new THREE.BoxGeometry(1.2,2,.6),materials.timber); body.position.y=1; group.add(body);
+    const seam=new THREE.Mesh(new THREE.BoxGeometry(.025,1.7,.03),materials.metal); seam.position.set(0,1,.32); group.add(seam);
+    const collider={minX:spec.x-.6,maxX:spec.x+.6,minZ:spec.z-.3,maxZ:spec.z+.3,floor:spec.floor}; world.colliders.push(collider);
+    const item={id:'hide',label:'Спрятаться в шкафу',floor:spec.floor,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.7,collider,group};
+    world.interactables.push(item); extraHiding.push(item);
+  }
   // Objects belonging to the optional garage route have their own saved state.
   const partGeometries=[new THREE.CylinderGeometry(.08,.08,.35,10),new THREE.TorusGeometry(.12,.035,8,16),new THREE.BoxGeometry(.26,.34,.16)];
   const partMaterial=new THREE.MeshStandardMaterial({color:0xd3b071,emissive:0x5b3e1c,roughness:.65});
@@ -223,5 +251,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding};
 }

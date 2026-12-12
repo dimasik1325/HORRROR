@@ -40,11 +40,13 @@ export class NavigationGrid {
       const id=queue[head++],x=id%this.width,z=Math.floor(id/this.width);
       const d=(x-tx)**2+(z-tz)**2; if(d<bestDistance) {best=id;bestDistance=d;}
       if (d === 0 && !collectAll) break;
-      for (const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-        const nx=x+dx,nz=z+dz; if(nx<0||nx>=this.width||nz<0||nz>=this.height) continue;
-        const n=this.id(nx,nz); if(this.cells[n]||previous[n]!==-1) continue;
-        previous[n]=id; queue[tail++]=n;
-      }
+      // Avoid allocating four direction arrays for every expanded node.
+      // Preserve the old right, left, down, up ordering for stable paths.
+      let n;
+      if(x+1<this.width) { n=id+1; if(!this.cells[n] && previous[n]===-1) { previous[n]=id; queue[tail++]=n; } }
+      if(x>0) { n=id-1; if(!this.cells[n] && previous[n]===-1) { previous[n]=id; queue[tail++]=n; } }
+      if(z+1<this.height) { n=id+this.width; if(!this.cells[n] && previous[n]===-1) { previous[n]=id; queue[tail++]=n; } }
+      if(z>0) { n=id-this.width; if(!this.cells[n] && previous[n]===-1) { previous[n]=id; queue[tail++]=n; } }
     }
     const path=[];
     for(let id=best;id!==start;id=previous[id]) path.push(this.toPosition(id));

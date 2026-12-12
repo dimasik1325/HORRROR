@@ -91,3 +91,12 @@ test('attic puzzle state round trips without breaking older checkpoints',()=>{
  d.attic={clue:true,discs:[1,2,3],solved:false}; assert.equal(parse(d),null);
  d.attic={clue:true,discs:[1,2,-1],solved:false}; assert.equal(parse(d),null);
 });
+
+test('pump and run statistics validate while old saves remain compatible',()=>{
+ const d=sample(); assert.ok(parse(d));
+ d.pump={valve:true,drained:false}; d.stats={seconds:30,distance:5.5,visited:[0,2],hides:1,throws:0,encounters:2};
+ assert.deepEqual(parse(d),d);
+ d.pump.drained=true; assert.equal(parse(d),null);
+ d.inventory=['blueKey','fuse']; d.powerOn=true; assert.deepEqual(parse(d),d);
+ d.stats.visited=[0,0]; assert.equal(parse(d),null);
+});

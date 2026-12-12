@@ -1,3 +1,4 @@
+import { PUMP_VALVE, PUMP_PANEL } from './pump-quest.js';
 import { ATTIC_OBJECTS, ATTIC_SOLUTION } from './attic-puzzle.js';
 import { PORTALS } from './extra-areas.js';
 import { GARAGE_PARTS, GARAGE_PANEL } from './garage-quest.js';
@@ -24,7 +25,11 @@ function nextTransition(from,to) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump}) {
+  if(kind==='pump' && pump) {
+    if(pump.drained) return {complete:true,label:'Подвал уже осушен.'};
+    return pump.valve?PUMP_PANEL:PUMP_VALVE;
+  }
   if(kind==='attic' && attic) {
     if(attic.solved) return {complete:true,label:'Мелодия сестры восстановлена.'};
     const item=!attic.clue ? ATTIC_OBJECTS[0] : ATTIC_OBJECTS.find(v=>v.kind==='atticDisc' && attic.discs[v.index]!==ATTIC_SOLUTION[v.index]);
@@ -49,6 +54,10 @@ export function routeForOptional(kind,context) {
   const goal=optionalGoal(kind,context);
   if(!goal || goal.complete) return goal;
   const {floor,powerOn,mainMarker}=context;
+  if(kind==='pump' && context.pump?.valve && !powerOn) {
+    if(floor===0) return {x:mainMarker[0],z:mainMarker[1],label:'Сначала восстанови питание для насоса.'};
+    const exit=nextTransition(floor,0); return {x:exit.x,z:exit.z,label:`${exit.label} → восстановить питание для насоса`};
+  }
   if(goal.floor===floor) return {x:goal.x,z:goal.z,label:goal.label};
   const edge=nextTransition(floor,goal.floor);
   if(!edge) return {complete:true,label:'Маршрут недоступен.'};

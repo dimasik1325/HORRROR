@@ -23,6 +23,9 @@ try {
   await page.locator('#setting-soundCaptions').check();
   await page.locator('#setting-difficulty').selectOption('easy');
   await page.locator('#setting-scareLevel').selectOption('off');
+  await page.locator('#control-interact').selectOption('KeyQ');
+  assert.equal(await page.locator('#control-interact').inputValue(),'KeyQ');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-controls')).interact),'KeyQ');
   await page.locator('#btn-settings-back').click();
   await page.locator('#btn-play').click();
   await page.locator('#hud:not(.hidden)').waitFor();
@@ -64,8 +67,8 @@ try {
   await page.locator('#btn-quit').click();
   await page.locator('#btn-continue').click();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
-  await page.getByText('[E] Спрятаться в шкафу').waitFor({timeout:10000});
-  await page.keyboard.press('KeyE');
+  await page.getByText('[Q] Спрятаться в шкафу').waitFor({timeout:10000});
+  await page.keyboard.press('KeyQ');
   await page.locator('#hiding-status:not(.hidden)').waitFor();
   await page.evaluate(() => document.exitPointerLock());
   await page.locator('#pause:not(.hidden)').waitFor();
@@ -73,8 +76,16 @@ try {
   await page.getByText('Перед сохранением выйди из укрытия.').waitFor();
   await page.locator('#btn-resume').click();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
-  await page.keyboard.press('KeyE');
+  await page.keyboard.press('KeyQ');
   await page.locator('#hiding-status').waitFor({state:'hidden'});
+  await page.evaluate(() => document.exitPointerLock());
+  await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-pause-settings').click();
+  await page.locator('#btn-reset-controls').click();
+  assert.equal(await page.locator('#control-interact').inputValue(),'KeyE');
+  await page.locator('#btn-settings-back').click();
+  await page.locator('#btn-resume').click();
+  await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   // Exercise each real quest interaction in the browser. Reposition only by
   // editing a valid checkpoint between actions; the inventory, locks and power
   // are never fabricated, so every stage depends on the previous one.
@@ -104,12 +115,23 @@ try {
   await page.locator('#map-goal-status').filter({hasText:'Свеча зажигания'}).waitFor();
   await page.locator('#map-goal').selectOption('attic');
   await page.locator('#map-goal-status').filter({hasText:'питание'}).waitFor();
+  await page.locator('#map-overlay').selectOption('resources');
+  await page.locator('#map-overlay-count').filter({hasText:'Доступно на этом этаже:'}).waitFor();
+  await page.locator('#map-overlay').selectOption('none');
   await page.locator('#map-goal').selectOption('main');
   await page.locator('#btn-map-back').click();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   // Visit the new optional spaces using their actual transition interactions.
   await interactWith(3.6,2.1,'Спуститься в подвал');
   await page.locator('#pages-count').filter({hasText:'Подвал и мастерская'}).waitFor();
+  await interactWith(6,3,'Осмотреть насос');
+  await page.getByText(/Насосу нужно электричество/).waitFor();
+  await interactWith(-4,-13,'Перекрыть впускной клапан');
+  await page.getByText(/Впускной клапан закрыт/).first().waitFor();
+  await interactWith(-7,3.4,'Спрятаться в шкафу');
+  await page.locator('#hiding-status:not(.hidden)').waitFor();
+  await page.keyboard.press('KeyE');
+  await page.locator('#hiding-status').waitFor({state:'hidden'});
   // Follow the side quest through the real interactions; checkpointAt also
   // exercises reloading partial and completed progress between actions.
   await interactWith(7,-14,'Прочитать записку отца');
@@ -208,6 +230,13 @@ try {
   await page.locator('#objective-text').filter({hasText:'щит'}).waitFor();
   await interactWith(-3.3,4.8,'Электрощит');
   await page.locator('#objective-text').filter({hasText:'второй этаж'}).waitFor();
+  await interactWith(3.6,2.1,'Спуститься в подвал');
+  await interactWith(6,3,'Осмотреть насос');
+  await page.getByText(/Насос осушил подвал/).waitFor();
+  await page.waitForFunction(()=>{try{return JSON.parse(localStorage.getItem('horrror-autosave-v1')).pump.drained;}catch{return false;}});
+  await interactWith(0,5.8,'Вернуться в прихожую');
+  const pumpSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.equal(pumpSave.pump.drained,true); assert.ok(pumpSave.stats.visited.includes(2)); assert.ok(pumpSave.stats.hides>=2);
   await interactWith(1.1,6,'Подняться по лестнице');
   await page.locator('#pages-count').filter({hasText:'Этаж 2'}).waitFor();
   await interactWith(0,6.5,'Подняться на чердак');
@@ -242,6 +271,7 @@ try {
   await interactWith(0,7,'Парадная дверь');
   await page.locator('#win:not(.hidden)').waitFor();
   await page.locator('#win-text').filter({hasText:'Рассвет'}).waitFor();
+  await page.locator('#win-stats').filter({hasText:'локации:'}).waitFor();
   // Resume the last real checkpoint and choose the independent garage ending.
   await page.locator('#btn-win-menu').click();
   await page.locator('#btn-continue').click();
@@ -269,6 +299,20 @@ try {
   await page.locator('#restore-status').filter({hasText:'Нажми ещё раз'}).waitFor();
   await page.locator('#btn-restore-backup').click();
   await page.locator('#restore-status').filter({hasText:'Предыдущая версия восстановлена'}).waitFor();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')),oldBackup);
+  // Importing a file requires confirmation and preserves the prior slot version.
+  await page.locator('#menu-slot').selectOption('2');
+  const previousSlot2=await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1-slot-2'));
+  const envelope=JSON.stringify({kind:'HORRROR-checkpoint',format:1,checkpoint:JSON.parse(oldBackup)});
+  await page.locator('#import-save-file').setInputFiles({name:'save.json',mimeType:'application/json',buffer:Buffer.from(envelope)});
+  await page.locator('#transfer-status').filter({hasText:'Готово к импорту в слот 2'}).waitFor();
+  await page.locator('#btn-import-save').click();
+  await page.locator('#transfer-status').filter({hasText:'Нажми ещё раз'}).waitFor();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1-slot-2')),previousSlot2);
+  await page.locator('#btn-import-save').click();
+  await page.locator('#transfer-status').filter({hasText:'импортировано в слот 2'}).waitFor();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1-slot-2-previous')),previousSlot2);
+  assert.deepEqual(JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1-slot-2'))),JSON.parse(oldBackup));
   assert.equal(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')),oldBackup);
   assert.deepEqual(errors,[]);
   console.log('Browser smoke test passed: menu, settings, movement, saving, difficulty, inventory, extras, narration controls and quest interactions.');

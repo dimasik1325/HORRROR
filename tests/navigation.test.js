@@ -19,3 +19,23 @@ test('closed doors block navigation until opened',()=>{
   const open=new NavigationGrid([barrier],0);
   assert.equal(open.search({x:0,z:3},{x:0,z:-3}).reached,true);
 });
+
+test('optimized breadth-first traversal preserves reference node order and paths',()=>{
+  const grid=new NavigationGrid([{floor:0,minX:-2,maxX:2,minZ:-5,maxZ:-4},{floor:0,minX:4,maxX:5,minZ:-9,maxZ:3}],0);
+  function reference(from,target){
+    const start=grid.nearest(from),[tx,tz]=grid.toCell(target),previous=new Int32Array(grid.cells.length).fill(-1),queue=[start];
+    previous[start]=start; let best=start,bestDistance=Infinity;
+    for(let head=0;head<queue.length;head++){
+      const id=queue[head],x=id%grid.width,z=Math.floor(id/grid.width),d=(x-tx)**2+(z-tz)**2;
+      if(d<bestDistance){best=id;bestDistance=d;} if(d===0) break;
+      for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nx=x+dx,nz=z+dz;if(nx<0||nx>=grid.width||nz<0||nz>=grid.height)continue;
+        const next=grid.id(nx,nz);if(grid.cells[next]||previous[next]!==-1)continue;
+        previous[next]=id;queue.push(next);
+      }
+    }
+    const path=[]; for(let id=best;id!==start;id=previous[id])path.push(grid.toPosition(id));path.reverse();return path;
+  }
+  for(const [from,to] of [[{x:0,z:6},{x:0,z:-12}],[{x:-8,z:-14},{x:8,z:4}],[{x:0,z:-4.5},{x:4.5,z:-3}]])
+    assert.deepEqual(grid.search(from,to).path,reference(from,to));
+});
