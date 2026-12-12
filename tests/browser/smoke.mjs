@@ -320,6 +320,7 @@ try {
   await page.locator('#pages-count').filter({hasText:'Двор и гараж'}).waitFor();
   await interactWith(5,-4,'Осмотреть гараж и машину');
   await page.getByText(/Для побега через гараж нужны/).waitFor();
+  await interactWith(2,4,'Взять деталь детектора: Измеритель');
   await interactWith(-8,5,'Прочитать записку детской игры 3');
   await interactWith(4,-14,'Взять деталь вспышки: Катушка');
   await interactWith(-2,-14,'Прочитать схему старого хода');
@@ -347,6 +348,7 @@ try {
   await page.locator('#pages-count').filter({hasText:'Этаж 2'}).waitFor();
   await interactWith(0,6.5,'Подняться на чердак');
   await page.locator('#pages-count').filter({hasText:'Чердак'}).waitFor();
+  await interactWith(-6,4,'Взять деталь детектора: Приёмная катушка');
   await interactWith(0,-11,'Прочитать записку детской игры 2');
   await interactWith(-2,-14,'Взять деталь вспышки: Линза');
   await interactWith(-8,1,'Прочитать письмо сестры');
@@ -415,6 +417,17 @@ try {
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await interactWith(0,5.8,'Вернуться в дом');
   await interactWith(3.6,2.1,'Спуститься в подвал');
+  await interactWith(5,0,'Осмотреть открытый тайник',{battery:90});
+  await page.getByText(/Детектор собран/).waitFor();
+  await page.keyboard.press('KeyH');await page.locator('#detector-status:not(.hidden)').filter({hasText:'ДЕТЕКТОР ('}).waitFor();
+  await page.keyboard.press('KeyH');await page.getByText(/Детектор восстанавливается/).waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+  const detectorSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.equal(detectorSave.detector.built,true);assert.ok(detectorSave.detector.cooldown>0);assert.ok(detectorSave.player.battery<=82);
+  await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#detector-status:not(.hidden)').waitFor();
   await interactWith(-4,4,'Собрать защитную вспышку');
   await page.locator('#flash-count').filter({hasText:'1'}).waitFor();
   await interactWith(-9,-8,'Осмотреть люк старого хода');

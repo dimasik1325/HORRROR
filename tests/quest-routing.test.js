@@ -49,3 +49,12 @@ test('nursery route tracks missing notes and guides player to the blue key for t
  inventory.add('blueKey');assert.match(routeForOptional('nursery',c).label,/сундук/i);
  nursery.opened=true;assert.ok(routeForOptional('nursery',c).complete);
 });
+
+test('detector route guides part collection and workshop puzzle before assembly',async()=>{
+ const {newDetector,DETECTOR_PARTS}=await import('../src/detector.js');
+ const detector=newDetector(),c=context(0,{detector,powerOn:false});
+ assert.match(routeForOptional('detector',c).label,/питание/);
+ detector.parts=DETECTOR_PARTS.map(p=>p.id);c.floor=2;assert.match(routeForOptional('detector',c).label,/записк/i);
+ c.workshop={clue:true,progress:3,claimed:true};assert.match(routeForOptional('detector',c).label,/собрать/i);
+ detector.built=true;assert.ok(routeForOptional('detector',c).complete);
+});

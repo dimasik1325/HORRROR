@@ -220,3 +220,12 @@ test('tunnel tripwires can be approached and disarmed without touching their tri
   for(const other of world.interactables.filter(v=>(v.floor||0)===5&&v!==wire)) assert.ok(wire.pos.distanceTo(other.pos)>2,`${wire.id} masks ${other.id}`);
  }
 });
+
+test('detector parts are reachable and do not hide other interactions',()=>{
+ const {world,extras}=makeWorld();assert.equal(extras.detectorParts.length,2);
+ for(const item of extras.detectorParts){
+  const entry=PORTALS.find(p=>p.to===item.floor),grid=new NavigationGrid(world.colliders,item.floor),start={x:entry.destX,z:entry.destZ};
+  const reachable=new Set(grid.search(start,start,true).cells),[x,z]=grid.toCell(item.pos);assert.ok(reachable.has(grid.id(x,z)),item.id);
+  for(const other of world.interactables.filter(v=>v.floor===item.floor&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+});

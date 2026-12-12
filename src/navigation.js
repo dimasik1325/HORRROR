@@ -5,6 +5,9 @@ export class NavigationGrid {
     this.minX = -10.5; this.minZ = -15.5; this.step = step;
     this.width = 85; this.height = 93; this.floor = floor;
     this.cells = new Uint8Array(this.width * this.height);
+    // A grid is searched synchronously; reuse working buffers across searches.
+    this.previous = new Int32Array(this.cells.length);
+    this.queue = new Int32Array(this.cells.length);
     for (const c of colliders) {
       if (c.disabled || (c.floor || 0) !== floor) continue;
       const x0 = Math.max(0, Math.ceil((c.minX-radius-this.minX)/step));
@@ -34,7 +37,7 @@ export class NavigationGrid {
   search(from, target, collectAll = false) {
     const start=this.nearest(from); if (start<0) return { path:[], reached:false, cells:[] };
     const [tx,tz]=this.toCell(target);
-    const previous=new Int32Array(this.cells.length).fill(-1), queue=new Int32Array(this.cells.length);
+    const previous=this.previous, queue=this.queue; previous.fill(-1);
     let head=0,tail=0,best=start,bestDistance=Infinity; queue[tail++]=start; previous[start]=start;
     while(head<tail) {
       const id=queue[head++],x=id%this.width,z=Math.floor(id/this.width);

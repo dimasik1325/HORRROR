@@ -1,3 +1,4 @@
+import { DETECTOR_PARTS } from './detector.js';
 import { NURSERY_NOTES, NURSERY_CHEST } from './nursery.js';
 import { FLASH_PARTS, FLASH_BENCH } from './flash-device.js';
 import { SECRET_CLUE, SECRET_HATCH, TUNNEL_WHEEL, TUNNEL_EXIT } from './secret-exit.js';
@@ -28,7 +29,14 @@ function nextTransition(from,to) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector}) {
+  if(kind==='detector' && detector) {
+    if(detector.built)return {complete:true,label:'Детектор Хранителя собран.'};
+    const part=DETECTOR_PARTS.find(p=>!detector.parts.includes(p.id));
+    if(part)return {...part,label:`Найти деталь детектора: ${part.name}`};
+    const cache=WORKSHOP_OBJECTS.find(item=>item.kind==='workshopCache');
+    return {floor:2,x:cache.x,z:cache.z,label:'Собрать детектор в тайнике мастерской'};
+  }
   if(kind==='nursery' && nursery) {
     if(nursery.opened)return {complete:true,label:'Сундук детской открыт.'};
     const note=NURSERY_NOTES.find(n=>!nursery.notes.includes(n.id));
@@ -68,6 +76,9 @@ export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice
   return null;
 }
 export function routeForOptional(kind,context) {
+  if(kind==='detector' && context.detector?.parts.length===DETECTOR_PARTS.length && !context.workshop?.claimed) {
+    const route=routeForOptional('workshop',context);return route?{...route,label:'Для детектора: '+route.label}:null;
+  }
   if(kind==='secret' && context.secret?.clue && !context.secret.open) {
     if(!context.pump?.drained) { const route=routeForOptional('pump',context); return route?{...route,label:'Для старого хода: '+route.label}:null; }
     if(!context.attic?.solved) { const route=routeForOptional('attic',context); return route?{...route,label:'Для старого хода: '+route.label}:null; }

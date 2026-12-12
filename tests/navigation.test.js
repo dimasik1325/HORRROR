@@ -39,3 +39,11 @@ test('optimized breadth-first traversal preserves reference node order and paths
   for(const [from,to] of [[{x:0,z:6},{x:0,z:-12}],[{x:-8,z:-14},{x:8,z:4}],[{x:0,z:-4.5},{x:4.5,z:-3}]])
     assert.deepEqual(grid.search(from,to).path,reference(from,to));
 });
+
+test('reused search buffers preserve earlier results across repeated traversals',()=>{
+ const grid=new NavigationGrid([{minX:-1,maxX:1,minZ:-2,maxZ:-1}],0);
+ const first=grid.search({x:0,z:5},{x:0,z:-10},true),path=structuredClone(first.path),cells=first.cells.slice();
+ for(let i=0;i<8;i++)grid.search({x:-8,z:5},{x:8,z:-14});
+ assert.deepEqual(first.path,path);assert.deepEqual(first.cells,cells);
+ const again=grid.search({x:0,z:5},{x:0,z:-10},true);assert.deepEqual(again.path,path);assert.deepEqual(again.cells,cells);
+});

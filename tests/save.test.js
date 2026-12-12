@@ -165,3 +165,9 @@ test('tripwire progress is optional but requires a valid opened passage',()=>{
  d.secret={clue:true,open:true};d.pump={valve:true,drained:true};d.attic={clue:true,discs:[1,2,3],solved:true};d.inventory=['blueKey','fuse'];d.powerOn=true;
  assert.deepEqual(parse(d),d);d.wires.tripped=['wire-entry'];assert.equal(parse(d),null);
 });
+
+test('detector checkpoint preserves charge and cooldown while rejecting impossible upgrades',()=>{
+ const d=sample();assert.ok(parse(d));d.detector={parts:['detector-coil','detector-meter'],built:true,remaining:4,cooldown:18};assert.equal(parse(d),null);
+ d.workshop={clue:true,progress:3,claimed:true};assert.deepEqual(parse(d),d);
+ d.detector.remaining=30;assert.equal(parse(d),null);d.detector.remaining=4;d.detector.cooldown=2;assert.equal(parse(d),null);
+});

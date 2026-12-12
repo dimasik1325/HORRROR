@@ -4,6 +4,7 @@ import { SUPPLIES } from './supplies.js';
 import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
 import { GARAGE_PARTS, GARAGE_PANEL } from './garage-quest.js';
 import { RADIOS } from './radios.js';
+import { DETECTOR_PARTS } from './detector.js';
 import { WIRES } from './tripwires.js';
 import { TUNNEL_NOTES } from './tunnel-notes.js';
 import { NURSERY_NOTES, NURSERY_CHEST } from './nursery.js';
@@ -312,6 +313,13 @@ export function buildExtraAreas(scene, world) {
     if(item.kind==='nurseryNote'){item.taken=state.notes.includes(item.id);item.group.visible=!item.taken;}
     else {item.label=state.opened?'Сундук детской открыт':'Осмотреть сундук в детской';item.mesh.rotation.x=state.opened?-.2:0;}
   }}
+  const detectorParts=DETECTOR_PARTS.map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,.35,spec.z);groups.get(spec.floor).add(group);
+    const body=new THREE.Mesh(new THREE.TorusGeometry(.16,.045,8,16),materials.metal);group.add(body);
+    const item={...spec,label:`Взять деталь детектора: ${spec.name}`,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.1,group,taken:false};
+    world.interactables.push(item);return item;
+  });
+  function updateDetector(state){for(const item of detectorParts){item.taken=state.parts.includes(item.id);item.group.visible=!item.taken;}}
   const flashObjects=[...FLASH_PARTS,FLASH_BENCH].map(spec=>{
     const group=new THREE.Group(); group.position.set(spec.x,.35,spec.z); groups.get(spec.floor).add(group);
     const body=new THREE.Mesh(spec.kind==='flashBench'?new THREE.BoxGeometry(.65,.45,.5):new THREE.CylinderGeometry(.13,.13,.35,12),materials.blue); group.add(body);
@@ -355,5 +363,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,nurseryObjects,updateNursery};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery};
 }

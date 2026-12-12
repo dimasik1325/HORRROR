@@ -27,6 +27,7 @@ import { buildPatrolRoute, patrolCacheValid } from './patrol.js';
 import { autoSaveKey, autosaveSafe } from './autosave.js';
 import { encodeTransfer, decodeTransfer, TRANSFER_MAX_BYTES } from './save-transfer.js';
 import { DEFAULT_BINDINGS, ACTION_LABELS, ALLOWED_CODES, normalizeBindings, bindAction, keyLabel } from './controls.js';
+import { DETECTOR_PARTS, DETECTOR_COST, newDetector, collectDetectorPart, assembleDetector, activateDetector, tickDetector, detectorReading } from './detector.js';
 import { newWires, disarmWire, tripWire, WIRE_DURATION } from './tripwires.js';
 import { TUNNEL_NOTES, collectTunnelNote } from './tunnel-notes.js';
 import { NURSERY_NOTES, newNursery, readNurseryNote, unlockNursery, batteryCapacity } from './nursery.js';
@@ -78,6 +79,7 @@ let traps = newTrapState();
 let secret = newSecretState();
 let tunnelNotes=[];
 let wires=newWires();
+let detector=newDetector();
 let exploration = newExploration();
 let lastExplorationCell = '';
 let trackerTimer=0;
@@ -211,6 +213,20 @@ function triggerDefensiveFlash(){
   doorAttack=null; $('barricade-status').classList.add('hidden'); $('snare-status').textContent='Вспышка задерживает Хранителя'; $('snare-status').classList.remove('hidden');
   audio.snare(); showToast('Вспышка задержала Хранителя на 4 секунды. Устройство израсходовано.',5000);
 }
+function triggerDetector(){
+  const result=activateDetector(detector,{battery:player.battery,hidden:player.hidden});detector=result.state;player.battery=result.battery;
+  if(result.event==='started'){audio.pickup();showToast('Детектор включён на 6 секунд. Он не показывает точное положение.',4000);}
+  else showToast({missing:'Детектор не собран. Ищи детали на чердаке и во дворе.',hidden:'В укрытии нельзя включить детектор.',cooldown:`Детектор восстанавливается: ${Math.ceil(detector.cooldown)} с.`,battery:`Для детектора нужно ${DETECTOR_COST}% заряда фонаря.`}[result.event],4000);
+}
+function updateDetectorStatus(){
+  const el=$('detector-status');el.classList.toggle('hidden',!detector.built);
+  if(!detector.built)return;
+  const key=keyLabel(bindings.detector);let message;
+  if(detector.remaining>0)message=`ДЕТЕКТОР (${Math.ceil(detector.remaining)} с): `+detectorReading({active:monster.active,sameFloor:monster.floor===player.floor,distance:player.pos.distanceTo(monster.pos)});
+  else if(detector.cooldown>0)message=`ДЕТЕКТОР [${key}]: восстановление ${Math.ceil(detector.cooldown)} с`;
+  else message=`ДЕТЕКТОР [${key}]: готов · заряд −${DETECTOR_COST}%`;
+  if(el.textContent!==message)el.textContent=message;
+}
 // ---------- ввод ----------
 const keys = {};
 let sprintLatched=false;
@@ -235,6 +251,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === bindings.throw && state === GameState.PLAYING) throwDistraction();
   if (e.code === bindings.barricade && state === GameState.PLAYING) interactBarricade();
   if (e.code === bindings.flash && state === GameState.PLAYING) triggerDefensiveFlash();
+  if (e.code === bindings.detector && state === GameState.PLAYING) triggerDetector();
   if (e.code === bindings.crouch && state === GameState.PLAYING && !player.hidden) player.crouch = !player.crouch;
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -346,13 +363,14 @@ function throwDistraction() {
 
 // ---------- взаимодействие ----------
 function nearestInteractable() {
-  let best = null, bestD = Infinity;
+  let best = null, bestD2 = Infinity;
   for (const it of world.interactables) {
     if ((it.floor || 0) !== player.floor || (it.group && it.taken)) continue;
     if (it.pageIndex !== undefined && world.pages[it.pageIndex].taken) continue;
-    if (it.id === 'hide' && !hasLOS(player.pos, it.pos, it.collider)) continue;
-    const d = player.pos.distanceTo(it.pos);
-    if (d < it.radius && d < bestD) { best = it; bestD = d; }
+    const d2=player.pos.distanceToSquared(it.pos);
+    if(d2>=it.radius*it.radius || d2>=bestD2) continue;
+    if(it.id==='hide' && !hasLOS(player.pos,it.pos,it.collider)) continue;
+    best=it; bestD2=d2;
   }
   return best;
 }
@@ -411,6 +429,10 @@ function tryInteract() {
     state=GameState.PAUSED;document.exitPointerLock?.();audio.stopHeartbeat();
     $('nursery-code-status').textContent='Записки сохранены в дневнике. Введи три цифры по порядку.';
     for(let i=1;i<=3;i++) $('nursery-digit-'+i).value='0';showOnly('nursery-screen');return;
+  }
+  if(it.kind==='detectorPart'){
+    detector=collectDetectorPart(detector,it.id);extras.updateDetector(detector);audio.pickup();queueAutosave();
+    showToast(`Деталь детектора: ${it.name}. Найдено ${detector.parts.length}/2; сборка в тайнике мастерской.`,5500);return;
   }
   if (it.kind === 'flashPart') {
     flashDevice=collectFlashPart(flashDevice,it.id); updateFlashDevice(); audio.pickup(); queueAutosave();
@@ -507,6 +529,10 @@ function tryInteract() {
     audio.doorCreak(); showToast(messages[result.event],4500); return;
   }
   if (it.kind === 'workshopCache') {
+    if(workshop.claimed && !detector.built && detector.parts.length===DETECTOR_PARTS.length){
+      const built=assembleDetector(detector,true);detector=built.state;audio.pickup();queueAutosave();updateDetectorStatus();
+      showToast(`Детектор собран. ${keyLabel(bindings.detector)} — проверить сигнал на этом этаже за ${DETECTOR_COST}% заряда фонаря.`,7000);return;
+    }
     const result=claimWorkshopReward(workshop); workshop=result.state; extras.updateWorkshop(workshop);
     const messages={locked:'Тайник заперт. Найди записку отца и включи три рычага.',claimed:'Тайник пуст. Улучшение фонаря уже установлено.',reward:'Найден регулятор фонаря: теперь заряд расходуется на 30% медленнее.'};
     if(result.event==='reward') { audio.pickup(); queueAutosave(); } else audio.doorCreak();
@@ -657,6 +683,7 @@ function showOnly(id) {
 
 function startGame() {
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
+  detector=newDetector();extras.updateDetector(detector);updateDetectorStatus();
   tunnelDripTimer=2; tunnelNotes=[];extras.updateTunnelNotes(tunnelNotes); wires=newWires();extras.updateWires(wires);$('alarm-status').classList.add('hidden');
   nursery=newNursery();extras.updateNursery(nursery);$('battery-capacity').textContent=String(batteryCapacity(nursery));
   flashDevice=newFlashDevice(); updateFlashDevice(); autosavePending=0; stats=newRunStats(); mapPins=newMapPins(); barricades=newBarricades(); doorAttack=null; updateBarricades(); exploration=newExploration(); lastExplorationCell=''; $('map-goal').value='main'; traps=newTrapState(); extras.updateTraps(traps); secret=newSecretState(); extras.updateSecret(secret); $('autosave-status').textContent='';
@@ -831,7 +858,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -881,6 +908,7 @@ function continueCheckpoint(saved) {
   workshop=saved.workshop ?? newWorkshopState(); extras.updateWorkshop(workshop);
   barricades=saved.barricades ?? newBarricades(); doorAttack=null; updateBarricades();
   flashDevice=saved.flashDevice ?? newFlashDevice(); updateFlashDevice();
+  detector=saved.detector ?? newDetector();extras.updateDetector(detector);updateDetectorStatus();
   nursery=saved.nursery ?? newNursery(); extras.updateNursery(nursery); $('battery-capacity').textContent=String(batteryCapacity(nursery));
   exploration=normalizeExploration(saved.exploration); lastExplorationCell='';
   $('map-goal').value=saved.mapGoal ?? 'main';
@@ -1109,6 +1137,7 @@ function openJournal() {
   if (!pagesTaken) list.textContent = 'Пока не найдено ни одной страницы.';
   $('run-stats').textContent=formatRunStats(stats);
   $('nursery-journal').textContent=nursery.opened?'Сундук детской открыт. Можно нести четыре батарейки.':`Детская игра: найдено записок ${nursery.notes.length}/3. `+NURSERY_NOTES.map(n=>nursery.notes.includes(n.id)?`Записка ${n.order}: ${n.text}`:`Записка ${n.order} ещё не найдена (${n.area}).`).join(' ');
+  $('detector-journal').textContent=detector.built?`Детектор собран. ${keyLabel(bindings.detector)} — сигнал на 6 секунд за ${DETECTOR_COST}% заряда, затем восстановление 20 секунд.`:`Детектор: деталей ${detector.parts.length}/2. Осталось найти: ${DETECTOR_PARTS.filter(p=>!detector.parts.includes(p.id)).map(p=>p.name).join(', ')}. Собери его в открытом тайнике мастерской.`;
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
   $('barricade-journal').textContent=`Доски: ${barricades.boards} / ${MAX_BOARDS}. Баррикад на дверях: ${barricades.doors.length}. Доски можно найти в подвале, на чердаке и во дворе. У закрытой обычной двери используй ${keyLabel(bindings.barricade)}.`;
   $('wire-journal').textContent=`Растяжки в старом ходе: обезврежено ${wires.disabled.length}, сработало ${wires.tripped.length} из 2. Подойди к видимому проводу и используй ${keyLabel(bindings.interact)}, не наступая на него.`;
@@ -1159,7 +1188,7 @@ function mainObjectiveMarker() {
 }
 function updateTrackedGoal() {
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector});
   const label=trackedGoalLabel(selected,optional,mapPins[player.floor]);
   const element=$('side-objective'); element.classList.toggle('hidden',!label);
   if(label) element.textContent=`ВЫБРАННЫЙ МАРШРУТ: ${label}`;
@@ -1189,7 +1218,7 @@ function renderMap() {
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
   let marker=mainObjectiveMarker();
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector});
   $('map-goal-status').textContent=optional ? optional.label : 'Основная цель: '+$('objective-text').textContent;
   if(optional && !optional.complete) marker=[optional.x,optional.z];
   if(optional?.complete) marker=null;
@@ -1260,6 +1289,8 @@ const frameLightDirection=new THREE.Vector3(), frameMonsterTarget=new THREE.Vect
 // ---------- обновление игрока ----------
 function updatePlayer(dt) {
   stats.seconds+=dt; visitFloor(stats,player.floor);
+  if(detector.remaining>0||detector.cooldown>0) detector=tickDetector(detector,dt);
+  updateDetectorStatus();
   if(player.floor===5){tunnelDripTimer-=dt;if(tunnelDripTimer<=0){audio.tunnelDrip();tunnelDripTimer=3+Math.random()*4;}}
   const cell=explorationCell(player.pos), key=cell?`${player.floor}:${cell.x}:${cell.z}`:'';
   if(key && key!==lastExplorationCell){revealArea(exploration,player.floor,player.pos);lastExplorationCell=key;}

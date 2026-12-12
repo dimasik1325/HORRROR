@@ -27,3 +27,9 @@ test('nine-action settings migrate when the new flash key is already in use',()=
  const migrated=normalizeBindings(old);assert.equal(migrated.interact,'KeyQ');assert.equal(migrated.map,'KeyG');
  assert.notEqual(migrated.flash,'KeyG');assert.ok(validBindings(migrated));
 });
+
+test('detector key migrates existing ten-action bindings without overwriting user keys',()=>{
+ const {detector,...old}=DEFAULT_BINDINGS;old.map='KeyH';old.interact='KeyQ';
+ const migrated=normalizeBindings(old);assert.equal(migrated.map,'KeyH');assert.equal(migrated.interact,'KeyQ');
+ assert.notEqual(migrated.detector,'KeyH');assert.ok(validBindings(migrated));
+});
