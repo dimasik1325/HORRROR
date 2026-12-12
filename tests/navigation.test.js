@@ -47,3 +47,10 @@ test('reused search buffers preserve earlier results across repeated traversals'
  assert.deepEqual(first.path,path);assert.deepEqual(first.cells,cells);
  const again=grid.search({x:0,z:5},{x:0,z:-10},true);assert.deepEqual(again.path,path);assert.deepEqual(again.cells,cells);
 });
+
+test('normal path searches do not materialize the full visited grid',()=>{
+ const grid=new NavigationGrid([],0),from={x:-7,z:5},to={x:8,z:-12};
+ const path=grid.search(from,to),full=grid.search(from,to,true);
+ assert.deepEqual(path.cells,[]);assert.ok(path.reached);assert.ok(path.path.length);
+ assert.ok(full.cells.length>path.path.length);assert.deepEqual(path.path,full.path);
+});

@@ -16,3 +16,13 @@ test('autosaves are independent per slot, with the original key retained for slo
  assert.equal(new Set([1,2,3].map(autoSaveKey)).size,3);
  for(const slot of [0,4,1.1,'1']) assert.throws(()=>autoSaveKey(slot),RangeError);
 });
+
+test('optional timed autosaves count active time and coalesce with pending saves',async()=>{
+  const {tickAutosaveInterval}=await import('../src/autosave.js');
+  assert.deepEqual(tickAutosaveInterval(12,1,0,false),{elapsed:0,due:false});
+  assert.deepEqual(tickAutosaveInterval(178,1,180,false),{elapsed:179,due:false});
+  assert.deepEqual(tickAutosaveInterval(179,1,180,false),{elapsed:180,due:true});
+  assert.deepEqual(tickAutosaveInterval(180,99,180,true),{elapsed:180,due:false});
+  assert.deepEqual(tickAutosaveInterval(0,NaN,180,false),{elapsed:0,due:false});
+  assert.deepEqual(tickAutosaveInterval(0,-5,180,false),{elapsed:0,due:false});
+});

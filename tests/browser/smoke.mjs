@@ -29,6 +29,9 @@ try {
   assert.equal(await page.evaluate(()=>document.getElementById('game-canvas').getContext('webgl2').getContextAttributes().antialias),false);
   await page.locator('#btn-settings').click();await page.locator('#setting-antialias').waitFor();
   assert.equal(await page.locator('#setting-antialias').isChecked(),false);
+  await page.locator('#setting-autosaveInterval').selectOption('180');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-settings')).autosaveInterval),180);
+  await page.locator('#setting-autosaveInterval').selectOption('0');
   await page.locator('#setting-compass').uncheck();await page.locator('#setting-compass').check();
   await page.locator('#setting-volume').fill('0.55');
   await page.locator('#setting-effects').fill('0.5');

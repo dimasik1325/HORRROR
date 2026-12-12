@@ -24,7 +24,7 @@ import { repairPoint, safeRestoreMonster } from './restore-safety.js';
 import { hearsRunning, stepFootstepMemory } from './hearing.js';
 import { monsterStepAcoustics } from './acoustics.js';
 import { buildPatrolRoute, patrolCacheValid } from './patrol.js';
-import { autoSaveKey, autosaveSafe } from './autosave.js';
+import { autoSaveKey, autosaveSafe, tickAutosaveInterval } from './autosave.js';
 import { encodeTransfer, decodeTransfer, TRANSFER_MAX_BYTES } from './save-transfer.js';
 import { DEFAULT_BINDINGS, ACTION_LABELS, ALLOWED_CODES, normalizeBindings, bindAction, keyLabel } from './controls.js';
 import { DETECTOR_PARTS, DETECTOR_COST, newDetector, collectDetectorPart, assembleDetector, activateDetector, tickDetector, detectorReading } from './detector.js';
@@ -89,7 +89,7 @@ let nursery=newNursery();
 let doorAttack=null;
 let garage = newGarageState();
 let usedRadios = new Set();
-let autosavePending=0;
+let autosavePending=0, autosaveElapsed=0;
 let upperTimer = -1;
 let distractions = MAX_DISTRACTIONS, distractionCooldown = 0, noise = null, projectile = null;
 let footsteps={cue:null,cooldown:0};
@@ -686,7 +686,7 @@ function startGame() {
   detector=newDetector();extras.updateDetector(detector);updateDetectorStatus();
   tunnelDripTimer=2; tunnelNotes=[];extras.updateTunnelNotes(tunnelNotes); wires=newWires();extras.updateWires(wires);$('alarm-status').classList.add('hidden');
   nursery=newNursery();extras.updateNursery(nursery);$('battery-capacity').textContent=String(batteryCapacity(nursery));
-  flashDevice=newFlashDevice(); updateFlashDevice(); autosavePending=0; stats=newRunStats(); mapPins=newMapPins(); barricades=newBarricades(); doorAttack=null; updateBarricades(); exploration=newExploration(); lastExplorationCell=''; $('map-goal').value='main'; traps=newTrapState(); extras.updateTraps(traps); secret=newSecretState(); extras.updateSecret(secret); $('autosave-status').textContent='';
+  flashDevice=newFlashDevice(); updateFlashDevice(); autosavePending=0; autosaveElapsed=0; stats=newRunStats(); mapPins=newMapPins(); barricades=newBarricades(); doorAttack=null; updateBarricades(); exploration=newExploration(); lastExplorationCell=''; $('map-goal').value='main'; traps=newTrapState(); extras.updateTraps(traps); secret=newSecretState(); extras.updateSecret(secret); $('autosave-status').textContent='';
   restoreArmed=false; clearTimeout(restoreTimer); $('restore-status').textContent=''; refreshContinueButton();
   audio.init();
   audio.resume();
@@ -866,7 +866,7 @@ function attemptAutosave() {
   if(!autosavePending || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
     radio:noise?.kind==='radio'||noise?.kind==='wire',monsterActive:monster.active,sameFloor:monster.floor===player.floor,
     monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) return;
-  const slot=autosavePending; autosavePending=0;
+  const slot=autosavePending; autosavePending=0; autosaveElapsed=0;
   try {
     const raw=JSON.stringify(createCheckpoint());
     if(!parseCheckpoint(raw,world.doors.length,world.pages.length)) throw Error('invalid');
@@ -1038,11 +1038,12 @@ for (const key of Object.keys(defaults)) {
     settings[key] = input.type === 'checkbox' ? input.checked : stringSettings.has(key) ? input.value : Number(input.value);
     if (key === 'quality') Object.assign(settings, presets[settings.quality]);
     if (key === 'confirmSave') saveGuard.reset();
+    if (key === 'autosaveInterval') autosaveElapsed=0;
     if (key === 'toggleSprint') {sprintLatched=false; $('sprint-status').classList.add('hidden');}
     applySettings();
   });
 }
-$('btn-reset-settings').addEventListener('click', () => { saveGuard.reset(); sprintLatched=false; $('sprint-status').classList.add('hidden'); settings = {...defaults}; applySettings(); });
+$('btn-reset-settings').addEventListener('click', () => { saveGuard.reset(); sprintLatched=false; $('sprint-status').classList.add('hidden'); settings = {...defaults}; autosaveElapsed=0; applySettings(); });
 $('btn-fullscreen').addEventListener('click', async () => {
   try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); }
   catch { showToast('Полный экран недоступен в этом режиме.'); }
@@ -1289,6 +1290,8 @@ const frameLightDirection=new THREE.Vector3(), frameMonsterTarget=new THREE.Vect
 // ---------- обновление игрока ----------
 function updatePlayer(dt) {
   stats.seconds+=dt; visitFloor(stats,player.floor);
+  const timedSave=tickAutosaveInterval(autosaveElapsed,dt,settings.autosaveInterval,!!autosavePending);
+  autosaveElapsed=timedSave.elapsed; if(timedSave.due) queueAutosave();
   if(detector.remaining>0||detector.cooldown>0) detector=tickDetector(detector,dt);
   updateDetectorStatus();
   if(player.floor===5){tunnelDripTimer-=dt;if(tunnelDripTimer<=0){audio.tunnelDrip();tunnelDripTimer=3+Math.random()*4;}}

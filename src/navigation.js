@@ -54,7 +54,7 @@ export class NavigationGrid {
     const path=[];
     for(let id=best;id!==start;id=previous[id]) path.push(this.toPosition(id));
     path.reverse();
-    return { path, reached:bestDistance<=2, cells:Array.from(queue.subarray(0,tail)), start, best };
+    return { path, reached:bestDistance<=2, cells:collectAll ? Array.from(queue.subarray(0,tail)) : [], start, best };
   }
   // Spawn on the player's connected component, away from them and clear of furniture.
   spawnAwayFrom(player, minimumDistance = 7, clearanceGrid = null) {

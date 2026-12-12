@@ -8,3 +8,11 @@ export function autosaveSafe({playing,hidden,projectile,radio,monsterActive,same
   return Boolean(playing && !hidden && !projectile && !radio &&
     !(monsterActive && sameFloor && (monsterMode==='hunt' || distance<6)));
 }
+
+// Counts only active game time. Milestone and timed saves share one pending
+// checkpoint, so danger or temporary actions never cause repeated writes.
+export function tickAutosaveInterval(elapsed,dt,interval,pending) {
+  if (!Number.isFinite(interval) || interval <= 0) return {elapsed:0,due:false};
+  const time=Math.min(interval,Math.max(0,Number.isFinite(elapsed)?elapsed:0)+Math.max(0,Number.isFinite(dt)?dt:0));
+  return {elapsed:time,due:time>=interval && !pending};
+}

@@ -19,3 +19,9 @@ test('antialias preference is boolean and backward compatible',()=>{
  assert.equal(normalizeSettings({antialias:false}).antialias,false);
  assert.equal(normalizeSettings({antialias:'false'}).antialias,true);
 });
+
+test('timed autosaves are opt-in, use validated intervals, and preserve legacy settings',()=>{
+ assert.equal(normalizeSettings({}).autosaveInterval,0);
+ for(const value of [0,180,300,600]) assert.equal(normalizeSettings({autosaveInterval:value}).autosaveInterval,value);
+ for(const value of [-1,1,NaN,'180',null]) assert.equal(normalizeSettings({autosaveInterval:value}).autosaveInterval,0);
+});
