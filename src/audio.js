@@ -8,6 +8,8 @@ export class HorrorAudio {
     this.muted = false;
     this.volume = 0.55;
     this.musicVolume = 0.35;
+    this.effectsVolume = 1;
+    this.effectsGain = null;
     this.musicGain = null;
     this.heartbeatTimer = null;
     this.creakTimer = null;
@@ -23,6 +25,9 @@ export class HorrorAudio {
     this.master = this.ctx.createGain();
     this.master.gain.value = this.volume;
     this.master.connect(this.ctx.destination);
+    this.effectsGain = this.ctx.createGain();
+    this.effectsGain.gain.value = this.effectsVolume;
+    this.effectsGain.connect(this.master);
     this._startWind();
     this._startMusic();
     this._scheduleCreaks();
@@ -40,6 +45,11 @@ export class HorrorAudio {
   setVolume(volume) {
     this.volume = volume;
     if (this.master) this.master.gain.value = this.muted ? 0 : volume;
+  }
+
+  setEffectsVolume(volume) {
+    this.effectsVolume = volume;
+    if (this.effectsGain) this.effectsGain.gain.value = volume;
   }
 
   setMusicVolume(volume) {
@@ -87,7 +97,7 @@ export class HorrorAudio {
     lfoGain.connect(this.windGain.gain);
     src.connect(filter);
     filter.connect(this.windGain);
-    this.windGain.connect(this.master);
+    this.windGain.connect(this.effectsGain);
     src.start();
     lfo.start();
   }
@@ -119,7 +129,7 @@ export class HorrorAudio {
     filter.Q.value = 6;
     osc.connect(filter);
     filter.connect(g);
-    g.connect(this.master);
+    g.connect(this.effectsGain);
     osc.start(t);
     osc.stop(t + 1.2);
   }
@@ -133,8 +143,8 @@ export class HorrorAudio {
     src.connect(filter); filter.connect(gain);
     if (this.ctx.createStereoPanner) {
       const stereo=this.ctx.createStereoPanner(); stereo.pan.value=Math.max(-1,Math.min(1,pan));
-      gain.connect(stereo); stereo.connect(this.master);
-    } else gain.connect(this.master);
+      gain.connect(stereo); stereo.connect(this.effectsGain);
+    } else gain.connect(this.effectsGain);
     src.start(t); src.stop(t+.15);
   }
 
@@ -146,8 +156,8 @@ export class HorrorAudio {
     const gain=this.ctx.createGain(); gain.gain.setValueAtTime(Math.max(.0001,.18*distanceGain),t);
     gain.gain.exponentialRampToValueAtTime(.0001,t+.18);
     src.connect(filter); filter.connect(gain);
-    if(this.ctx.createStereoPanner) { const p=this.ctx.createStereoPanner(); p.pan.value=Math.max(-1,Math.min(1,pan)); gain.connect(p); p.connect(this.master); }
-    else gain.connect(this.master);
+    if(this.ctx.createStereoPanner) { const p=this.ctx.createStereoPanner(); p.pan.value=Math.max(-1,Math.min(1,pan)); gain.connect(p); p.connect(this.effectsGain); }
+    else gain.connect(this.effectsGain);
     src.start(t); src.stop(t+.18);
   }
   radioPulse(pan=0) {
@@ -156,8 +166,8 @@ export class HorrorAudio {
     const filter=this.ctx.createBiquadFilter(); filter.type='bandpass'; filter.frequency.value=1250; filter.Q.value=2;
     const gain=this.ctx.createGain(); gain.gain.setValueAtTime(.04,t); gain.gain.exponentialRampToValueAtTime(.0001,t+.4);
     src.connect(filter); filter.connect(gain);
-    if(this.ctx.createStereoPanner) { const p=this.ctx.createStereoPanner(); p.pan.value=Math.max(-1,Math.min(1,pan)); gain.connect(p); p.connect(this.master); }
-    else gain.connect(this.master);
+    if(this.ctx.createStereoPanner) { const p=this.ctx.createStereoPanner(); p.pan.value=Math.max(-1,Math.min(1,pan)); gain.connect(p); p.connect(this.effectsGain); }
+    else gain.connect(this.effectsGain);
     src.start(t); src.stop(t+.4);
   }
 
@@ -174,7 +184,7 @@ export class HorrorAudio {
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
     src.connect(filter);
     filter.connect(g);
-    g.connect(this.master);
+    g.connect(this.effectsGain);
     src.start(t);
   }
 
@@ -197,7 +207,7 @@ export class HorrorAudio {
         g.gain.exponentialRampToValueAtTime(vol, t + off + 0.02);
         g.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.16);
         osc.connect(g);
-        g.connect(this.master);
+        g.connect(this.effectsGain);
         osc.start(t + off);
         osc.stop(t + off + 0.2);
       });
@@ -230,7 +240,7 @@ export class HorrorAudio {
     g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
     src.connect(filter);
     filter.connect(g);
-    g.connect(this.master);
+    g.connect(this.effectsGain);
     src.start(t);
   }
 
@@ -246,7 +256,7 @@ export class HorrorAudio {
       g.gain.exponentialRampToValueAtTime(0.08, t + i * 0.09 + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.09 + 0.35);
       osc.connect(g);
-      g.connect(this.master);
+      g.connect(this.effectsGain);
       osc.start(t + i * 0.09);
       osc.stop(t + i * 0.09 + 0.4);
     });
@@ -257,7 +267,7 @@ export class HorrorAudio {
     const t=this.ctx.currentTime, osc=this.ctx.createOscillator(), gain=this.ctx.createGain();
     osc.type='triangle'; osc.frequency.setValueAtTime(900,t); osc.frequency.exponentialRampToValueAtTime(150,t+.35);
     gain.gain.setValueAtTime(.0001,t); gain.gain.exponentialRampToValueAtTime(.12,t+.015); gain.gain.exponentialRampToValueAtTime(.0001,t+.5);
-    osc.connect(gain); gain.connect(this.master); osc.start(t); osc.stop(t+.55);
+    osc.connect(gain); gain.connect(this.effectsGain); osc.start(t); osc.stop(t+.55);
   }
 
   pump() {
@@ -265,7 +275,7 @@ export class HorrorAudio {
     const t=this.ctx.currentTime, osc=this.ctx.createOscillator(), gain=this.ctx.createGain();
     osc.type='sawtooth'; osc.frequency.setValueAtTime(45,t); osc.frequency.linearRampToValueAtTime(95,t+1.2);
     gain.gain.setValueAtTime(.0001,t); gain.gain.exponentialRampToValueAtTime(.06,t+.2); gain.gain.exponentialRampToValueAtTime(.0001,t+2.3);
-    osc.connect(gain); gain.connect(this.master); osc.start(t); osc.stop(t+2.4);
+    osc.connect(gain); gain.connect(this.effectsGain); osc.start(t); osc.stop(t+2.4);
   }
 
   musicBox() {
@@ -301,7 +311,7 @@ export class HorrorAudio {
     filter.frequency.value = 400;
     osc.connect(filter);
     filter.connect(g);
-    g.connect(this.master);
+    g.connect(this.effectsGain);
     osc.start(t);
     osc.stop(t + 1.3);
   }
@@ -316,7 +326,7 @@ export class HorrorAudio {
     g.gain.setValueAtTime(0.5, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
     src.connect(g);
-    g.connect(this.master);
+    g.connect(this.effectsGain);
     src.start(t);
     [110, 117, 233].forEach((f) => {
       const osc = this.ctx.createOscillator();
@@ -326,7 +336,7 @@ export class HorrorAudio {
       og.gain.setValueAtTime(0.18, t);
       og.gain.exponentialRampToValueAtTime(0.0001, t + 1.0);
       osc.connect(og);
-      og.connect(this.master);
+      og.connect(this.effectsGain);
       osc.start(t);
       osc.stop(t + 1.1);
     });
@@ -338,7 +348,7 @@ export class HorrorAudio {
     og.gain.setValueAtTime(0.5, t);
     og.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
     osc.connect(og);
-    og.connect(this.master);
+    og.connect(this.effectsGain);
     osc.start(t);
     osc.stop(t + 0.8);
   }
@@ -355,7 +365,7 @@ export class HorrorAudio {
       g.gain.exponentialRampToValueAtTime(0.09, t + i * 0.15 + 0.03);
       g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.15 + 0.9);
       osc.connect(g);
-      g.connect(this.master);
+      g.connect(this.effectsGain);
       osc.start(t + i * 0.15);
       osc.stop(t + i * 0.15 + 1.0);
     });

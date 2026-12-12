@@ -920,7 +920,7 @@ function applySettings() {
   renderer.toneMappingExposure = Number(settings.brightness);
   scene.fog.far = Number(settings.distance); scene.fog.near = scene.fog.far * .55;
   camera.fov = Number(settings.fov); camera.updateProjectionMatrix();
-  audio.setVolume(Number(settings.volume)); audio.setMusicVolume(Number(settings.music));
+  audio.setVolume(Number(settings.volume)); audio.setEffectsVolume(Number(settings.effects)); audio.setMusicVolume(Number(settings.music));
   $('grain').style.display = settings.grain ? '' : 'none';
   $('fps-counter').style.display = settings.showFPS ? '' : 'none';
   $('compass').classList.toggle('hidden',!settings.compass);
@@ -931,7 +931,7 @@ function applySettings() {
     const input = $('setting-' + key);
     if (input.type === 'checkbox') input.checked = Boolean(settings[key]); else input.value = settings[key];
   }
-  for (const key of ['renderScale','volume','music']) $('value-'+key).value = Math.round(settings[key]*100)+'%';
+  for (const key of ['renderScale','volume','effects','music']) $('value-'+key).value = Math.round(settings[key]*100)+'%';
   $('value-distance').value = settings.distance+' м';
   $('value-brightness').value = Number(settings.brightness).toFixed(2);
   $('value-fov').value = settings.fov+'°';

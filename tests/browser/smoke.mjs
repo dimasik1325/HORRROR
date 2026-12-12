@@ -25,6 +25,8 @@ try {
   await page.locator('#btn-settings').click();
   await page.locator('#setting-compass').uncheck();await page.locator('#setting-compass').check();
   await page.locator('#setting-volume').fill('0.55');
+  await page.locator('#setting-effects').fill('0.5');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-settings')).effects),.5);
   await page.locator('#setting-quality').selectOption('low');
   assert.equal(await page.locator('#setting-renderScale').inputValue(),'0.65');
   await page.locator('#setting-showFPS').check();
