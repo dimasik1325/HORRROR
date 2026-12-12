@@ -13,6 +13,7 @@ import { AREA_NAMES, PORTALS, RECORDINGS, buildExtraAreas } from './extra-areas.
 import { MEMENTOS } from './mementos.js';
 import { applySupply } from './supplies.js';
 import { routeForOptional } from './quest-routing.js';
+import { awarenessStep, resetAwareness } from './monster-awareness.js';
 import { newGarageState, collectGaragePart, missingGarageParts, inspectGarage } from './garage-quest.js';
 import { WORKSHOP_CLUE, newWorkshopState, readWorkshopClue, pullWorkshopSwitch, claimWorkshopReward, flashlightDrainRate } from './workshop-puzzle.js';
 import { INVENTORY_CAPACITY, difficultyConfig, addBattery, useBattery } from './gameplay.js';
@@ -76,7 +77,7 @@ const monster = {
   pos: new THREE.Vector3(8, 0, 6.5),
   floor: 0,
   speed: 0,
-  mode: 'dormant', // dormant | patrol | hunt | stalk
+  mode: 'dormant', // dormant | patrol | hunt | search | investigate
   waypointIdx: 0,
   loseTimer: 0,
   stalkTimer: 0,
@@ -291,7 +292,7 @@ function setHiding(hidden, exhausted = false) {
     if (exhausted) {
       showToast('Дыхание закончилось — ты шумно вышел из шкафа!', 4000);
       if (monster.active && monster.floor === player.floor && player.pos.distanceTo(monster.pos) < 7) {
-        monster.mode = 'hunt'; monster.chaseTime = 0; monster.loseTimer = 0; monster.pathTimer = 0;
+        monster.mode = 'hunt'; monster.lastKnown={x:player.pos.x,z:player.pos.z}; monster.chaseTime = 0; monster.loseTimer = 0; monster.pathTimer = 0;
         audio.monsterGrowl();
       }
     } else showToast('Ты вышел из укрытия.', 2000);
@@ -482,7 +483,7 @@ function startGame() {
   pagesTaken = 0; doorUnlocked = false;
   monster.pos.set(8, 0, 6.5);
   monster.active = false; monster.floor = 0; monster.mode = 'dormant'; monster.enraged = false;
-  monster.waypointIdx = 0; monster.loseTimer = 0; monster.chaseTime = 0; monster.graceTimer = 0; monster.path = []; monster.pathTimer = 0;
+  resetAwareness(monster); monster.waypointIdx = 0; monster.loseTimer = 0; monster.chaseTime = 0; monster.graceTimer = 0; monster.path = []; monster.pathTimer = 0;
   navigationVersion++;
   world.pages.forEach((p) => { p.taken = false; p.paper.visible = true; p.glow.intensity = 1.2; });
   world.monster.visible = false;
@@ -615,7 +616,7 @@ function continueCheckpoint() {
   pagesTaken=saved.pages.filter(Boolean).length;
   monster.pos.set(m.x,0,m.z); monster.floor=m.floor; monster.active=m.active; monster.enraged=m.enraged;
   // Resuming doesn't preserve an attack in progress: give the player a fair moment.
-  monster.mode=m.active?'patrol':'dormant'; monster.chaseTime=0; monster.graceTimer=3; monster.path=[]; monster.pathTimer=0;
+  monster.mode=m.active?'patrol':'dormant'; resetAwareness(monster); monster.chaseTime=0; monster.graceTimer=3; monster.path=[]; monster.pathTimer=0;
   world.monster.position.set(m.x,m.floor*3.4,m.z); world.monster.visible=m.active && m.floor===p.floor;
   navigationVersion++; updateFloorVisibility(); updateObjective();
   showToast('Сохранение загружено. M — план, J — дневник.',4000);
@@ -1008,7 +1009,7 @@ function updateMonster(dt) {
       const clear = new NavigationGrid(world.colliders, player.floor, 1.2);
       const spawn = navigationFor(player.floor).spawnAwayFrom(player.pos, 6, clear);
       if (!spawn) { upperTimer = 5; return; }
-      upperTimer = -1; monster.floor = player.floor; monster.pos.set(spawn.x,0,spawn.z); monster.mode = 'patrol'; monster.pathTimer = 0; monster.graceTimer = 2;
+      upperTimer = -1; monster.floor = player.floor; monster.pos.set(spawn.x,0,spawn.z); monster.mode = 'patrol'; resetAwareness(monster); monster.pathTimer = 0; monster.graceTimer = 2;
       audio.monsterGrowl(); showToast('Он перешёл на твой этаж!', 4000);
     }
   }
@@ -1028,13 +1029,17 @@ function updateMonster(dt) {
   const seesPlayer = !player.hidden && dist < difficulty.sight && hasLOS(monster.pos, player.pos) && (player.flashlightOn && player.battery > 0 || dist < 4.5);
   const hearsPlayer = !player.hidden && player.running && player.moving && dist < difficulty.hearing && hasLOS(monster.pos, player.pos);
   monster.graceTimer = Math.max(0, (monster.graceTimer || 0) - dt);
-  if ((seesPlayer || hearsPlayer) && monster.graceTimer <= 0) {
-    if (monster.mode !== 'hunt') { monster.chaseTime = 0; audio.monsterGrowl(); showToast('Он заметил тебя! Прячься за дверью.', 3000); }
-    monster.mode = 'hunt'; monster.loseTimer = 0;
-  } else if (monster.mode === 'hunt') {
-    monster.loseTimer += dt;
-    if (monster.loseTimer > 3) { monster.mode = 'patrol'; monster.pathTimer = 0; }
-  }
+  const previousMode=monster.mode;
+  const awareness=awarenessStep(monster,{
+    perceived:(seesPlayer || hearsPlayer) && monster.graceTimer<=0,
+    playerPosition:player.pos,dt,difficulty:settings.difficulty,
+  });
+  monster.mode=awareness.next.mode; monster.lastKnown=awareness.next.lastKnown;
+  monster.loseTimer=awareness.next.loseTimer; monster.searchTimer=awareness.next.searchTimer;
+  if(monster.mode!==previousMode) monster.pathTimer=0;
+  if(awareness.event==='detected') { monster.chaseTime=0; audio.monsterGrowl(); showToast('Он заметил тебя! Прячься за дверью.',3000); }
+  else if(awareness.event==='searching') showToast('Он потерял тебя из виду и ищет поблизости.',3000);
+  else if(awareness.event==='lost') showToast('Шаги удаляются. Похоже, он прекратил поиски.',3000);
   if (monster.mode === 'hunt') monster.chaseTime += dt;
   if (!player.hidden && monster.mode === 'hunt' && monster.chaseTime > 2 && dist < 1.05 && hasLOS(monster.pos, player.pos)) { jumpscare(); return; }
   const patrol = [[0,-12],[-7,-11], [0,-4.5], [0,3.5], [7,3.5], [7,-4.5], [0,-4.5],[-7,-4.5],[-7,3.5]];
@@ -1042,14 +1047,14 @@ function updateMonster(dt) {
     distance:Math.hypot(noise.x-monster.pos.x, noise.z-monster.pos.z)});
   if (investigating && monster.mode !== 'investigate') { monster.mode = 'investigate'; monster.pathTimer = 0; }
   if (!investigating && monster.mode === 'investigate') { monster.mode = 'patrol'; monster.pathTimer = 0; }
-  const target = monster.mode === 'hunt' ? player.pos : investigating ? new THREE.Vector3(noise.x,0,noise.z) :
+  const target = (monster.mode === 'hunt' || monster.mode === 'search') && monster.lastKnown ? new THREE.Vector3(monster.lastKnown.x,0,monster.lastKnown.z) : investigating ? new THREE.Vector3(noise.x,0,noise.z) :
     new THREE.Vector3(patrol[monster.waypointIdx % patrol.length][0], 0, patrol[monster.waypointIdx % patrol.length][1]);
   if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9) { noise = null; monster.mode = 'patrol'; monster.pathTimer = 0; }
   else if (monster.mode === 'patrol' && monster.pos.distanceTo(target) < .9) { monster.waypointIdx++; monster.pathTimer = 0; }
   monster.pathTimer = (monster.pathTimer || 0) - dt;
   if (monster.pathTimer <= 0) {
     const result = navigationFor(monster.floor).search(monster.pos, target);
-    monster.path = result.path; monster.pathTimer = monster.mode === 'hunt' ? 1.5 : 3;
+    monster.path = result.path; monster.pathTimer = monster.mode === 'hunt' ? 1.5 : monster.mode === 'search' ? 2 : 3;
     if (!monster.path.length && monster.mode === 'patrol') { monster.waypointIdx++; monster.pathTimer = .3; }
   }
   const next = monster.path?.[0];
