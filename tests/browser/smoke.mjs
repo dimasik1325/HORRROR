@@ -430,8 +430,16 @@ try {
   await page.locator('#win:not(.hidden)').waitFor();
   await page.locator('#win-text').filter({hasText:'Рассвет'}).waitFor();
   await page.locator('#win-stats').filter({hasText:'локации:'}).waitFor();
-  // Resume the last real checkpoint and choose the independent garage ending.
+  // Archive unlocks are profile-local, hide undiscovered paths and do not
+  // modify the checkpoint. A cancelled reset must preserve the entry.
   await page.locator('#btn-win-menu').click();
+  await page.locator('#btn-ending-archive').click();
+  await page.locator('#ending-archive-count').filter({hasText:'1 / 3'}).waitFor();
+  await page.locator('#ending-archive-list').filter({hasText:'Парадная дверь'}).waitFor();
+  await page.locator('#btn-clear-archive').click();await page.locator('#btn-cancel-clear-archive').click();
+  await page.locator('#ending-archive-count').filter({hasText:'1 / 3'}).waitFor();
+  await page.locator('#btn-archive-back').click();
+  // Resume the last real checkpoint and choose the independent garage ending.
   await page.locator('#btn-continue').click();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await interactWith(-2.3,7,'Выйти во двор');
@@ -501,6 +509,13 @@ try {
   await page.locator('#win:not(.hidden)').waitFor();
   await page.locator('#win-text').filter({hasText:'старый ход'}).waitFor();
   await page.locator('#btn-win-menu').click();
+  const archiveCheckpoint=await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1'));
+  await page.locator('#btn-ending-archive').click();
+  await page.locator('#ending-archive-count').filter({hasText:'3 / 3'}).waitFor();
+  await page.locator('#btn-clear-archive').click();await page.locator('#btn-confirm-clear-archive').click();
+  await page.locator('#ending-archive-count').filter({hasText:'0 / 3'}).waitFor();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')),archiveCheckpoint);
+  await page.locator('#btn-archive-back').click();
   await page.locator('#menu-slot').selectOption('2');
   await page.locator('#btn-autosave').waitFor({state:'hidden'});
   await page.locator('#menu-slot').selectOption('1');

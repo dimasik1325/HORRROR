@@ -47,7 +47,7 @@
     #menu .foot { margin-top: 26px; font-size: 12px; color: #5d594e; max-width: 640px; line-height: 1.6; }
     #menu .foot a { color: #9a917c; }
 
-    #pause, #death, #win, #help, #settings, #journal, #map-screen, #credits, #inventory-screen, #nursery-screen { background: rgba(0,0,0,.86); backdrop-filter: blur(3px); }
+    #pause, #death, #win, #help, #settings, #journal, #map-screen, #credits, #inventory-screen, #nursery-screen, #ending-archive { background: rgba(0,0,0,.86); backdrop-filter: blur(3px); }
     #death h1, #win h1 { font-size: clamp(36px, 7vw, 72px); letter-spacing: .2em; }
     #death h1 { color: #a31212; text-shadow: 0 0 40px rgba(163,18,18,.8); }
     #win h1 { color: #c9b458; text-shadow: 0 0 40px rgba(201,180,88,.6); }
@@ -199,6 +199,10 @@
     @media(max-width:950px) { #menu .case-note { display:none; } }
     @media(max-height:740px) { #menu .menu-content { margin:0; padding:20px 0; } #menu .menu-actions .btn { min-height:38px; padding:8px 14px; } #menu .menu-actions #btn-play { min-height:44px; } #menu h1 {font-size:clamp(54px,8vw,80px);} #menu h2 {margin:10px 0;} #menu .story {margin-bottom:14px;} }
     @media(prefers-reduced-motion:reduce) { #menu .btn { transition:none !important; } }
+    #ending-archive { overflow-y:auto; justify-content:flex-start; padding-top:40px; }
+    #ending-archive-list { width:min(640px,100%); text-align:left; margin:16px auto; }
+    #ending-archive-list article { background:#111b; border-left:2px solid #a06d51; margin:10px 0; padding:12px 16px; line-height:1.5; }
+    #ending-archive-list p { color:#c6bdaa; margin-top:5px; }
     #ending-scene { justify-content:flex-end; background:linear-gradient(#0007 0%,transparent 25%,transparent 55%,#000c 100%); pointer-events:none; }
     #ending-scene p { margin:0 0 12px; padding:10px 18px; background:#000a; color:#f0e5d1; font-size:16px; }
     #ending-scene button { pointer-events:auto; }
@@ -265,12 +269,23 @@
         <button class="btn small" id="btn-import-save" disabled>Импортировать</button><span id="transfer-status" class="slot-summary" role="status"></span>
         <button class="btn" id="btn-settings">Настройки</button>
         <button class="btn" id="btn-help">Управление и подсказки</button>
+        <button class="btn" id="btn-ending-archive">Архив концовок</button>
         <button class="btn" id="btn-credits">Авторы моделей</button>
         <button class="btn" id="btn-exit">Выйти из игры</button>
       </div>
     </div>
     <aside class="case-note" aria-label="Сведения о деле"><b>МАТЕРИАЛЫ ДЕЛА / 08</b><span>Пропавшая: сестра</span><br>Последний след — дом на холме.<br><br>Исследуй дом. Слушай тишину. Найди выход.</aside>
     <div class="menu-footer"><span>◉ &nbsp; ЛУЧШЕ ИГРАТЬ В НАУШНИКАХ</span><span>СКРИМЕРЫ МОЖНО НАСТРОИТЬ</span></div>
+  </div>
+
+  <!-- Archive is stored locally, independently of save slots. -->
+  <div id="ending-archive" class="overlay hidden">
+    <h1>АРХИВ КОНЦОВОК</h1><p id="ending-archive-count" role="status"></p>
+    <p class="setting-help">Открытые концовки сохраняются на этом устройстве отдельно от игровых слотов. Неоткрытые не раскрывают сюжет.</p>
+    <div id="ending-archive-list"></div>
+    <p id="ending-archive-status" role="status" aria-live="polite"></p>
+    <div><button class="btn small" id="btn-clear-archive">Очистить архив</button><button class="btn small hidden" id="btn-confirm-clear-archive">Подтвердить очистку</button><button class="btn small hidden" id="btn-cancel-clear-archive">Отмена</button></div>
+    <button class="btn" id="btn-archive-back">Назад</button>
   </div>
 
   <!-- Help -->
@@ -404,7 +419,7 @@
   <!-- Win -->
   <div id="win" class="overlay hidden">
     <h1>ТЫ ВЫБРАЛСЯ</h1>
-    <p id="win-text">Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…</p><p id="win-stats"></p>
+    <p id="win-text">Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…</p><p id="win-stats"></p><p id="win-archive-status" role="status"></p>
     <div>
       <button class="btn" id="btn-again">Играть снова</button>
       <button class="btn" id="btn-win-menu">В меню</button>

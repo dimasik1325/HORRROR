@@ -11,6 +11,7 @@ import { compassDirection } from './compass.js';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings.js';
 import { mapRouteColliders, doorMapMark } from './map-route.js';
 import { AdaptiveScale } from './adaptive-scale.js';
+import { ENDING_ARCHIVE, ENDING_ARCHIVE_KEY, parseEndingArchive, recordEnding, clearEndingArchive } from './ending-archive.js';
 import { endingFrame } from './ending-scene.js';
 import { FramePacer } from './frame-pacer.js';
 import { slotKey, backupKey, writeWithBackup, restoreBackup, parseCheckpoint } from './save.js';
@@ -56,6 +57,8 @@ import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 
 const canvas = document.getElementById('game-canvas');
 const $ = (id) => document.getElementById(id);
+let unlockedEndings=[];
+try { unlockedEndings=parseEndingArchive(localStorage.getItem(ENDING_ARCHIVE_KEY)); } catch { /* in-memory archive */ }
 
 // ---------- состояние ----------
 const GameState = { MENU: 'menu', PLAYING: 'playing', PAUSED: 'paused', DEAD: 'dead', WIN: 'win', ENDING: 'ending' };
@@ -705,7 +708,7 @@ function scare(type) {
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 function showOnly(id) {
-  ['menu', 'help', 'settings', 'journal', 'inventory-screen', 'map-screen', 'nursery-screen', 'credits', 'pause', 'death', 'win', 'ending-scene', 'loading'].forEach((x) => { if (x !== id) hide(x); });
+  ['menu', 'help', 'settings', 'journal', 'inventory-screen', 'map-screen', 'nursery-screen', 'credits', 'pause', 'death', 'win', 'ending-scene', 'ending-archive', 'loading'].forEach((x) => { if (x !== id) hide(x); });
   if (id) show(id);
 }
 
@@ -792,6 +795,10 @@ function applyEndingFrame(frame){
 function winGame(ending='front') {
   if (state !== GameState.PLAYING) return;
   state = GameState.ENDING;
+  let archiveResult;
+  try { archiveResult=recordEnding(localStorage,unlockedEndings,ending); } catch { archiveResult=recordEnding(null,unlockedEndings,ending); }
+  unlockedEndings=archiveResult.unlocked;
+  $('win-archive-status').textContent=archiveResult.persisted?'Концовка добавлена в архив на этом устройстве.':'Архив недоступен: концовка сохранена только до закрытия игры.';
   document.exitPointerLock?.();audio.stopHeartbeat();
   $('win-stats').textContent=formatRunStats(stats);
   $('win-text').textContent=ending==='garage' ? 'Двигатель ожил. Ты выехал через гараж и оставил дом позади. На пассажирском сиденье лежит кассета сестры — ты не помнишь, чтобы клал её туда.' : ending==='secret' ? 'Ты пролез через старый ход и выбрался за оградой. В мокрой земле видны следы сестры — они уходят к лесу, но рядом с ними тянется ещё одна цепочка следов.' : 'Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…';
@@ -1010,6 +1017,37 @@ $('btn-autosave').addEventListener('click',()=>continueCheckpoint(getAutosave())
 refreshContinueButton();
 $('btn-play').addEventListener('click', startGame);
 $('btn-help').addEventListener('click', () => { showOnly('help'); });
+let archiveClearExpected=null,archiveClearArmed=false;
+function cancelArchiveClear(){archiveClearArmed=false;archiveClearExpected=null;$('btn-confirm-clear-archive').classList.add('hidden');$('btn-cancel-clear-archive').classList.add('hidden');}
+function renderEndingArchive(){
+  $('ending-archive-count').textContent=`Открыто: ${unlockedEndings.length} / ${ENDING_ARCHIVE.length}`;
+  const list=$('ending-archive-list');list.replaceChildren();
+  for(const [i,entry] of ENDING_ARCHIVE.entries()){
+    const unlocked=unlockedEndings.includes(entry.id),article=document.createElement('article');
+    const title=document.createElement('strong'),description=document.createElement('p');
+    title.textContent=unlocked?entry.title:`Концовка ${i+1} — не открыта`;
+    description.textContent=unlocked?entry.summary:'Заверши другой путь, чтобы открыть эту запись.';
+    article.append(title,description);list.append(article);
+  }
+}
+$('btn-ending-archive').addEventListener('click',()=>{cancelArchiveClear();$('ending-archive-status').textContent='';renderEndingArchive();showOnly('ending-archive');});
+$('btn-archive-back').addEventListener('click',()=>{cancelArchiveClear();showOnly('menu');});
+$('btn-clear-archive').addEventListener('click',()=>{
+  try{archiveClearExpected=localStorage.getItem(ENDING_ARCHIVE_KEY);archiveClearArmed=true;
+    $('ending-archive-status').textContent='Очистить только архив концовок? Игровые сохранения не изменятся.';
+    $('btn-confirm-clear-archive').classList.remove('hidden');$('btn-cancel-clear-archive').classList.remove('hidden');
+  }catch{$('ending-archive-status').textContent='Хранилище недоступно: архив не очищен.';}
+});
+$('btn-cancel-clear-archive').addEventListener('click',()=>{cancelArchiveClear();$('ending-archive-status').textContent='Очистка отменена.';});
+$('btn-confirm-clear-archive').addEventListener('click',()=>{
+  if(!archiveClearArmed)return;
+  const result=clearEndingArchive(localStorage,archiveClearExpected);cancelArchiveClear();
+  if(result==='cleared'){unlockedEndings=[];renderEndingArchive();$('ending-archive-status').textContent='Архив очищен; игровые сохранения сохранены.';}
+  else {
+    if(result==='changed'){try{unlockedEndings=parseEndingArchive(localStorage.getItem(ENDING_ARCHIVE_KEY));renderEndingArchive();}catch{/* leave in-memory state */}}
+    $('ending-archive-status').textContent=result==='changed'?'Архив изменился в другой вкладке. Проверь его и подтверди очистку заново.':'Хранилище недоступно: архив не очищен.';
+  }
+});
 $('btn-credits').addEventListener('click', () => showOnly('credits'));
 $('btn-credits-back').addEventListener('click', () => showOnly('menu'));
 $('btn-help-back').addEventListener('click', () => { showOnly('menu'); });
