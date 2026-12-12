@@ -1,0 +1,71 @@
+import {chromium} from 'playwright';
+import {spawn} from 'node:child_process';
+import assert from 'node:assert/strict';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','0.0.0.0','--port','5190','--strictPort','--mode','browser-test'],{stdio:['ignore','pipe','pipe']});
+server.stdout.pipe(process.stdout); server.stderr.pipe(process.stderr);
+let browser;
+try {
+ await new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(Error('Vite startup timed out')),30000);
+  server.stdout.on('data',data=>{if(String(data).replace(/\x1b\[[0-9;]*m/g,'').includes('Local:')){clearTimeout(timer);resolve();}});
+  server.on('exit',code=>reject(Error(`Vite exited ${code}`)));
+ });
+ browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ const page=await browser.newPage({viewport:{width:800,height:600}}), errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('http://127.0.0.1:5190/',{waitUntil:'domcontentloaded'});
+ await page.locator('#menu:not(.hidden)').waitFor({timeout:45000});
+ await page.locator('#btn-settings').click();await page.locator('#setting-quality').selectOption('low');
+ await page.locator('#setting-renderScale').fill('0.5');await page.locator('#setting-difficulty').selectOption('easy');
+ await page.locator('#setting-scareLevel').selectOption('off');await page.locator('#btn-settings-back').click();
+ await page.locator('#btn-play').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+ async function walkTo(label){
+  console.log('Walking to:',label);
+  const result=await page.evaluate(async label=>{
+   const plan=window.__horrrorWalk.path(label);
+   if(!plan)return {error:'target not found',snapshot:window.__horrrorWalk.snapshot()};
+   const prompt=()=>document.querySelector('#prompt');
+   const matches=()=>!prompt().classList.contains('hidden')&&prompt().textContent.includes(label);
+   const keys=['KeyW','KeyA','KeyS','KeyD'];let held=null,idx=0,frames=0,last=performance.now();
+   function release(){if(held)window.dispatchEvent(new KeyboardEvent('keyup',{code:held,bubbles:true}));held=null;}
+   function setKey(code){if(code===held)return;release();if(code){held=code;window.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));}}
+   return await new Promise(resolve=>{
+    function tick(){
+     const p=window.__horrrorWalk.snapshot();
+     if(matches()){release();resolve({ok:true,snapshot:p,frames});return;}
+     if(p.state!=='playing'){release();resolve({error:'game stopped',snapshot:p});return;}
+     if(performance.now()-last>100000){release();resolve({error:'path timeout',snapshot:p,idx,pathLength:plan.path.length,prompt:prompt().textContent});return;}
+     while(idx<plan.path.length && Math.hypot(plan.path[idx].x-p.x,plan.path[idx].z-p.z)<.15)idx++;
+     if(idx>=plan.path.length){release();resolve({error:'path exhausted before prompt',snapshot:p,target:plan.target,prompt:prompt().textContent});return;}
+     const next=plan.path[idx],dx=next.x-p.x,dz=next.z-p.z;
+     const code=Math.abs(dx)>Math.abs(dz)?(dx>0?'KeyD':'KeyA'):(dz>0?'KeyS':'KeyW');
+     setKey(code);frames++;requestAnimationFrame(tick);
+    }
+    tick();
+   });
+  },label);
+  assert.ok(result.ok,`${label}: ${JSON.stringify(result)}`);
+  await page.keyboard.press('KeyE');
+ }
+ await walkTo('Взять синий ключ');
+ await page.locator('#objective-text').filter({hasText:'синюю дверь'}).waitFor();
+ await walkTo('Синяя дверь в северное крыло');
+ await page.locator('#objective-text').filter({hasText:'предохранитель'}).waitFor();
+ // The library door has the generic label and is the left one. Walking toward
+ // the fuse first reaches it naturally; an explicit named path avoids teleporting.
+ await walkTo('Открыть / закрыть дверь');
+ await walkTo('Взять предохранитель');
+ await walkTo('Электрощит: вставить предохранитель');
+ await page.locator('#objective-text').filter({hasText:'второй этаж'}).waitFor();
+ await walkTo('Подняться по лестнице на 2-й этаж');
+ await page.locator('#pages-count').filter({hasText:'Этаж 2'}).waitFor();
+ await walkTo('Взять красный ключ');
+ await walkTo('Кабинет — красный замок');
+ await walkTo('Взять ключ от выхода');
+ await walkTo('Спуститься по лестнице на 1-й этаж');
+ await walkTo('Парадная дверь (заперта)');
+ await page.locator('#win:not(.hidden)').waitFor();
+ assert.deepEqual(errors,[]);
+ console.log('Main quest completed on foot with keyboard events, no checkpoint repositioning.');
+} catch(e){console.error('::error::'+String(e.stack||e).replaceAll('\n','%0A'));process.exitCode=1;}
+finally{await browser?.close();server.kill();}

@@ -1368,6 +1368,21 @@ function updateMonster(dt) {
   if (limbs) limbs.forEach((limb, i) => { limb.rotation.x = Math.sin(monster.sway + (i % 2 ? Math.PI : 0)) * .28; });
 }
 
+// Read-only diagnostics exist only in the dedicated browser test build. The
+// walkthrough drives the same keyboard handlers as a player; no teleport or
+// state mutation is exposed here or in production builds.
+if(import.meta.env.MODE==='browser-test') {
+  window.__horrrorWalk=Object.freeze({
+    snapshot:()=>({x:player.pos.x,z:player.pos.z,floor:player.floor,yaw:player.yaw,state,objective:$('objective-text').textContent}),
+    path:(label)=>{
+      const item=world.interactables.find(i=>(i.floor||0)===player.floor && i.label===label && !(i.group&&i.taken));
+      if(!item) return null;
+      const result=navigationFor(player.floor).search(player.pos,item.pos);
+      return {path:result.path,target:{x:item.pos.x,z:item.pos.z},radius:item.radius};
+    },
+  });
+}
+
 // ---------- мерцание ламп ----------
 function updateFlicker(t) {
   for (const f of world.flickerLights) {
