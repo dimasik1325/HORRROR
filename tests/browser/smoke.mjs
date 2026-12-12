@@ -94,6 +94,16 @@ try {
     await page.locator('#prompt').filter({hasText:label}).waitFor({timeout:15000});
     await page.keyboard.press('KeyE');
   }
+  // Map can track optional quests without altering the main quest.
+  await page.keyboard.press('KeyM');
+  await page.locator('#map-screen:not(.hidden)').waitFor();
+  await page.locator('#map-goal').selectOption('workshop');
+  await page.locator('#map-goal-status').filter({hasText:'Спуститься в подвал'}).waitFor();
+  await page.locator('#map-goal').selectOption('garage');
+  await page.locator('#map-goal-status').filter({hasText:'Свеча зажигания'}).waitFor();
+  await page.locator('#map-goal').selectOption('main');
+  await page.locator('#btn-map-back').click();
+  await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   // Visit the new optional spaces using their actual transition interactions.
   await interactWith(3.6,2.1,'Спуститься в подвал');
   await page.locator('#pages-count').filter({hasText:'Подвал и мастерская'}).waitFor();

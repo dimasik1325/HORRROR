@@ -1,0 +1,30 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {optionalGoal,routeForOptional} from '../src/quest-routing.js';
+import {newGarageState} from '../src/garage-quest.js';
+import {newWorkshopState} from '../src/workshop-puzzle.js';
+
+const context=(floor,more={})=>({floor,powerOn:true,mainMarker:[7,-4.5],garage:newGarageState(),workshop:newWorkshopState(),...more});
+test('workshop route follows every stage and handles completion',()=>{
+  let c=context(0); assert.match(routeForOptional('workshop',c).label,/подвал/i);
+  c=context(2); assert.match(routeForOptional('workshop',c).label,/записк/i);
+  c.workshop={clue:true,progress:0,claimed:false}; assert.match(optionalGoal('workshop',c).label,/Жёлтый/);
+  c.workshop.progress=1; assert.match(optionalGoal('workshop',c).label,/Синий/);
+  c.workshop.progress=2; assert.match(optionalGoal('workshop',c).label,/Красный/);
+  c.workshop.progress=3; assert.match(optionalGoal('workshop',c).label,/тайник/i);
+  c.workshop.claimed=true; assert.ok(routeForOptional('workshop',c).complete);
+});
+test('garage routes between floors, respects locked stairs and follows saved progress',()=>{
+  let c=context(0); assert.match(routeForOptional('garage',c).label,/подвал/i);
+  c=context(2); assert.match(routeForOptional('garage',c).label,/Свеча/);
+  c.garage.parts=['garage-spark']; assert.match(routeForOptional('garage',c).label,/прихожую/i);
+  c=context(0,{powerOn:false,garage:{parts:['garage-spark'],inspected:true,repaired:false}});
+  const blocked=routeForOptional('garage',c); assert.match(blocked.label,/питание/); assert.deepEqual([blocked.x,blocked.z],[7,-4.5]);
+  c.powerOn=true; assert.match(routeForOptional('garage',c).label,/второй этаж/i);
+  c.floor=1; assert.match(routeForOptional('garage',c).label,/чердак/i);
+  c.floor=3; assert.match(routeForOptional('garage',c).label,/Ключ от машины/);
+  c.garage.parts.push('garage-key'); assert.match(routeForOptional('garage',c).label,/второй этаж/i);
+  c.floor=4; assert.match(routeForOptional('garage',c).label,/топлива/i);
+  c.garage.parts.push('garage-fuel'); assert.match(routeForOptional('garage',c).label,/Подготовить/);
+  c.garage.repaired=true; assert.match(routeForOptional('garage',c).label,/Уехать/);
+});

@@ -1,0 +1,53 @@
+import { PORTALS } from './extra-areas.js';
+import { GARAGE_PARTS, GARAGE_PANEL } from './garage-quest.js';
+import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
+
+// Only the next action is marked. Map routes stay on the player's current
+// collision layer, so crossing a floor always points to the relevant transfer.
+const STAIRS = {0:{x:1.1,z:6.1},1:{x:1.1,z:1.3}};
+const TRANSITIONS = [
+  ...PORTALS.map(p=>({from:p.from,to:p.to,x:p.x,z:p.z,label:p.label})),
+  {from:0,to:1,...STAIRS[0],label:'Подняться на второй этаж'},
+  {from:1,to:0,...STAIRS[1],label:'Спуститься на первый этаж'},
+];
+function nextTransition(from,to) {
+  const queue=[{floor:from,first:null}], visited=new Set([from]);
+  for(let i=0;i<queue.length;i++) {
+    const current=queue[i];
+    for(const edge of TRANSITIONS.filter(e=>e.from===current.floor)) {
+      if(visited.has(edge.to)) continue;
+      const first=current.first || edge;
+      if(edge.to===to) return first;
+      visited.add(edge.to); queue.push({floor:edge.to,first});
+    }
+  }
+  return null;
+}
+export function optionalGoal(kind,{garage,workshop}) {
+  if(kind==='workshop') {
+    if(workshop.claimed) return {complete:true,label:'Тайник мастерской уже открыт.'};
+    let object;
+    if(!workshop.clue) object=WORKSHOP_OBJECTS.find(item=>item.kind==='workshopClue');
+    else if(workshop.progress<3) object=WORKSHOP_OBJECTS.find(item=>item.color===WORKSHOP_ORDER[workshop.progress]);
+    else object=WORKSHOP_OBJECTS.find(item=>item.kind==='workshopCache');
+    return {floor:2,x:object.x,z:object.z,label:object.label};
+  }
+  if(kind==='garage') {
+    const part=GARAGE_PARTS.find(item=>!garage.parts.includes(item.id));
+    if(part) return {floor:part.floor,x:part.x,z:part.z,label:`Найти: ${part.name}`};
+    return {...GARAGE_PANEL,label:garage.repaired?'Уехать на машине':'Подготовить машину'};
+  }
+  return null;
+}
+export function routeForOptional(kind,context) {
+  const goal=optionalGoal(kind,context);
+  if(!goal || goal.complete) return goal;
+  const {floor,powerOn,mainMarker}=context;
+  if(goal.floor===floor) return {x:goal.x,z:goal.z,label:goal.label};
+  const edge=nextTransition(floor,goal.floor);
+  if(!edge) return {complete:true,label:'Маршрут недоступен.'};
+  if(edge.from===0 && edge.to===1 && !powerOn) {
+    return {x:mainMarker[0],z:mainMarker[1],label:'Сначала восстанови питание, чтобы попасть на второй этаж.'};
+  }
+  return {x:edge.x,z:edge.z,label:`${edge.label} → ${goal.label}`};
+}

@@ -12,6 +12,7 @@ import { MAX_DISTRACTIONS, DISTRACTION_DURATION, DISTRACTION_COOLDOWN, distracti
 import { AREA_NAMES, PORTALS, RECORDINGS, buildExtraAreas } from './extra-areas.js';
 import { MEMENTOS } from './mementos.js';
 import { applySupply } from './supplies.js';
+import { routeForOptional } from './quest-routing.js';
 import { newGarageState, collectGaragePart, missingGarageParts, inspectGarage } from './garage-quest.js';
 import { WORKSHOP_CLUE, newWorkshopState, readWorkshopClue, pullWorkshopSwitch, claimWorkshopReward, flashlightDrainRate } from './workshop-puzzle.js';
 import { INVENTORY_CAPACITY, difficultyConfig, addBattery, useBattery } from './gameplay.js';
@@ -782,6 +783,9 @@ $('memory-area').addEventListener('change',renderMemories);
 $('btn-journal-back').addEventListener('click', () => { stopRecording(); hide('journal'); resumeGame(); });
 function openMap() {
   state = GameState.PAUSED; document.exitPointerLock?.(); audio.stopHeartbeat();
+  renderMap(); showOnly('map-screen');
+}
+function renderMap() {
   const c = $('map-canvas'), g = c.getContext('2d');
   const x = v => 25 + (v + 11) * 25, z = v => 25 + (v + 16) * 25;
   g.fillStyle = '#171512'; g.fillRect(0, 0, c.width, c.height);
@@ -807,6 +811,11 @@ function openMap() {
   else if (!doorUnlocked) marker = player.floor === 1 ? [7,-12] : [1.1,6.1];
   else marker = player.floor === 0 ? [0,7.2] : [1.1,1.3];
   if (player.floor >= 2) { const exit=PORTALS.find(p=>p.from===player.floor); marker=[exit.x,exit.z]; }
+  const selected=$('map-goal').value;
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop});
+  $('map-goal-status').textContent=optional ? optional.label : 'Основная цель: '+$('objective-text').textContent;
+  if(optional && !optional.complete) marker=[optional.x,optional.z];
+  if(optional?.complete) marker=null;
   // Route treats doors that the player can unlock as passable and points to
   // the first objective; the player still has to interact with each door.
   const doorsByCollider = new Map(world.doors.map(d => [d.collider,d]));
@@ -814,7 +823,9 @@ function openMap() {
     const door = doorsByCollider.get(c);
     return door && (!door.lock || inventory.has(door.lock + 'Key')) ? {...c, disabled:true} : c;
   });
-  const route = new NavigationGrid(routeColliders, player.floor).search(player.pos, {x:marker[0],z:marker[1]}).path;
+  const routeResult = marker ? new NavigationGrid(routeColliders, player.floor).search(player.pos, {x:marker[0],z:marker[1]}) : null;
+  const route=routeResult?.path || [];
+  if(routeResult && !routeResult.reached) $('map-goal-status').textContent+=' Маршрут показан до ближайшей доступной точки.';
   if (route.length) {
     g.strokeStyle = '#9fc3bc'; g.lineWidth = 3; g.setLineDash([5,5]); g.beginPath(); g.moveTo(x(player.pos.x), z(player.pos.z));
     for (const point of route) g.lineTo(x(point.x), z(point.z));
@@ -830,11 +841,11 @@ function openMap() {
     g.beginPath(); g.moveTo(x(portal.x),z(portal.z)-7); g.lineTo(x(portal.x)+7,z(portal.z));
     g.lineTo(x(portal.x),z(portal.z)+7); g.lineTo(x(portal.x)-7,z(portal.z)); g.closePath(); g.stroke();
   }
-  g.fillStyle = '#f5c74e'; g.beginPath(); g.arc(x(marker[0]), z(marker[1]), 8, 0, Math.PI*2); g.fill();
+  if(marker) { g.fillStyle = '#f5c74e'; g.beginPath(); g.arc(x(marker[0]), z(marker[1]), 8, 0, Math.PI*2); g.fill(); }
   g.fillStyle = '#fff'; g.beginPath(); g.arc(x(player.pos.x), z(player.pos.z), 7, 0, Math.PI*2); g.fill();
   g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(x(player.pos.x), z(player.pos.z)); g.lineTo(x(player.pos.x-Math.sin(player.yaw)*.65), z(player.pos.z-Math.cos(player.yaw)*.65)); g.stroke();
-  showOnly('map-screen');
 }
+$('map-goal').addEventListener('change',renderMap);
 $('btn-map-back').addEventListener('click', () => { hide('map-screen'); resumeGame(); });
 
 
