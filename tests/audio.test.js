@@ -13,3 +13,11 @@ test('master, effects and music use independent gain stages',()=>{
   assert.equal(audio.musicGain.gain.value,.4*.07);audio.setVolume(.2);assert.equal(audio.master.gain.value,.2);
  } finally {globalThis.window=previous;}
 });
+
+test('tunnel drip uses effects bus and stops its oscillator',()=>{
+ const calls=[];const param={setValueAtTime:(...v)=>calls.push(['set',...v]),exponentialRampToValueAtTime:(...v)=>calls.push(['ramp',...v])};
+ const node={frequency:param,connect:()=>{},start:t=>calls.push(['start',t]),stop:t=>calls.push(['stop',t])};
+ const gain={gain:param,connect:target=>calls.push(['connect',target])};const bus={};
+ const audio=new HorrorAudio();audio.ctx={currentTime:2,createOscillator:()=>node,createGain:()=>gain};audio.effectsGain=bus;
+ audio.tunnelDrip();assert.ok(calls.some(v=>v[0]==='connect'&&v[1]===bus));assert.ok(calls.some(v=>v[0]==='stop'&&v[1]>2));
+});

@@ -84,6 +84,7 @@ try {
  await page.locator('#prompt').filter({hasText:'Спуститься в старый ход'}).waitFor();await page.keyboard.press('KeyE');
  await page.locator('#pages-count').filter({hasText:'Старый ход'}).waitFor();
  await walkTo('Повернуть колесо решётки');
+ await page.locator('#alarm-status').waitFor({state:'hidden',timeout:90000});
  // Save and reload on the tunnel layer, then continue from the actual wheel.
  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
  await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();

@@ -211,3 +211,12 @@ test('tunnel story notes, battery and hiding place are accessible before opening
   for(const other of world.interactables.filter(v=>(v.floor||0)===5&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
  }
 });
+
+test('tunnel tripwires can be approached and disarmed without touching their trigger radius',()=>{
+ const {world,extras}=makeWorld();assert.equal(extras.wires.length,2);
+ const grid=new NavigationGrid(world.colliders,5),reachable=grid.search({x:0,z:5.5},{x:0,z:5.5},true).cells.map(id=>grid.toPosition(id));
+ for(const wire of extras.wires){
+  assert.ok(reachable.some(p=>{const d=Math.hypot(p.x-wire.pos.x,p.z-wire.pos.z);return d>.8&&d<wire.radius-.05;}),`${wire.id} cannot be disarmed`);
+  for(const other of world.interactables.filter(v=>(v.floor||0)===5&&v!==wire)) assert.ok(wire.pos.distanceTo(other.pos)>2,`${wire.id} masks ${other.id}`);
+ }
+});

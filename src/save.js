@@ -12,6 +12,7 @@ import { DIFFICULTIES } from './gameplay.js';
 import { MEMENTOS } from './mementos.js';
 import { SUPPLIES } from './supplies.js';
 import { validWorkshopState } from './workshop-puzzle.js';
+import { validWires } from './tripwires.js';
 import { validTunnelNotes } from './tunnel-notes.js';
 import { validNursery, batteryCapacity } from './nursery.js';
 import { validFlashDevice } from './flash-device.js';
@@ -52,6 +53,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.batteries !== undefined && (!Number.isInteger(data.batteries) || data.batteries < 0 || data.batteries > batteryCapacity(data.nursery))) return null;
     if (data.collectedExtras !== undefined && !list(data.collectedExtras,new Set([...RECORDINGS,...BATTERIES,...SUPPLIES].map(v=>v.id)))) return null;
     if (data.usedRadios !== undefined && !validUsedRadios(data.usedRadios)) return null;
+    if (data.wires !== undefined && (!validWires(data.wires) || ((data.wires.disabled.length || data.wires.tripped.length) && !data.secret?.open))) return null;
     if (data.tunnelNotes !== undefined && (!validTunnelNotes(data.tunnelNotes) || (data.tunnelNotes.length && !data.secret?.open))) return null;
     if (data.nursery !== undefined && !validNursery(data.nursery)) return null;
     if (data.flashDevice !== undefined && !validFlashDevice(data.flashDevice)) return null;

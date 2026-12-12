@@ -426,6 +426,15 @@ try {
   await page.keyboard.press('KeyE');await page.locator('#pages-count').filter({hasText:'Подвал'}).waitFor();
   await interactWith(-9,-8,'Спуститься в старый ход');
   await page.locator('#pages-count').filter({hasText:'Старый ход'}).waitFor();
+  await interactWith(0,2,'Обезвредить сигнальную растяжку');
+  await page.getByText(/Растяжка обезврежена/).waitFor();
+  await checkpointAt(3,-5);await page.keyboard.down('KeyW');
+  await page.getByText(/Растяжка сработала/).waitFor({timeout:30000});await page.keyboard.up('KeyW');
+  await page.locator('#alarm-status:not(.hidden)').waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.getByText('Подожди, пока звонок растяжки не затихнет.').waitFor();
+  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#alarm-status').waitFor({state:'hidden',timeout:90000});
   await interactWith(4,2,'Прочитать: Записка у люка');
   await page.getByText(/Не верь тому, кто зовёт/).waitFor();
   await interactWith(8,-2,'Спрятаться в шкафу');
@@ -435,7 +444,7 @@ try {
   await page.getByText(/Решётка старого хода поднялась/).waitFor();
   await interactWith(0,-14.5,'Выйти из старого хода');
   const gateSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
-  assert.equal(gateSave.secret.gate,true);assert.equal(gateSave.player.floor,5);assert.deepEqual(gateSave.tunnelNotes,['tunnel-note-entry']);
+  assert.equal(gateSave.secret.gate,true);assert.equal(gateSave.player.floor,5);assert.deepEqual(gateSave.tunnelNotes,['tunnel-note-entry']);assert.deepEqual(gateSave.wires,{disabled:['wire-entry'],tripped:['wire-bend']});
   await page.locator('#win:not(.hidden)').waitFor();
   await page.locator('#win-text').filter({hasText:'старый ход'}).waitFor();
   await page.locator('#btn-win-menu').click();

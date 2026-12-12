@@ -4,6 +4,7 @@ import { SUPPLIES } from './supplies.js';
 import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
 import { GARAGE_PARTS, GARAGE_PANEL } from './garage-quest.js';
 import { RADIOS } from './radios.js';
+import { WIRES } from './tripwires.js';
 import { TUNNEL_NOTES } from './tunnel-notes.js';
 import { NURSERY_NOTES, NURSERY_CHEST } from './nursery.js';
 import { FLASH_PARTS, FLASH_BENCH } from './flash-device.js';
@@ -282,6 +283,14 @@ export function buildExtraAreas(scene, world) {
     world.interactables.push(item); return item;
   });
   function updateBoards(state){for(const item of boards){item.taken=state.collected.includes(item.id);item.group.visible=!item.taken;}}
+  const wires=WIRES.map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,.06,spec.z);tunnel.add(group);
+    const cable=new THREE.Mesh(new THREE.BoxGeometry(1.35,.06,.08),materials.blue);group.add(cable);
+    const marker=new THREE.Mesh(new THREE.SphereGeometry(.09,8,6),new THREE.MeshStandardMaterial({color:0xe6b65c,emissive:0x88520a}));marker.position.set(.62,.08,0);group.add(marker);
+    const item={...spec,kind:'tripwire',label:'Обезвредить сигнальную растяжку',pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.5,group,marker};
+    world.interactables.push(item);return item;
+  });
+  function updateWires(state){for(const item of wires){const spent=state.disabled.includes(item.id)||state.tripped.includes(item.id);item.group.visible=!spent;item.taken=spent;}}
   const tunnelNotes=TUNNEL_NOTES.map(spec=>{
     const group=new THREE.Group();group.position.set(spec.x,.55,spec.z);tunnel.add(group);
     const paper=new THREE.Mesh(new THREE.BoxGeometry(.4,.04,.3),materials.glow);group.add(paper);
@@ -346,5 +355,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,boards,updateBoards,flashObjects,updateFlash,nurseryObjects,updateNursery};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,nurseryObjects,updateNursery};
 }

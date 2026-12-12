@@ -159,3 +159,9 @@ test('tunnel notes are validated and cannot precede opening the hatch',()=>{
  d.secret={clue:true,open:true};d.pump={valve:true,drained:true};d.attic={clue:true,discs:[1,2,3],solved:true};d.inventory=['blueKey','fuse'];d.powerOn=true;
  assert.deepEqual(parse(d),d);d.tunnelNotes=['tunnel-note-entry','tunnel-note-entry'];assert.equal(parse(d),null);
 });
+
+test('tripwire progress is optional but requires a valid opened passage',()=>{
+ const d=sample();d.wires={disabled:['wire-entry'],tripped:['wire-bend']};assert.equal(parse(d),null);
+ d.secret={clue:true,open:true};d.pump={valve:true,drained:true};d.attic={clue:true,discs:[1,2,3],solved:true};d.inventory=['blueKey','fuse'];d.powerOn=true;
+ assert.deepEqual(parse(d),d);d.wires.tripped=['wire-entry'];assert.equal(parse(d),null);
+});

@@ -27,6 +27,7 @@ import { buildPatrolRoute, patrolCacheValid } from './patrol.js';
 import { autoSaveKey, autosaveSafe } from './autosave.js';
 import { encodeTransfer, decodeTransfer, TRANSFER_MAX_BYTES } from './save-transfer.js';
 import { DEFAULT_BINDINGS, ACTION_LABELS, ALLOWED_CODES, normalizeBindings, bindAction, keyLabel } from './controls.js';
+import { newWires, disarmWire, tripWire, WIRE_DURATION } from './tripwires.js';
 import { TUNNEL_NOTES, collectTunnelNote } from './tunnel-notes.js';
 import { NURSERY_NOTES, newNursery, readNurseryNote, unlockNursery, batteryCapacity } from './nursery.js';
 import { FLASH_PARTS, FLASH_DURATION, newFlashDevice, collectFlashPart, craftFlash, useFlash } from './flash-device.js';
@@ -76,6 +77,7 @@ let mapPins = newMapPins();
 let traps = newTrapState();
 let secret = newSecretState();
 let tunnelNotes=[];
+let wires=newWires();
 let exploration = newExploration();
 let lastExplorationCell = '';
 let trackerTimer=0;
@@ -436,11 +438,15 @@ function tryInteract() {
       doorAttack=null;$('barricade-status').classList.add('hidden');visitFloor(stats,player.floor);updateFloorVisibility();
       upperTimer=monster.floor!==player.floor?Math.max(60,difficultyConfig(settings.difficulty).follow):-1;
       $('map-goal').value='secret';updateObjective();updateTrackedGoal();audio.doorCreak();
-      showToast('Старый ход: найди колесо решётки и доберись до выхода. Можно вернуться к люку.',6500);return;
+      showToast('Старый ход: у пола видны растяжки — обезвредь их. Найди колесо решётки; можно вернуться к люку.',6500);return;
     }
     const messages={'need-clue':'Люк закрыт неизвестным механизмом. Ищи схему старого хода во дворе.', 'need-drain':'Люк затоплен. Закрой клапан и запусти насос в подвале.', 'need-melody':'Вода ушла, но замок не отвечает. Восстанови мелодию сестры на чердаке.', 'opened':'Механизм узнал мелодию. Люк открыт; нажми ещё раз, чтобы спуститься.'};
     if(result.event==='opened') { audio.doorCreak(); queueAutosave(); } else audio.doorCreak();
     showToast(messages[result.event],6500); return;
+  }
+  if(it.kind==='tripwire') {
+    wires=disarmWire(wires,it.id);extras.updateWires(wires);audio.doorCreak();queueAutosave();
+    showToast('Растяжка обезврежена: звонок не сработает.',4000);return;
   }
   if(it.kind==='tunnelNote') {
     tunnelNotes=collectTunnelNote(tunnelNotes,it.id);extras.updateTunnelNotes(tunnelNotes);audio.pickup();
@@ -651,7 +657,7 @@ function showOnly(id) {
 
 function startGame() {
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
-  tunnelDripTimer=2; tunnelNotes=[];extras.updateTunnelNotes(tunnelNotes);
+  tunnelDripTimer=2; tunnelNotes=[];extras.updateTunnelNotes(tunnelNotes); wires=newWires();extras.updateWires(wires);$('alarm-status').classList.add('hidden');
   nursery=newNursery();extras.updateNursery(nursery);$('battery-capacity').textContent=String(batteryCapacity(nursery));
   flashDevice=newFlashDevice(); updateFlashDevice(); autosavePending=0; stats=newRunStats(); mapPins=newMapPins(); barricades=newBarricades(); doorAttack=null; updateBarricades(); exploration=newExploration(); lastExplorationCell=''; $('map-goal').value='main'; traps=newTrapState(); extras.updateTraps(traps); secret=newSecretState(); extras.updateSecret(secret); $('autosave-status').textContent='';
   restoreArmed=false; clearTimeout(restoreTimer); $('restore-status').textContent=''; refreshContinueButton();
@@ -825,13 +831,13 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, tunnelNotes, barricades, flashDevice, nursery, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
 function attemptAutosave() {
   if(!autosavePending || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
-    radio:noise?.kind==='radio',monsterActive:monster.active,sameFloor:monster.floor===player.floor,
+    radio:noise?.kind==='radio'||noise?.kind==='wire',monsterActive:monster.active,sameFloor:monster.floor===player.floor,
     monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) return;
   const slot=autosavePending; autosavePending=0;
   try {
@@ -848,6 +854,7 @@ function saveCheckpoint() {
   if (doorAttack) { $('save-status').textContent = 'Подожди, пока Хранитель закончит ломать баррикаду.'; return; }
   if (monster.stunTimer>0) { $('save-status').textContent = 'Подожди, пока ловушка перестанет действовать.'; return; }
   if (noise?.kind==='radio') { $('save-status').textContent = 'Подожди, пока радио перестанет звучать.'; return; }
+  if (noise?.kind==='wire') { $('save-status').textContent = 'Подожди, пока звонок растяжки не затихнет.'; return; }
   const snapshot=createCheckpoint();
   try {
     if(settings.confirmSave && !saveGuard.confirm(activeSlot,localStorage.getItem(slotKey(activeSlot)))) {
@@ -879,6 +886,7 @@ function continueCheckpoint(saved) {
   $('map-goal').value=saved.mapGoal ?? 'main';
   secret=saved.secret ?? newSecretState(); extras.updateSecret(secret);
   tunnelNotes=saved.tunnelNotes ?? []; extras.updateTunnelNotes(tunnelNotes);
+  wires=saved.wires ?? newWires();extras.updateWires(wires);$('alarm-status').classList.add('hidden');
   traps=saved.traps ?? newTrapState(); extras.updateTraps(traps);
   mapPins=normalizeMapPins(saved.mapPins);
   stats=saved.stats ?? newRunStats(); visitFloor(stats,p.floor);
@@ -1103,6 +1111,7 @@ function openJournal() {
   $('nursery-journal').textContent=nursery.opened?'Сундук детской открыт. Можно нести четыре батарейки.':`Детская игра: найдено записок ${nursery.notes.length}/3. `+NURSERY_NOTES.map(n=>nursery.notes.includes(n.id)?`Записка ${n.order}: ${n.text}`:`Записка ${n.order} ещё не найдена (${n.area}).`).join(' ');
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
   $('barricade-journal').textContent=`Доски: ${barricades.boards} / ${MAX_BOARDS}. Баррикад на дверях: ${barricades.doors.length}. Доски можно найти в подвале, на чердаке и во дворе. У закрытой обычной двери используй ${keyLabel(bindings.barricade)}.`;
+  $('wire-journal').textContent=`Растяжки в старом ходе: обезврежено ${wires.disabled.length}, сработало ${wires.tripped.length} из 2. Подойди к видимому проводу и используй ${keyLabel(bindings.interact)}, не наступая на него.`;
   $('tunnel-journal').textContent=tunnelNotes.length?TUNNEL_NOTES.filter(n=>tunnelNotes.includes(n.id)).map(n=>`${n.title}: ${n.text}`).join(' '):'В старом ходе могут сохраниться записи отца и сестры.';
   $('secret-journal').textContent=secret.open?(secret.gate?'Решётка в старом ходе поднята. Ищи дверь наружу.':'Люк открыт в подвале. Спустись в старый ход и подними решётку.'):secret.clue?SECRET_TEXT:'Во дворе может находиться схема старого хода.';
   $('trap-journal').textContent=`Сигнальные ловушки: взведено ${traps.armed.length}, сработало ${traps.spent.length} из 3. Они задерживают Хранителя один раз; искать их можно в подвале, на чердаке и во дворе.`;
@@ -1264,6 +1273,7 @@ function updatePlayer(dt) {
       if(noise.pulse<=0) { noise.pulse=3; if(noise.floor===player.floor) audio.radioPulse(stereoPan(noise,player.pos,player.yaw)); }
     }
   }
+  $('alarm-status').classList.toggle('hidden',noise?.kind!=='wire' || noise.floor!==player.floor);
   if (projectile) {
     projectile.time += dt;
     const p=projectilePosition(projectile.start,projectile.end,projectile.time/FLIGHT_DURATION);
@@ -1314,6 +1324,12 @@ function updatePlayer(dt) {
     }
   }
 
+  const sprungWire=tripWire(wires,{floor:player.floor,position:player.pos,moving:player.moving});
+  if(sprungWire.wire){
+    wires=sprungWire.state;extras.updateWires(wires);noise={kind:'wire',x:sprungWire.wire.x,z:sprungWire.wire.z,floor:player.floor,life:WIRE_DURATION};
+    monster.pathTimer=0;audio.snare();queueAutosave();$('alarm-status').classList.remove('hidden');
+    showToast('Растяжка сработала! Звонок может привлечь Хранителя. Следующую можно обезвредить заранее.',6000);
+  }
   if(player.running && player.moving) player.stamina=Math.max(0,player.stamina-22*dt);
   else player.stamina=Math.min(100,player.stamina+staminaRecoveryRate(player.sanity,settings.stressEffects)*dt);
   if(settings.toggleSprint && player.stamina<=1 && sprintLatched){sprintLatched=false; $('sprint-status').classList.add('hidden');}
