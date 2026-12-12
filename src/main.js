@@ -11,6 +11,7 @@ import { HIDE_DURATION, HIDE_COOLDOWN, canEnterHiding, tickHiding } from './hidi
 import { MAX_DISTRACTIONS, DISTRACTION_DURATION, DISTRACTION_COOLDOWN, distractionTarget, canInvestigateNoise, FLIGHT_DURATION, projectilePosition, stereoPan } from './distraction.js';
 import { AREA_NAMES, PORTALS, RECORDINGS, buildExtraAreas } from './extra-areas.js';
 import { MEMENTOS } from './mementos.js';
+import { applySupply } from './supplies.js';
 import { INVENTORY_CAPACITY, difficultyConfig, addBattery, useBattery } from './gameplay.js';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 
@@ -301,6 +302,13 @@ function tryInteract() {
   if (it.kind === 'memory') {
     seenMemories.add(it.id); extras.markMemories(seenMemories);
     showToast(`${it.spec.title}: ${it.spec.text} (${seenMemories.size}/${MEMENTOS.length})`,6500); return;
+  }
+  if (it.kind === 'stoneSupply' || it.kind === 'calmSupply') {
+    const result=applySupply(it.kind,{stones:distractions,sanity:player.sanity},MAX_DISTRACTIONS);
+    if (!result.used) { showToast(it.kind==='stoneSupply'?'Камней достаточно; оставь этот на потом.':'Сейчас ты достаточно спокоен. Фото останется здесь.'); return; }
+    distractions=result.stones; player.sanity=result.sanity; collectedExtras.add(it.id);
+    it.taken=true; it.group.visible=false; $('distraction-count').textContent=String(distractions);
+    audio.pickup(); showToast(it.kind==='stoneSupply'?'Камень подобран. R — бросить.':'Семейное фото помогло собраться: рассудок +25.'); return;
   }
   if (it.kind === 'battery') {
     if (batteries >= INVENTORY_CAPACITY) { showToast('Инвентарь полон. Используй батарейку клавишей B.'); return; }
@@ -754,6 +762,12 @@ function openMap() {
   g.fillStyle = '#94c4a7';
   for (const place of world.interactables) if (place.id === 'hide' && (place.floor || 0) === player.floor) {
     g.fillRect(x(place.pos.x)-4,z(place.pos.z)-4,8,8);
+  }
+  // Portal markers distinguish floor transfers from the main objective.
+  g.strokeStyle = '#7fbdd5'; g.lineWidth = 2;
+  for (const portal of PORTALS.filter(p=>p.from===player.floor)) {
+    g.beginPath(); g.moveTo(x(portal.x),z(portal.z)-7); g.lineTo(x(portal.x)+7,z(portal.z));
+    g.lineTo(x(portal.x),z(portal.z)+7); g.lineTo(x(portal.x)-7,z(portal.z)); g.closePath(); g.stroke();
   }
   g.fillStyle = '#f5c74e'; g.beginPath(); g.arc(x(marker[0]), z(marker[1]), 8, 0, Math.PI*2); g.fill();
   g.fillStyle = '#fff'; g.beginPath(); g.arc(x(player.pos.x), z(player.pos.z), 7, 0, Math.PI*2); g.fill();

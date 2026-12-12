@@ -63,3 +63,16 @@ test('all fifty memories are unique, reachable and away from other interactions'
     }
   }
 });
+
+test('optional supplies are reachable from the entrance to each extra area',()=>{
+  const {world}=makeWorld();
+  const supplies=world.interactables.filter(i=>i.kind==='stoneSupply'||i.kind==='calmSupply');
+  assert.equal(supplies.length,6);
+  for(const floor of [2,3,4]) {
+    const entry=PORTALS.find(p=>p.to===floor), start={x:entry.destX,z:entry.destZ};
+    const grid=new NavigationGrid(world.colliders,floor), reachable=new Set(grid.search(start,start,true).cells);
+    for(const item of supplies.filter(i=>i.floor===floor)) {
+      const [x,z]=grid.toCell(item.pos); assert.ok(reachable.has(grid.id(x,z)),item.id);
+    }
+  }
+});

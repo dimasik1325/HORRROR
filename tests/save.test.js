@@ -33,3 +33,9 @@ test('memory progress is optional, validated and round-trips',()=>{
   d.seenMemories=['not-a-memory']; assert.equal(parse(d),null);
   delete d.seenMemories; assert.deepEqual(parse(d),d);
 });
+
+test('supply collection saves and rejects duplicates',()=>{
+  const d=sample(); d.collectedExtras=['stone-basement','photo-attic'];
+  assert.deepEqual(parse(d),d);
+  d.collectedExtras.push('stone-basement'); assert.equal(parse(d),null);
+});

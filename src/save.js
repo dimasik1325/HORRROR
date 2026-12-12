@@ -4,6 +4,7 @@ export const SAVE_KEY = 'horrror-checkpoint-v1';
 import { MAX_DISTRACTIONS } from './distraction.js';
 import { INVENTORY_CAPACITY, DIFFICULTIES } from './gameplay.js';
 import { MEMENTOS } from './mementos.js';
+import { SUPPLIES } from './supplies.js';
 import { RECORDINGS, BATTERIES } from './extra-areas.js';
 const items = new Set(['blueKey','fuse','redKey','exitKey']);
 const scares = new Set(['shadow','static','face','upstairs']);
@@ -27,7 +28,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.distractions !== undefined && (!Number.isInteger(data.distractions) || data.distractions < 0 || data.distractions > MAX_DISTRACTIONS)) return null;
     if (data.backDoorOpen !== undefined && typeof data.backDoorOpen !== 'boolean') return null;
     if (data.batteries !== undefined && (!Number.isInteger(data.batteries) || data.batteries < 0 || data.batteries > INVENTORY_CAPACITY)) return null;
-    if (data.collectedExtras !== undefined && !list(data.collectedExtras,new Set([...RECORDINGS,...BATTERIES].map(v=>v.id)))) return null;
+    if (data.collectedExtras !== undefined && !list(data.collectedExtras,new Set([...RECORDINGS,...BATTERIES,...SUPPLIES].map(v=>v.id)))) return null;
     if (data.seenMemories !== undefined && !list(data.seenMemories,new Set(MEMENTOS.map(v=>v.id)))) return null;
     if (data.difficulty !== undefined && !Object.hasOwn(DIFFICULTIES,data.difficulty)) return null;
     if ((data.powerOn && !data.inventory.includes('fuse')) ||

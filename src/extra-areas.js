@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MEMENTOS } from './mementos.js';
+import { SUPPLIES } from './supplies.js';
 
 // Additional spaces use separate collision/render layers. Transfers are
 // explicit interactions, like the existing staircase, not physical slopes.
@@ -113,16 +114,25 @@ export function buildExtraAreas(scene, world) {
     world.interactables.push(entry);
   }
   // Shared geometry and materials keep the fifty optional details inexpensive.
-  const memoryGeometry=new THREE.BoxGeometry(.28,.10,.20);
+  const memoryGeometries=[new THREE.BoxGeometry(.28,.10,.20),new THREE.CylinderGeometry(.11,.11,.08,12),new THREE.BoxGeometry(.24,.04,.30),new THREE.SphereGeometry(.12,10,7)];
   const memoryNew=new THREE.MeshStandardMaterial({color:0xb99c6c,emissive:0x594a2b,roughness:.8});
   const memorySeen=new THREE.MeshStandardMaterial({color:0x6d6759,roughness:.9});
   const memories=MEMENTOS.map((spec,index)=>{
-    const mesh=new THREE.Mesh(memoryGeometry,memoryNew);
+    const mesh=new THREE.Mesh(memoryGeometries[index % memoryGeometries.length],memoryNew);
     mesh.position.set(spec.x,.12,spec.z); mesh.rotation.y=(index%4)*Math.PI/4;
     groups.get(spec.floor).add(mesh);
     const item={id:spec.id,kind:'memory',label:'Осмотреть: '+spec.title,pos:new THREE.Vector3(spec.x,0,spec.z),radius:.9,floor:spec.floor,mesh,spec};
     world.interactables.push(item); return item;
   });
+  const stoneGeo=new THREE.DodecahedronGeometry(.14,0), photoGeo=new THREE.BoxGeometry(.3,.025,.22);
+  const stoneMat=new THREE.MeshStandardMaterial({color:0x929189,roughness:1});
+  const photoMat=new THREE.MeshStandardMaterial({color:0xe7d5ae,emissive:0x5d4c2f,roughness:.9});
+  for(const spec of SUPPLIES) {
+    const group=new THREE.Group(); group.position.set(spec.x,.16,spec.z); groups.get(spec.floor).add(group);
+    group.add(new THREE.Mesh(spec.kind==='stoneSupply'?stoneGeo:photoGeo,spec.kind==='stoneSupply'?stoneMat:photoMat));
+    const item={id:spec.id,kind:spec.kind,label:spec.kind==='stoneSupply'?'Подобрать камень':'Взглянуть на семейное фото',pos:new THREE.Vector3(spec.x,0,spec.z),radius:1,floor:spec.floor,group,taken:false};
+    world.interactables.push(item); pickups.push(item);
+  }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
   return {groups,pickups,memories,markMemories};
 }
