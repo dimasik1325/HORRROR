@@ -16,7 +16,15 @@ try {
   const errors=[]; page.on('pageerror',error=>{ errors.push(error.message); console.error('::error::Browser exception: ' + error.message); });
   await page.goto('http://127.0.0.1:5189/',{waitUntil:'domcontentloaded'});
   await page.locator('#menu:not(.hidden)').waitFor({timeout:45000});
+  // Corrupt local preferences must not break startup or poison renderer settings.
+  await page.evaluate(()=>localStorage.setItem('horrror-settings',JSON.stringify({renderScale:'bad',quality:'invalid',volume:-4,bob:'no'})));
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('#menu:not(.hidden)').waitFor({timeout:45000});
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-settings')).renderScale),.85);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-settings')).volume),0);
   await page.locator('#btn-settings').click();
+  await page.locator('#setting-compass').uncheck();await page.locator('#setting-compass').check();
+  await page.locator('#setting-volume').fill('0.55');
   await page.locator('#setting-quality').selectOption('low');
   assert.equal(await page.locator('#setting-renderScale').inputValue(),'0.65');
   await page.locator('#setting-showFPS').check();

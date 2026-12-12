@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { buildWorld, updateTV } from './world.js';
 import { HorrorAudio } from './audio.js';
 import { NavigationGrid } from './navigation.js';
+import { compassDirection } from './compass.js';
+import { DEFAULT_SETTINGS, normalizeSettings } from './settings.js';
+import { mapRouteColliders } from './map-route.js';
 import { AdaptiveScale } from './adaptive-scale.js';
 import { FramePacer } from './frame-pacer.js';
 import { slotKey, backupKey, writeWithBackup, restoreBackup, parseCheckpoint } from './save.js';
@@ -48,9 +51,9 @@ const $ = (id) => document.getElementById(id);
 const GameState = { MENU: 'menu', PLAYING: 'playing', PAUSED: 'paused', DEAD: 'dead', WIN: 'win' };
 let state = GameState.MENU;
 let quality = 'high';
-const defaults = { difficulty:'normal', scareLevel:'normal', quality:'medium', renderScale:.85, adaptiveScale:false, mapFog:false, stressEffects:true, shadows:'off', distance:38, brightness:1.2, fpsCap:0, showFPS:true, soundCaptions:false, grain:false, bob:true, invertY:false, volume:.55, music:.35, sensitivity:.0022, fov:72 };
-let settings = { ...defaults };
-try { const saved = JSON.parse(localStorage.getItem('horrror-settings') || '{}'); settings = { ...settings, ...saved }; if (!('renderScale' in saved)) settings.quality = 'medium'; } catch { /* defaults */ }
+const defaults = DEFAULT_SETTINGS;
+let settings = {...defaults};
+try { settings=normalizeSettings(JSON.parse(localStorage.getItem('horrror-settings') || '{}')); } catch { /* defaults */ }
 let settingsReturn = 'menu';
 let bindings={...DEFAULT_BINDINGS};
 try { bindings=normalizeBindings(JSON.parse(localStorage.getItem('horrror-controls') || 'null')); } catch { /* defaults */ }
@@ -920,6 +923,7 @@ function applySettings() {
   audio.setVolume(Number(settings.volume)); audio.setMusicVolume(Number(settings.music));
   $('grain').style.display = settings.grain ? '' : 'none';
   $('fps-counter').style.display = settings.showFPS ? '' : 'none';
+  $('compass').classList.toggle('hidden',!settings.compass);
   $('map-discovery').checked=Boolean(settings.mapFog);
   if(!settings.soundCaptions) $('sound-caption').classList.add('hidden');
   if(settings.scareLevel==='off') $('event-scare').classList.add('hidden');
@@ -1120,14 +1124,10 @@ function renderMap() {
   $('map-pin-status').textContent=pin?`Отметка: X ${pin.x.toFixed(2)}, Z ${pin.z.toFixed(2)}. Сохрани игру, чтобы не потерять её.`:'Отметки на текущем этаже нет.';
   // Route treats doors that the player can unlock as passable and points to
   // the first objective; the player still has to interact with each door.
-  const doorsByCollider = new Map(world.doors.map(d => [d.collider,d]));
-  const routeColliders = world.colliders.map(c => {
-    const door = doorsByCollider.get(c);
-    return door && (!door.lock || inventory.has(door.lock + 'Key')) ? {...c, disabled:true} : c;
-  });
+  const routeColliders=mapRouteColliders(world.colliders,world.doors,inventory,barricades);
   const routeResult = marker ? new NavigationGrid(routeColliders, player.floor).search(player.pos, {x:marker[0],z:marker[1]}) : null;
   const route=routeResult?.path || [];
-  if(routeResult && !routeResult.reached) $('map-goal-status').textContent+=' Маршрут показан до ближайшей доступной точки.';
+  if(routeResult && !routeResult.reached) $('map-goal-status').textContent+=' Маршрут показан до ближайшей доступной точки; проверь замки и баррикады.';
   if (route.length) {
     g.strokeStyle = '#9fc3bc'; g.lineWidth = 3; g.setLineDash([5,5]); g.beginPath(); g.moveTo(x(player.pos.x), z(player.pos.z));
     for (const point of route) g.lineTo(x(point.x), z(point.z));
@@ -1177,12 +1177,15 @@ $('map-discovery').addEventListener('change',e=>{settings.mapFog=e.target.checke
 $('btn-map-back').addEventListener('click', () => { hide('map-screen'); resumeGame(); });
 
 
+// Reuse per-frame temporaries to avoid allocating vectors in the hot loop.
+const frameForward=new THREE.Vector3(), frameRight=new THREE.Vector3(), frameMove=new THREE.Vector3();
+const frameLightDirection=new THREE.Vector3(), frameMonsterTarget=new THREE.Vector3(), frameMonsterDirection=new THREE.Vector3();
 // ---------- обновление игрока ----------
 function updatePlayer(dt) {
   stats.seconds+=dt; visitFloor(stats,player.floor);
   const cell=explorationCell(player.pos), key=cell?`${player.floor}:${cell.x}:${cell.z}`:'';
   if(key && key!==lastExplorationCell){revealArea(exploration,player.floor,player.pos);lastExplorationCell=key;}
-  trackerTimer-=dt; if(trackerTimer<=0){trackerTimer=.5;updateTrackedGoal();}
+  trackerTimer-=dt; if(trackerTimer<=0){trackerTimer=.5;updateTrackedGoal(); if(settings.compass) $('compass').textContent=`НАПРАВЛЕНИЕ: ${compassDirection(player.yaw)}`;}
   distractionCooldown = Math.max(0, distractionCooldown - dt);
   if (noise) {
     noise.life -= dt;
@@ -1216,9 +1219,9 @@ function updatePlayer(dt) {
 
   speed *= movementWaterMultiplier(player.floor,player.pos,pump);
 
-  const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-  const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
-  const move = new THREE.Vector3();
+  const fwd = frameForward.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+  const right = frameRight.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+  const move = frameMove.set(0,0,0);
   if (keys['KeyW'] || keys['ArrowUp']) move.add(fwd);
   if (keys['KeyS'] || keys['ArrowDown']) move.sub(fwd);
   if (keys['KeyD'] || keys['ArrowRight']) move.add(right);
@@ -1254,7 +1257,7 @@ function updatePlayer(dt) {
 
   // фонарь
   flashlight.position.copy(camera.position);
-  const dir = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation);
+  const dir = frameLightDirection.set(0, 0, -1).applyEuler(camera.rotation);
   flashlight.target.position.copy(camera.position).add(dir.multiplyScalar(10));
   if (player.flashlightOn) {
     player.battery = Math.max(0, player.battery - flashlightDrainRate(workshop) * dt);
@@ -1390,11 +1393,10 @@ function updateMonster(dt) {
     }
   }
   if(!attacking && doorAttack){doorAttack=null; $('barricade-status').classList.add('hidden');}
-  const toPlayer = new THREE.Vector3().subVectors(player.pos, monster.pos);
-  const dist = toPlayer.length();
+  const dist = player.pos.distanceTo(monster.pos);
   const difficulty = difficultyConfig(settings.difficulty);
-  const seesPlayer = !player.hidden && dist < difficulty.sight && hasLOS(monster.pos, player.pos) && (player.flashlightOn && player.battery > 0 || dist < 4.5);
   const sightLine=hasLOS(monster.pos,player.pos);
+  const seesPlayer = !player.hidden && dist < difficulty.sight && sightLine && (player.flashlightOn && player.battery > 0 || dist < 4.5);
   const hearsPlayer=hearsRunning({active:monster.active,sameFloor:true,hidden:player.hidden,running:player.running,moving:player.moving,distance:dist,range:difficulty.hearing,occluded:!sightLine});
   footsteps=stepFootstepMemory(footsteps,{audible:hearsPlayer && !seesPlayer && monster.graceTimer<=0,position:player.pos,floor:player.floor,dt});
   monster.graceTimer = Math.max(0, (monster.graceTimer || 0) - dt);
@@ -1426,8 +1428,8 @@ function updateMonster(dt) {
   if (signal && monster.mode !== 'investigate') { monster.mode = 'investigate'; monster.pathTimer = 0; }
   if (!signal && monster.mode === 'investigate') { monster.mode = 'patrol'; monster.pathTimer = 0; }
   if(monster.mode==='patrol' && patrolTarget===monster.pos && patrolCache?.points.length) patrolTarget=patrolCache.points[monster.waypointIdx%patrolCache.points.length];
-  const target = (monster.mode === 'hunt' || monster.mode === 'search') && monster.lastKnown ? new THREE.Vector3(monster.lastKnown.x,0,monster.lastKnown.z) : signal ? new THREE.Vector3(signal.x,0,signal.z) :
-    new THREE.Vector3(patrolTarget.x,0,patrolTarget.z);
+  const chosenTarget = (monster.mode === 'hunt' || monster.mode === 'search') && monster.lastKnown ? monster.lastKnown : signal || patrolTarget;
+  const target=frameMonsterTarget.set(chosenTarget.x,0,chosenTarget.z);
   if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && signal?.kind !== 'radio') {
     if(signal===noise) noise=null; else footsteps.cue=null;
     monster.mode = 'patrol'; monster.pathTimer = 0;
@@ -1441,7 +1443,7 @@ function updateMonster(dt) {
   const next = monster.path?.[0];
   let monsterMoved=false;
   if (next) {
-    const direction = new THREE.Vector3(next.x - monster.pos.x, 0, next.z - monster.pos.z);
+    const direction = frameMonsterDirection.set(next.x - monster.pos.x, 0, next.z - monster.pos.z);
     const distance = direction.length();
     if (distance < .14) monster.path.shift();
     else {

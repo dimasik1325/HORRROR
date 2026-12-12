@@ -1,0 +1,15 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DEFAULT_SETTINGS,normalizeSettings} from '../src/settings.js';
+test('valid settings and old installations retain supported preferences',()=>{
+ const s=normalizeSettings({...DEFAULT_SETTINGS,quality:'high',renderScale:1.1,music:0,bob:false});
+ assert.equal(s.quality,'high');assert.equal(s.renderScale,1.1);assert.equal(s.music,0);assert.equal(s.bob,false);
+ assert.equal(normalizeSettings({quality:'high'}).quality,'medium');
+ assert.deepEqual(normalizeSettings(null),DEFAULT_SETTINGS);
+});
+test('corrupt settings are repaired before reaching renderer or audio',()=>{
+ const s=normalizeSettings({renderScale:Infinity,fov:1000,volume:-3,brightness:'bright',music:NaN,quality:'bogus',difficulty:'impossible',bob:'false',fpsCap:45,unknown:'ignored'});
+ assert.equal(s.renderScale,DEFAULT_SETTINGS.renderScale);assert.equal(s.fov,95);assert.equal(s.volume,0);
+ assert.equal(s.brightness,DEFAULT_SETTINGS.brightness);assert.equal(s.music,DEFAULT_SETTINGS.music);
+ assert.equal(s.quality,'medium');assert.equal(s.difficulty,'normal');assert.equal(s.bob,true);assert.equal(s.fpsCap,0);assert.equal('unknown' in s,false);
+});
