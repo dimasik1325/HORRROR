@@ -558,6 +558,7 @@ function startGame() {
   player.yaw = 0; player.pitch = 0;
   player.stamina = 100; player.sanity = 100; player.battery = 100;
   player.flashlightOn = true; player.crouch = false; player.hidden = false; player.breath = HIDE_DURATION; player.hideCooldown = 0;
+  $('snare-status').classList.add('hidden');
   $('hiding-mask').classList.add('hidden'); $('hiding-status').classList.add('hidden'); $('crosshair').classList.remove('hidden');
   Object.keys(keys).forEach(k => { keys[k] = false; });
   awakenTimer = difficultyConfig(settings.difficulty).awaken; upperTimer = -1; backDoorOpen=false; resetBackDoor(); batteries=0; collectedExtras=new Set(); workshop=newWorkshopState(); extras.updateWorkshop(workshop); attic=newAtticState(); extras.updateAttic(attic); pump=newPumpState(); extras.updatePump(pump); garage=newGarageState(); extras.updateGarage(garage); usedRadios=new Set(); extras.updateRadios(usedRadios); seenMemories=new Set(); extras.markMemories(seenMemories); $('battery-count').textContent='0'; extras.pickups.forEach(item=>{item.taken=false;item.group.visible=true;}); distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; projectile = null; footsteps={cue:null,cooldown:0}; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
@@ -1237,6 +1238,7 @@ function navigationFor(floor) {
 
 function updateMonster(dt) {
   if (!monster.active) {
+    $('snare-status').classList.add('hidden');
     world.monster.visible = false;
     if (awakenTimer >= 0) {
       awakenTimer -= dt;
@@ -1264,9 +1266,10 @@ function updateMonster(dt) {
     }
   }
   world.monster.visible = monster.floor === player.floor;
-  if (monster.floor !== player.floor) { footsteps={cue:null,cooldown:0}; return; }
+  if (monster.floor !== player.floor) { $('snare-status').classList.add('hidden'); footsteps={cue:null,cooldown:0}; return; }
   if(monster.stunTimer>0) {
     monster.stunTimer=Math.max(0,monster.stunTimer-dt);
+    $('snare-status').classList.toggle('hidden',monster.stunTimer===0);
     world.monster.position.set(monster.pos.x,monster.floor*3.4,monster.pos.z);
     if(monster.stunTimer===0) monster.pathTimer=0;
     return;
@@ -1274,7 +1277,7 @@ function updateMonster(dt) {
   const sprung=tripTrap(traps,{floor:monster.floor,x:monster.pos.x,z:monster.pos.z});
   if(sprung.trap) {
     traps=sprung.state; extras.updateTraps(traps); monster.stunTimer=SNARE_STUN_SECONDS; monster.pathTimer=0;
-    audio.snare(); showToast('Ловушка сработала! Хранитель задержан на несколько секунд.',4000); return;
+    $('snare-status').classList.remove('hidden'); audio.snare(); showToast('Ловушка сработала! Хранитель задержан на несколько секунд.',4000); return;
   }
   for (const it of world.interactables) {
     if (it.id !== 'door' || (it.floor || 0) !== monster.floor || it.door.open || it.door.lock) continue;

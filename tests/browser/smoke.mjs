@@ -154,7 +154,7 @@ try {
   await page.getByText('Подожди, пока ловушка перестанет действовать.').waitFor();
   await page.locator('#btn-resume').click();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
-  await page.waitForTimeout(7000);
+  await page.locator('#snare-status').waitFor({state:'hidden',timeout:90000});
   await page.evaluate(() => document.exitPointerLock());
   await page.locator('#pause:not(.hidden)').waitFor();
   await page.locator('#btn-save').click();

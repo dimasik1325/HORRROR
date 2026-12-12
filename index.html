@@ -156,6 +156,7 @@
     .bar-row { font-size:10px; } .bar { height:5px; border:0; background:#ffffff20; }
     #prompt { top:61%; font-size:13px; letter-spacing:.08em; border:1px solid #ffffff40; background:#0b0d0de8; padding:12px 18px; }
     #toast { max-width:min(700px,90vw); top:17%; font-size:15px; line-height:1.5; background:#0b0d0dec; border-color:#b97c52; }
+    #snare-status { position:absolute; top:80px; right:22px; color:#d8c6aa; background:#000b; font-size:12px; padding:6px; }
     #autosave-status { position:absolute; top:54px; right:22px; color:#d8c6aa; background:#0009; font-size:11px; padding:4px; }
     #autosave-status:empty { display:none; }
     #sound-caption { position:absolute; bottom:25px; left:50%; transform:translateX(-50%); background:#0a0b0ce8; border:1px solid #bd9d77; padding:9px 14px; color:#f6e9d7; font-size:13px; }
@@ -215,7 +216,7 @@
     <div id="hiding-mask" class="hidden"></div>
     <div id="hiding-status" class="hidden"><div>В УКРЫТИИ · <span data-control="interact">E</span> — ВЫЙТИ</div><div id="hiding-bar"><div id="hiding-fill"></div></div><div>ДЫХАНИЕ</div></div>
     <div id="crosshair"></div>
-    <div id="fps-counter">FPS: —</div><div id="autosave-status" role="status"></div><div id="sound-caption" class="hidden" role="status" aria-live="polite"></div>
+    <div id="snare-status" class="hidden" role="status">Ловушка задерживает Хранителя</div><div id="fps-counter">FPS: —</div><div id="autosave-status" role="status"></div><div id="sound-caption" class="hidden" role="status" aria-live="polite"></div>
     <div id="objective">
       <div id="objective-text">Найди синий ключ на кухне</div>
       <div class="pages" id="pages-count">Страницы: 0 / 8</div>
