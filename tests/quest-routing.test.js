@@ -28,3 +28,14 @@ test('garage routes between floors, respects locked stairs and follows saved pro
   c.garage.parts.push('garage-fuel'); assert.match(routeForOptional('garage',c).label,/Подготовить/);
   c.garage.repaired=true; assert.match(routeForOptional('garage',c).label,/Уехать/);
 });
+
+test('defensive flash quest routes to missing parts and bench through floor transitions',async()=>{
+ const {newFlashDevice,FLASH_PARTS}=await import('../src/flash-device.js');
+ const flashDevice=newFlashDevice();let c=context(0,{flashDevice,powerOn:false});
+ assert.match(routeForOptional('flash',c).label,/питание/);
+ c.powerOn=true;c.floor=3;assert.match(routeForOptional('flash',c).label,/Линза/);
+ flashDevice.parts.push(FLASH_PARTS[0].id);c.floor=4;assert.match(routeForOptional('flash',c).label,/Катушка/);
+ flashDevice.parts.push(FLASH_PARTS[1].id);c.floor=2;assert.match(routeForOptional('flash',c).label,/Конденсатор/);
+ flashDevice.parts.push(FLASH_PARTS[2].id);assert.match(routeForOptional('flash',c).label,/Собрать/);
+ flashDevice.crafted=true;assert.ok(routeForOptional('flash',c).complete);
+});

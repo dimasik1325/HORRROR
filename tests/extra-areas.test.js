@@ -171,3 +171,12 @@ test('barricade board pickups are reachable and separated from other interaction
   for(const other of world.interactables.filter(v=>v.floor===item.floor&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
  }
 });
+
+test('flash components and bench are reachable and do not mask other objects',()=>{
+ const {world,extras}=makeWorld();assert.equal(extras.flashObjects.length,4);
+ for(const item of extras.flashObjects){
+  const entry=PORTALS.find(p=>p.to===item.floor),start={x:entry.destX,z:entry.destZ},grid=new NavigationGrid(world.colliders,item.floor);
+  const reachable=new Set(grid.search(start,start,true).cells),[x,z]=grid.toCell(item.pos);assert.ok(reachable.has(grid.id(x,z)),item.id);
+  for(const other of world.interactables.filter(v=>v.floor===item.floor&&v!==item)) assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+});

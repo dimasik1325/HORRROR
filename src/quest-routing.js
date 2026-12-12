@@ -1,3 +1,4 @@
+import { FLASH_PARTS, FLASH_BENCH } from './flash-device.js';
 import { SECRET_CLUE, SECRET_HATCH } from './secret-exit.js';
 import { PUMP_VALVE, PUMP_PANEL } from './pump-quest.js';
 import { ATTIC_OBJECTS, ATTIC_SOLUTION } from './attic-puzzle.js';
@@ -26,7 +27,12 @@ function nextTransition(from,to) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic,pump,secret}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice}) {
+  if(kind==='flash' && flashDevice) {
+    if(flashDevice.crafted)return {complete:true,label:flashDevice.used?'Вспышка израсходована.':'Вспышка готова.'};
+    const part=FLASH_PARTS.find(p=>!flashDevice.parts.includes(p.id));
+    return part?{...part,label:`Найти деталь вспышки: ${part.name}`}:FLASH_BENCH;
+  }
   if(kind==='secret' && secret) return secret.clue?{...SECRET_HATCH,label:secret.open?'Уйти через старый ход':SECRET_HATCH.label}:SECRET_CLUE;
   if(kind==='pump' && pump) {
     if(pump.drained) return {complete:true,label:'Подвал уже осушен.'};

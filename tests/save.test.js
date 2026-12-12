@@ -128,3 +128,11 @@ test('barricades must be consistent with collected boards and closed doors',()=>
  d.barricades={boards:0,collected:['board-basement'],doors:[3]};assert.deepEqual(parse5(d),d);
  d.doors[3]=true;assert.equal(parse5(d),null);d.doors[3]=false;d.barricades.boards=2;assert.equal(parse5(d),null);
 });
+
+test('defensive flash progress is optional, persisted and validated',()=>{
+ const d=sample();assert.ok(parse(d));
+ d.flashDevice={parts:['flash-lens','flash-coil','flash-cell'],crafted:true,used:true};assert.deepEqual(parse(d),d);
+ d.flashDevice.parts=['flash-lens'];assert.equal(parse(d),null);
+ d.flashDevice={parts:['flash-lens','flash-lens'],crafted:false,used:false};assert.equal(parse(d),null);
+ d.flashDevice={parts:[],crafted:false,used:true};assert.equal(parse(d),null);
+});

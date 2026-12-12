@@ -175,6 +175,7 @@ try {
   await page.locator('#hiding-status:not(.hidden)').waitFor();
   await page.keyboard.press('KeyE');
   await page.locator('#hiding-status').waitFor({state:'hidden'});
+  await interactWith(2,2,'Взять деталь вспышки: Конденсатор');
   await interactWith(-5,-1,'Подобрать доску для баррикады');
   await page.locator('#board-count').filter({hasText:'1'}).waitFor();
   // Follow the side quest through the real interactions; checkpointAt also
@@ -293,6 +294,7 @@ try {
   await page.locator('#pages-count').filter({hasText:'Двор и гараж'}).waitFor();
   await interactWith(5,-4,'Осмотреть гараж и машину');
   await page.getByText(/Для побега через гараж нужны/).waitFor();
+  await interactWith(4,-14,'Взять деталь вспышки: Катушка');
   await interactWith(-2,-14,'Прочитать схему старого хода');
   await page.getByText(/Схема сестры:/).waitFor();
   await interactWith(-9,-8,'Взять: Канистра топлива');
@@ -318,6 +320,7 @@ try {
   await page.locator('#pages-count').filter({hasText:'Этаж 2'}).waitFor();
   await interactWith(0,6.5,'Подняться на чердак');
   await page.locator('#pages-count').filter({hasText:'Чердак'}).waitFor();
+  await interactWith(-2,-14,'Взять деталь вспышки: Линза');
   await interactWith(-8,1,'Прочитать письмо сестры');
   await page.getByText(/Письмо сестры:/).first().waitFor();
   await interactWith(-5,-14,'Диск 1: солнце');
@@ -365,7 +368,11 @@ try {
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await interactWith(0,5.8,'Вернуться в дом');
   await interactWith(3.6,2.1,'Спуститься в подвал');
+  await interactWith(-4,4,'Собрать защитную вспышку');
+  await page.locator('#flash-count').filter({hasText:'1'}).waitFor();
   await interactWith(-9,-8,'Осмотреть люк старого хода');
+  const flashCheckpoint=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.equal(flashCheckpoint.flashDevice.crafted,true);
   await page.getByText(/Механизм узнал мелодию/).waitFor();
   await page.locator('#prompt').filter({hasText:'Уйти через старый ход'}).waitFor();
   await page.keyboard.press('KeyE');
@@ -408,9 +415,14 @@ try {
   Object.assign(capture.player,{floor:0,x:0,z:5.5,sanity:100,flashlightOn:true,battery:100});
   Object.assign(capture.monster,{floor:0,x:0,z:1,active:true});
   capture.doors[3]=true; capture.barricades={boards:0,collected:[],doors:[]};
+  capture.flashDevice=flashCheckpoint.flashDevice;
   capture.awakenTimer=-1; capture.upperTimer=-1;
   await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),capture);
   await page.locator('#btn-continue').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.keyboard.press('KeyG');
+  await page.locator('#flash-count').filter({hasText:'0'}).waitFor();
+  await page.locator('#snare-status').filter({hasText:'Вспышка задерживает'}).waitFor();
   await page.locator('#death:not(.hidden)').waitFor({timeout:120000});
   await page.locator('#btn-death-save:not(.hidden)').click();
   await page.locator('#hud:not(.hidden)').waitFor();

@@ -21,3 +21,9 @@ test('old eight-action bindings migrate without losing remapped keys',()=>{
  const migrated=normalizeBindings(old);assert.equal(migrated.interact,'KeyQ');assert.equal(migrated.map,'KeyT');
  assert.notEqual(migrated.barricade,'KeyT');assert.ok(validBindings(migrated));
 });
+
+test('nine-action settings migrate when the new flash key is already in use',()=>{
+ const {flash,...old}=DEFAULT_BINDINGS;old.map='KeyG';old.interact='KeyQ';
+ const migrated=normalizeBindings(old);assert.equal(migrated.interact,'KeyQ');assert.equal(migrated.map,'KeyG');
+ assert.notEqual(migrated.flash,'KeyG');assert.ok(validBindings(migrated));
+});

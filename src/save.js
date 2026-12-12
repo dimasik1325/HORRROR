@@ -12,6 +12,7 @@ import { INVENTORY_CAPACITY, DIFFICULTIES } from './gameplay.js';
 import { MEMENTOS } from './mementos.js';
 import { SUPPLIES } from './supplies.js';
 import { validWorkshopState } from './workshop-puzzle.js';
+import { validFlashDevice } from './flash-device.js';
 import { validBarricades } from './barricades.js';
 import { validExploration } from './exploration.js';
 import { validGoal } from './goal-tracker.js';
@@ -49,6 +50,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.batteries !== undefined && (!Number.isInteger(data.batteries) || data.batteries < 0 || data.batteries > INVENTORY_CAPACITY)) return null;
     if (data.collectedExtras !== undefined && !list(data.collectedExtras,new Set([...RECORDINGS,...BATTERIES,...SUPPLIES].map(v=>v.id)))) return null;
     if (data.usedRadios !== undefined && !validUsedRadios(data.usedRadios)) return null;
+    if (data.flashDevice !== undefined && !validFlashDevice(data.flashDevice)) return null;
     if (data.barricades !== undefined && (!validBarricades(data.barricades) || data.barricades.doors.some(i=>data.doors[i]))) return null;
     if (data.exploration !== undefined && !validExploration(data.exploration)) return null;
     if (data.mapGoal !== undefined && !validGoal(data.mapGoal)) return null;

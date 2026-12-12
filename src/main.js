@@ -22,6 +22,7 @@ import { buildPatrolRoute, patrolCacheValid } from './patrol.js';
 import { autoSaveKey, autosaveSafe } from './autosave.js';
 import { encodeTransfer, decodeTransfer, TRANSFER_MAX_BYTES } from './save-transfer.js';
 import { DEFAULT_BINDINGS, ACTION_LABELS, ALLOWED_CODES, normalizeBindings, bindAction, keyLabel } from './controls.js';
+import { FLASH_PARTS, FLASH_DURATION, newFlashDevice, collectFlashPart, craftFlash, useFlash } from './flash-device.js';
 import { newBarricades, collectBoard, toggleBarricade, breakBarricade, BREAK_SECONDS, MAX_BOARDS } from './barricades.js';
 import { staminaRecoveryRate, stressMessage } from './stress.js';
 import { newExploration, explorationCell, revealArea, MAP_COLS, MAP_ROWS } from './exploration.js';
@@ -71,6 +72,7 @@ let exploration = newExploration();
 let lastExplorationCell = '';
 let trackerTimer=0;
 let barricades=newBarricades();
+let flashDevice=newFlashDevice();
 let doorAttack=null;
 let garage = newGarageState();
 let usedRadios = new Set();
@@ -187,6 +189,15 @@ function updateBarricades(){
   barricadeMeshes.forEach((mesh,index)=>{mesh.visible=barricades.doors.includes(index);});
   extras.updateBoards(barricades); $('board-count').textContent=String(barricades.boards);
 }
+function updateFlashDevice(){extras.updateFlash(flashDevice);$('flash-count').textContent=flashDevice.crafted&&!flashDevice.used?'1':'0';}
+function triggerDefensiveFlash(){
+  const sameFloor=monster.floor===player.floor;
+  const result=useFlash(flashDevice,{hidden:player.hidden,active:monster.active,sameFloor,distance:player.pos.distanceTo(monster.pos),visible:sameFloor&&hasLOS(player.pos,monster.pos)});
+  if(result.event!=='flashed') {showToast({empty:'Защитной вспышки нет. Собери устройство в подвале.',hidden:'В укрытии нельзя использовать вспышку.','no-target':'Вспышка сработает только при видимом Хранителе ближе пяти метров.'}[result.event]);return;}
+  flashDevice=result.state; updateFlashDevice(); monster.stunTimer=Math.max(monster.stunTimer,FLASH_DURATION); monster.pathTimer=0;
+  doorAttack=null; $('barricade-status').classList.add('hidden'); $('snare-status').textContent='Вспышка задерживает Хранителя'; $('snare-status').classList.remove('hidden');
+  audio.snare(); showToast('Вспышка задержала Хранителя на 4 секунды. Устройство израсходовано.',5000);
+}
 // ---------- ввод ----------
 const keys = {};
 window.addEventListener('keydown', (e) => {
@@ -205,6 +216,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === bindings.interact && state === GameState.PLAYING) tryInteract();
   if (e.code === bindings.throw && state === GameState.PLAYING) throwDistraction();
   if (e.code === bindings.barricade && state === GameState.PLAYING) interactBarricade();
+  if (e.code === bindings.flash && state === GameState.PLAYING) triggerDefensiveFlash();
   if (e.code === bindings.crouch && state === GameState.PLAYING && !player.hidden) player.crouch = !player.crouch;
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -369,6 +381,16 @@ function tryInteract() {
     if(!signal) { showToast('Батарея этого радио разряжена.'); return; }
     usedRadios.add(it.id); extras.updateRadios(usedRadios); noise=signal; monster.pathTimer=0;
     showToast('Радио шумит до 12 секунд. Оно отвлечёт монстра, если он не преследует тебя.',5000); return;
+  }
+  if (it.kind === 'flashPart') {
+    flashDevice=collectFlashPart(flashDevice,it.id); updateFlashDevice(); audio.pickup(); queueAutosave();
+    showToast(`Деталь вспышки: ${it.name}. Найдено ${flashDevice.parts.length} / ${FLASH_PARTS.length}; устройство собирается в подвале.`,5500); return;
+  }
+  if (it.kind === 'flashBench') {
+    const result=craftFlash(flashDevice); flashDevice=result.state; updateFlashDevice();
+    const missing=FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ');
+    if(result.event==='crafted') {audio.pickup();queueAutosave();}
+    showToast({missing:`Для вспышки нужны: ${missing}. Детали в подвале, на чердаке и во дворе.`,crafted:`Вспышка готова. ${keyLabel(bindings.flash)} — задержать видимого Хранителя рядом.`,ready:'Вспышка уже собрана.',spent:'Одноразовая вспышка уже израсходована.'}[result.event],6500);return;
   }
   if (it.kind === 'board') {
     const result=collectBoard(barricades,it.id); barricades=result.state; updateBarricades();
@@ -584,7 +606,7 @@ function showOnly(id) {
 }
 
 function startGame() {
-  autosavePending=0; stats=newRunStats(); mapPins=newMapPins(); barricades=newBarricades(); doorAttack=null; updateBarricades(); exploration=newExploration(); lastExplorationCell=''; $('map-goal').value='main'; traps=newTrapState(); extras.updateTraps(traps); secret=newSecretState(); extras.updateSecret(secret); $('autosave-status').textContent='';
+  flashDevice=newFlashDevice(); updateFlashDevice(); autosavePending=0; stats=newRunStats(); mapPins=newMapPins(); barricades=newBarricades(); doorAttack=null; updateBarricades(); exploration=newExploration(); lastExplorationCell=''; $('map-goal').value='main'; traps=newTrapState(); extras.updateTraps(traps); secret=newSecretState(); extras.updateSecret(secret); $('autosave-status').textContent='';
   restoreArmed=false; clearTimeout(restoreTimer); $('restore-status').textContent=''; refreshContinueButton();
   audio.init();
   audio.resume();
@@ -753,7 +775,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, barricades, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, barricades, flashDevice, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -798,6 +820,7 @@ function continueCheckpoint(saved) {
   garage=saved.garage ?? newGarageState(); extras.updateGarage(garage);
   workshop=saved.workshop ?? newWorkshopState(); extras.updateWorkshop(workshop);
   barricades=saved.barricades ?? newBarricades(); doorAttack=null; updateBarricades();
+  flashDevice=saved.flashDevice ?? newFlashDevice(); updateFlashDevice();
   exploration=saved.exploration ?? newExploration(); lastExplorationCell='';
   $('map-goal').value=saved.mapGoal ?? 'main';
   secret=saved.secret ?? newSecretState(); extras.updateSecret(secret);
@@ -964,7 +987,7 @@ $('btn-exit').addEventListener('click', () => {
 const inventoryLabels={blueKey:'Синий ключ',fuse:'Предохранитель',redKey:'Красный ключ',exitKey:'Ключ выхода'};
 function refreshInventory() {
   const keyNames=[...inventory].map(id=>inventoryLabels[id] || id);
-  $('inventory-content').textContent=`Доски: ${barricades.boards} / ${MAX_BOARDS}. Ячейки: ${batteries} / ${INVENTORY_CAPACITY} — батарейки. Связка: ${keyNames.length ? keyNames.join(', ') : 'пуста'}. Камни: ${distractions}. Фонарь: ${workshop.claimed ? "регулятор установлен (расход −30%)" : "обычный"}.`;
+  $('inventory-content').textContent=`Вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'):`детали ${flashDevice.parts.length}/3`}. Доски: ${barricades.boards} / ${MAX_BOARDS}. Ячейки: ${batteries} / ${INVENTORY_CAPACITY} — батарейки. Связка: ${keyNames.length ? keyNames.join(', ') : 'пуста'}. Камни: ${distractions}. Фонарь: ${workshop.claimed ? "регулятор установлен (расход −30%)" : "обычный"}.`;
   $('battery-count').textContent=String(batteries);
 }
 function consumeBattery() {
@@ -1008,6 +1031,7 @@ function openJournal() {
   });
   if (!pagesTaken) list.textContent = 'Пока не найдено ни одной страницы.';
   $('run-stats').textContent=formatRunStats(stats);
+  $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
   $('barricade-journal').textContent=`Доски: ${barricades.boards} / ${MAX_BOARDS}. Баррикад на дверях: ${barricades.doors.length}. Доски можно найти в подвале, на чердаке и во дворе. У закрытой обычной двери используй ${keyLabel(bindings.barricade)}.`;
   $('secret-journal').textContent=secret.open?'Люк старого хода открыт в подвале. Можно уйти через него.':secret.clue?SECRET_TEXT:'Во дворе может находиться схема старого хода.';
   $('trap-journal').textContent=`Сигнальные ловушки: взведено ${traps.armed.length}, сработало ${traps.spent.length} из 3. Они задерживают Хранителя один раз; искать их можно в подвале, на чердаке и во дворе.`;
@@ -1055,7 +1079,7 @@ function mainObjectiveMarker() {
 }
 function updateTrackedGoal() {
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice});
   const label=trackedGoalLabel(selected,optional,mapPins[player.floor]);
   const element=$('side-objective'); element.classList.toggle('hidden',!label);
   if(label) element.textContent=`ВЫБРАННЫЙ МАРШРУТ: ${label}`;
@@ -1084,7 +1108,7 @@ function renderMap() {
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
   let marker=mainObjectiveMarker();
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice});
   $('map-goal-status').textContent=optional ? optional.label : 'Основная цель: '+$('objective-text').textContent;
   if(optional && !optional.complete) marker=[optional.x,optional.z];
   if(optional?.complete) marker=null;
@@ -1344,7 +1368,7 @@ function updateMonster(dt) {
   const sprung=tripTrap(traps,{floor:monster.floor,x:monster.pos.x,z:monster.pos.z});
   if(sprung.trap) {
     traps=sprung.state; extras.updateTraps(traps); monster.stunTimer=SNARE_STUN_SECONDS; monster.pathTimer=0;
-    $('snare-status').classList.remove('hidden'); audio.snare(); showToast('Ловушка сработала! Хранитель задержан на несколько секунд.',4000); return;
+    $('snare-status').textContent='Ловушка задерживает Хранителя'; $('snare-status').classList.remove('hidden'); audio.snare(); showToast('Ловушка сработала! Хранитель задержан на несколько секунд.',4000); return;
   }
   let attacking=false;
   for (const it of world.interactables) {
