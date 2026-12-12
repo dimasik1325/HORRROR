@@ -161,7 +161,7 @@ try {
   await interactWith(6,3,'Осмотреть насос');
   await page.getByText(/Насосу нужно электричество/).waitFor();
   await interactWith(2,-1,'Взвести сигнальную ловушку');
-  await page.getByText(/Ловушка взведена/).waitFor();
+  await page.locator('#toast').filter({hasText:'Ловушка взведена.'}).waitFor();
   await page.evaluate(() => document.exitPointerLock());
   await page.locator('#pause:not(.hidden)').waitFor();
   await page.locator('#btn-save').click();
