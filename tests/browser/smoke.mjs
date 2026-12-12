@@ -328,6 +328,7 @@ try {
   await page.locator('#btn-win-menu').click();
   await page.locator('#btn-continue').click();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await interactWith(0,5.8,'Вернуться в дом');
   await interactWith(3.6,2.1,'Спуститься в подвал');
   await interactWith(-9,-8,'Осмотреть люк старого хода');
   await page.getByText(/Механизм узнал мелодию/).waitFor();
