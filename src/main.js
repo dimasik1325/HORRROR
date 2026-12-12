@@ -6,7 +6,7 @@ import { buildWorld, updateTV } from './world.js';
 import { HorrorAudio } from './audio.js';
 import { NavigationGrid } from './navigation.js';
 import { FramePacer } from './frame-pacer.js';
-import { SAVE_KEY, parseCheckpoint } from './save.js';
+import { slotKey, parseCheckpoint } from './save.js';
 import { HIDE_DURATION, HIDE_COOLDOWN, canEnterHiding, tickHiding } from './hiding.js';
 import { MAX_DISTRACTIONS, DISTRACTION_DURATION, DISTRACTION_COOLDOWN, distractionTarget, canInvestigateNoise, FLIGHT_DURATION, projectilePosition, stereoPan } from './distraction.js';
 import { AREA_NAMES, PORTALS, RECORDINGS, buildExtraAreas } from './extra-areas.js';
@@ -138,6 +138,7 @@ const torchReady = new Promise(resolve => new ColladaLoader().load(`${import.met
 // ---------- ввод ----------
 const keys = {};
 window.addEventListener('keydown', (e) => {
+  if (state !== GameState.PLAYING) return;
   keys[e.code] = true;
   if (e.repeat) return;
   if (e.code === 'KeyI' && state === GameState.PLAYING) { openInventory(); return; }
@@ -474,6 +475,7 @@ function pauseGame() {
 }
 
 function resumeGame() {
+  Object.keys(keys).forEach(k => { keys[k] = false; });
   state = GameState.PLAYING;
   hide('pause');
   canvas.requestPointerLock();
@@ -515,17 +517,33 @@ function jumpscare() {
   }, settings.scareLevel === 'high' ? 1300 : 900);
 }
 
-function getCheckpoint() {
-  try { return parseCheckpoint(localStorage.getItem(SAVE_KEY), world.doors.length, world.pages.length); }
+let activeSlot = 1;
+try { const slot=Number(localStorage.getItem('horrror-active-slot')); if (Number.isInteger(slot) && slot>=1 && slot<=3) activeSlot=slot; } catch { /* storage optional */ }
+function getCheckpoint(slot=activeSlot) {
+  try { return parseCheckpoint(localStorage.getItem(slotKey(slot)), world.doors.length, world.pages.length); }
   catch { return null; }
 }
-function refreshContinueButton() { $('btn-continue').classList.toggle('hidden', !getCheckpoint()); }
+function refreshContinueButton() {
+  const saved=getCheckpoint();
+  $('btn-continue').classList.toggle('hidden', !saved);
+  const detail=saved ? `${AREA_NAMES[saved.player.floor]} · ${saved.pages.filter(Boolean).length} страниц` + (saved.savedAt ? ` · ${new Date(saved.savedAt).toLocaleString('ru-RU')}` : '') : 'Нет доступного сохранения';
+  $('slot-summary').textContent=detail;
+  $('pause-slot-summary').textContent=saved ? `В слоте уже есть сохранение: ${detail}. Кнопка «Сохранить» перезапишет его.` : 'Слот пуст. Сохранение будет создано здесь.';
+  for (const id of ['menu-slot','pause-slot']) $(id).value=String(activeSlot);
+}
+function setSlot(slot) {
+  if (!Number.isInteger(slot) || slot<1 || slot>3) return;
+  activeSlot=slot;
+  try { localStorage.setItem('horrror-active-slot',String(slot)); } catch { /* storage optional */ }
+  $('save-status').textContent=''; refreshContinueButton();
+}
+for (const id of ['menu-slot','pause-slot']) $(id).addEventListener('change',e=>setSlot(Number(e.target.value)));
 function saveCheckpoint() {
   if (state !== GameState.PAUSED) return;
   if (player.hidden) { $('save-status').textContent = 'Перед сохранением выйди из укрытия.'; return; }
   if (projectile) { $('save-status').textContent = 'Подожди, пока камень упадёт.'; return; }
   const snapshot = {
-    version:1,
+    version:1, savedAt:Date.now(),
     player:{x:player.pos.x,z:player.pos.z,floor:player.floor,yaw:player.yaw,pitch:player.pitch,
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
@@ -534,7 +552,7 @@ function saveCheckpoint() {
   };
   try {
     if (!parseCheckpoint(JSON.stringify(snapshot),world.doors.length,world.pages.length)) throw new Error('invalid checkpoint');
-    localStorage.setItem(SAVE_KEY,JSON.stringify(snapshot));
+    localStorage.setItem(slotKey(activeSlot),JSON.stringify(snapshot));
     $('save-status').textContent = 'Игра сохранена на этом устройстве.';
     refreshContinueButton();
   } catch { $('save-status').textContent = 'Не удалось сохранить: локальное хранилище недоступно.'; }
@@ -709,15 +727,24 @@ function openJournal() {
     section.append(heading,text,button); records.append(section);
   }
   if (!records.children.length) records.textContent='Диктофонные записи пока не найдены.';
+  renderMemories();
+  showOnly('journal');
+}
+function renderMemories() {
   const memories=$('memories-list'); memories.replaceChildren();
   $('memories-count').textContent=`${seenMemories.size} / ${MEMENTOS.length}`;
-  for(const memory of MEMENTOS.filter(m=>seenMemories.has(m.id))) {
+  const query=$('memory-search').value.trim().toLocaleLowerCase('ru');
+  const floor=$('memory-area').value;
+  const found=MEMENTOS.filter(m=>seenMemories.has(m.id) && (!floor || String(m.floor)===floor) && (!query || `${m.title} ${m.text}`.toLocaleLowerCase('ru').includes(query)));
+  for(const memory of found) {
     const p=document.createElement('p'); const title=document.createElement('strong'); title.textContent=memory.title+': ';
     p.append(title,document.createTextNode(memory.text)); memories.appendChild(p);
   }
-  if (!memories.children.length) memories.textContent='Осматривай небольшие предметы в подвале, на чердаке и во дворе.';
-  showOnly('journal');
+  if (!found.length) memories.textContent=seenMemories.size ? 'По этому фильтру находок нет.' : 'Осматривай небольшие предметы в подвале, на чердаке и во дворе.';
+  $('memory-results').textContent=`Показано: ${found.length}`;
 }
+$('memory-search').addEventListener('input',renderMemories);
+$('memory-area').addEventListener('change',renderMemories);
 $('btn-journal-back').addEventListener('click', () => { stopRecording(); hide('journal'); resumeGame(); });
 function openMap() {
   state = GameState.PAUSED; document.exitPointerLock?.(); audio.stopHeartbeat();
@@ -846,7 +873,7 @@ function updatePlayer(dt) {
   if (player.flashlightOn) {
     player.battery = Math.max(0, player.battery - 3.2 * dt);
     let intensity = 60;
-    if (player.battery < 20) intensity = 60 * (0.55 + Math.random() * 0.45); // мерцание
+    if (player.battery < 20) intensity = settings.scareLevel === 'off' ? 40 : 60 * (0.55 + Math.random() * 0.45); // мерцание
     if (player.battery <= 0) intensity = 0;
     flashlight.intensity = intensity;
   } else {

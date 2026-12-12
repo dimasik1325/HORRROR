@@ -180,6 +180,11 @@
     #menu .case-note { position:absolute; right:clamp(38px,6vw,100px); bottom:clamp(95px,15vh,160px); width:220px; padding:22px; color:#c8bba6; background:#0a0c0bd9; border-left:2px solid #b66850; font-size:12px; line-height:1.7; letter-spacing:.03em; }
     #menu .case-note b { display:block; color:#d98d70; font-size:10px; letter-spacing:.2em; margin-bottom:10px; }
     #menu .case-note span { color:#eee5d6; }
+    .slot-picker { display:flex; flex-wrap:wrap; align-items:center; gap:8px; color:#d1c2ad; font-size:12px; margin:10px 0; }
+    .slot-picker select, .memory-filter input, .memory-filter select { background:#151412; color:#eee1ce; border:1px solid #826a57; padding:8px; font:inherit; }
+    .slot-summary { color:#b6a892; font-size:11px; line-height:1.4; }
+    .memory-filter { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:12px 0; }
+    .memory-filter input { width:min(300px,80vw); }
     #memories-list { max-width:720px; text-align:left; line-height:1.7; color:#c6bdaa; }
     #memories-list p { margin:8px 0; } #memories-list strong { color:#e8d8be; }
     #journal { justify-content:flex-start; padding-top:35px; } #journal h2 { margin:18px 0 8px; }
@@ -234,6 +239,7 @@
       <div class="eyebrow">НОЧЬ, КОТОРАЯ НЕ КОНЧАЕТСЯ</div>
       <h1>HORRROR</h1><h2>ДОМ НА ХОЛМЕ</h2>
       <p class="story">Сестра исчезла. В доме остались её записи, запертые двери и кто-то, кто слышит каждый шаг. Найди путь к выходу, прежде чем дом найдёт тебя.</p>
+      <div class="slot-picker"><label for="menu-slot">Сохранение</label><select id="menu-slot"><option value="1">Слот 1</option><option value="2">Слот 2</option><option value="3">Слот 3</option></select><span id="slot-summary" class="slot-summary" role="status"></span></div>
       <div class="menu-actions">
         <button class="btn" id="btn-play">Начать историю</button>
         <button class="btn hidden" id="btn-continue">Продолжить сохранение</button>
@@ -277,6 +283,7 @@
     <p>Он всё ещё где-то там…</p>
     <div>
       <button class="btn" id="btn-resume">Продолжить</button>
+      <div class="slot-picker"><label for="pause-slot">Сохранить в</label><select id="pause-slot"><option value="1">Слот 1</option><option value="2">Слот 2</option><option value="3">Слот 3</option></select><span id="pause-slot-summary" class="slot-summary"></span></div>
       <button class="btn" id="btn-save">Сохранить</button>
       <p id="save-status" role="status" aria-live="polite"></p>
       <button class="btn" id="btn-pause-settings">Настройки</button>
@@ -316,7 +323,7 @@
     <button class="btn" id="btn-inventory-back">Вернуться</button>
   </div>
   <div id="journal" class="overlay hidden">
-    <h1>ДНЕВНИК СЕСТРЫ</h1><div id="journal-list"></div><h2>НАХОДКИ ДОМА · <span id="memories-count">0 / 50</span></h2><div id="memories-list"></div><h2>ЗАПИСИ ДИКТОФОНА</h2><div id="recordings-list"></div><p id="recording-status" role="status"></p><button class="btn small" id="btn-stop-recording">Остановить запись</button>
+    <h1>ДНЕВНИК СЕСТРЫ</h1><div id="journal-list"></div><h2>НАХОДКИ ДОМА · <span id="memories-count">0 / 50</span></h2><div class="memory-filter"><label for="memory-search">Поиск находки</label><input id="memory-search" type="search" placeholder="Название или текст"><label for="memory-area">Место</label><select id="memory-area"><option value="">Все места</option><option value="2">Подвал и мастерская</option><option value="3">Чердак</option><option value="4">Двор и гараж</option></select><span id="memory-results" role="status"></span></div><div id="memories-list"></div><h2>ЗАПИСИ ДИКТОФОНА</h2><div id="recordings-list"></div><p id="recording-status" role="status"></p><button class="btn small" id="btn-stop-recording">Остановить запись</button>
     <button class="btn" id="btn-journal-back">Вернуться</button>
   </div>
 

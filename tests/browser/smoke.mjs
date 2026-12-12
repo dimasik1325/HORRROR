@@ -37,6 +37,15 @@ try {
   const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('horrror-checkpoint-v1')));
   assert.equal(saved.distractions, 2);
   assert.ok(saved.player.z < 6.0, `W did not move the player: ${saved.player.z}`);
+  // A second slot must not overwrite the legacy first slot.
+  await page.locator('#pause-slot').selectOption('2');
+  await page.locator('#pause-slot-summary').filter({hasText:'Слот пуст'}).waitFor();
+  await page.locator('#btn-save').click();
+  await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+  const slotTwo = JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1-slot-2')));
+  assert.equal(slotTwo.distractions,2);
+  assert.deepEqual(JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1'))),saved);
+  await page.locator('#pause-slot').selectOption('1');
   await page.locator('#btn-quit').click();
   await page.locator('#btn-continue:not(.hidden)').click();
   await page.locator('#hud:not(.hidden)').waitFor();
@@ -94,6 +103,16 @@ try {
   await page.locator('#journal:not(.hidden)').waitFor();
   await page.locator('#memories-count').filter({hasText:'1 / 50'}).waitFor();
   await page.locator('#memories-list').filter({hasText:'Сломанный манометр'}).waitFor();
+  await page.locator('#memory-search').fill('неизвестная находка');
+  await page.locator('#memory-results').filter({hasText:'Показано: 0'}).waitFor();
+  await page.locator('#memory-search').fill('манометр');
+  await page.locator('#memory-results').filter({hasText:'Показано: 1'}).waitFor();
+  await page.locator('#memory-area').selectOption('3');
+  await page.locator('#memory-results').filter({hasText:'Показано: 0'}).waitFor();
+  await page.locator('#memory-area').selectOption('2');
+  await page.locator('#memory-results').filter({hasText:'Показано: 1'}).waitFor();
+  await page.locator('#memory-search').fill('');
+  await page.locator('#memory-area').selectOption('');
   await page.locator('#btn-journal-back').click();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await interactWith(3,-10,'Подобрать камень');

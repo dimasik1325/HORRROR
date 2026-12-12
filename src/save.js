@@ -1,6 +1,12 @@
 // One explicit checkpoint, stored locally. Invalid or incompatible data is
 // rejected before it can mutate the live world.
 export const SAVE_KEY = 'horrror-checkpoint-v1';
+export const SLOT_COUNT = 3;
+// Slot one deliberately keeps the original key so existing games continue to work.
+export function slotKey(slot) {
+  if (!Number.isInteger(slot) || slot < 1 || slot > SLOT_COUNT) throw new RangeError('Invalid save slot');
+  return slot === 1 ? SAVE_KEY : `${SAVE_KEY}-slot-${slot}`;
+}
 import { MAX_DISTRACTIONS } from './distraction.js';
 import { INVENTORY_CAPACITY, DIFFICULTIES } from './gameplay.js';
 import { MEMENTOS } from './mementos.js';
@@ -25,6 +31,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
         !finiteRange(data.awakenTimer,-1,600) || !finiteRange(data.upperTimer,-1,600) ||
         !bools(data.doors,doorCount) || !bools(data.pages,pageCount) ||
         !list(data.inventory,items) || !list(data.scared,scares) || typeof data.powerOn !== 'boolean') return null;
+    if (data.savedAt !== undefined && (!Number.isSafeInteger(data.savedAt) || data.savedAt < 0 || data.savedAt > 8640000000000000)) return null;
     if (data.distractions !== undefined && (!Number.isInteger(data.distractions) || data.distractions < 0 || data.distractions > MAX_DISTRACTIONS)) return null;
     if (data.backDoorOpen !== undefined && typeof data.backDoorOpen !== 'boolean') return null;
     if (data.batteries !== undefined && (!Number.isInteger(data.batteries) || data.batteries < 0 || data.batteries > INVENTORY_CAPACITY)) return null;

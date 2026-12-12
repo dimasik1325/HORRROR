@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseCheckpoint} from '../src/save.js';
+import {parseCheckpoint,slotKey,SAVE_KEY} from '../src/save.js';
 const sample = () => ({version:1, player:{x:0,z:6.2,floor:0,yaw:0,pitch:0,stamina:90,sanity:85,battery:50,flashlightOn:true,crouch:false},monster:{x:8,z:6.5,floor:0,active:false,enraged:false},inventory:[],powerOn:false,doors:[false,false],pages:[false,true],scared:[],awakenTimer:20,upperTimer:-1});
 const parse = d=>parseCheckpoint(JSON.stringify(d),2,2);
 test('checkpoint round trips progress without modifying it',()=>{
@@ -38,4 +38,13 @@ test('supply collection saves and rejects duplicates',()=>{
   const d=sample(); d.collectedExtras=['stone-basement','photo-attic'];
   assert.deepEqual(parse(d),d);
   d.collectedExtras.push('stone-basement'); assert.equal(parse(d),null);
+});
+
+test('three independent slots preserve the legacy key and validate dates',()=>{
+  assert.equal(slotKey(1),SAVE_KEY);
+  assert.notEqual(slotKey(2),slotKey(3));
+  for(const invalid of [0,4,1.1,'1']) assert.throws(()=>slotKey(invalid),RangeError);
+  const d=sample(); d.savedAt=Date.now(); assert.deepEqual(parse(d),d);
+  d.savedAt=-1; assert.equal(parse(d),null);
+  d.savedAt=8640000000000001; assert.equal(parse(d),null);
 });
