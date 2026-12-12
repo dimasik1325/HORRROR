@@ -1,3 +1,4 @@
+import { LOCKET_PIECES, LOCKET_TABLE } from './locket.js';
 import { DETECTOR_PARTS } from './detector.js';
 import { NURSERY_NOTES, NURSERY_CHEST } from './nursery.js';
 import { FLASH_PARTS, FLASH_BENCH } from './flash-device.js';
@@ -29,7 +30,12 @@ function nextTransition(from,to) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket}) {
+  if(kind==='locket' && locket) {
+    if(locket.assembled)return {complete:true,label:'Медальон восстановлен.'};
+    const piece=LOCKET_PIECES.find(p=>!locket.pieces.includes(p.id));
+    return piece?{...piece,label:`Найти: ${piece.name}`}:LOCKET_TABLE;
+  }
   if(kind==='detector' && detector) {
     if(detector.built)return {complete:true,label:'Детектор Хранителя собран.'};
     const part=DETECTOR_PARTS.find(p=>!detector.parts.includes(p.id));

@@ -58,3 +58,12 @@ test('detector route guides part collection and workshop puzzle before assembly'
  c.workshop={clue:true,progress:3,claimed:true};assert.match(routeForOptional('detector',c).label,/собрать/i);
  detector.built=true;assert.ok(routeForOptional('detector',c).complete);
 });
+
+test('family keepsake route guides both pieces, assembly and completed state',async()=>{
+ const {newLocket,LOCKET_PIECES}=await import('../src/locket.js');const locket=newLocket(),c=context(2,{locket});
+ assert.match(routeForOptional('locket',c).label,/Снимок матери/);
+ locket.pieces.push(LOCKET_PIECES[0].id);c.floor=0;c.powerOn=false;assert.match(routeForOptional('locket',c).label,/питание/);
+ c.powerOn=true;c.floor=3;assert.match(routeForOptional('locket',c).label,/Рамка медальона/);
+ locket.pieces.push(LOCKET_PIECES[1].id);c.floor=4;assert.match(routeForOptional('locket',c).label,/Восстановить медальон/);
+ locket.assembled=true;assert.ok(routeForOptional('locket',c).complete);
+});

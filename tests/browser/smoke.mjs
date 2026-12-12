@@ -145,6 +145,8 @@ try {
   assert.equal(await page.locator('#map-goal').inputValue(),'personal');
   await page.locator('#map-goal').selectOption('workshop');
   await page.locator('#map-goal-status').filter({hasText:'Спуститься в подвал'}).waitFor();
+  await page.locator('#map-goal').selectOption('locket');
+  await page.locator('#map-goal-status').filter({hasText:'подвал'}).waitFor();
   await page.locator('#map-goal').selectOption('garage');
   await page.locator('#map-goal-status').filter({hasText:'Свеча зажигания'}).waitFor();
   await page.locator('#map-goal').selectOption('attic');
@@ -162,6 +164,8 @@ try {
   // Visit the new optional spaces using their actual transition interactions.
   await interactWith(3.6,2.1,'Спуститься в подвал');
   await page.locator('#pages-count').filter({hasText:'Подвал и мастерская'}).waitFor();
+  await interactWith(3,5,'Взять: Снимок матери');
+  await page.locator('#toast').filter({hasText:'Если дом снова заговорит'}).waitFor();
   // Charge at the real hand generator, verify its noise blocks saving, then
   // confirm the spent generator and charge survive an ordinary checkpoint.
   await interactWith(-9,0,'Завести ручной генератор',{battery:20,flashlightOn:false});
@@ -366,6 +370,8 @@ try {
   await page.locator('#pages-count').filter({hasText:'Этаж 2'}).waitFor();
   await interactWith(0,6.5,'Подняться на чердак');
   await page.locator('#pages-count').filter({hasText:'Чердак'}).waitFor();
+  await interactWith(9,-10,'Взять: Рамка медальона');
+  await page.locator('#toast').filter({hasText:'путь из него'}).waitFor();
   await interactWith(-6,4,'Взять деталь детектора: Приёмная катушка');
   await interactWith(0,-11,'Прочитать записку детской игры 2');
   await interactWith(-2,-14,'Взять деталь вспышки: Линза');
@@ -424,7 +430,15 @@ try {
   await page.locator('#btn-continue').click();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await interactWith(-2.3,7,'Выйти во двор');
+  await interactWith(9,5,'Восстановить медальон');
+  await page.locator('#toast').filter({hasText:'потеря рассудка снижена'}).waitFor();
+  await page.keyboard.press('KeyJ');
+  await page.locator('#locket-journal').filter({hasText:'Медальон восстановлен'}).waitFor();
+  await page.locator('#btn-journal-back').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   await interactWith(5,-4,'Осмотреть гараж и машину');
+  const locketSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.equal(locketSave.locket.assembled,true);assert.equal(locketSave.locket.pieces.length,2);
   await page.getByText(/Машина подготовлена/).waitFor();
   await page.locator('#prompt').filter({hasText:'Уехать на машине'}).waitFor();
   await page.keyboard.press('KeyE');

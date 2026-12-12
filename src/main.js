@@ -28,6 +28,7 @@ import { autoSaveKey, autosaveSafe, tickAutosaveInterval } from './autosave.js';
 import { encodeTransfer, decodeTransfer, TRANSFER_MAX_BYTES } from './save-transfer.js';
 import { DEFAULT_BINDINGS, ACTION_LABELS, ALLOWED_CODES, normalizeBindings, bindAction, keyLabel } from './controls.js';
 import { DETECTOR_PARTS, DETECTOR_COST, newDetector, collectDetectorPart, assembleDetector, activateDetector, tickDetector, detectorReading } from './detector.js';
+import { LOCKET_PIECES, newLocket, collectLocketPiece, assembleLocket, locketSanityDrain } from './locket.js';
 import { DYNAMO_NOISE_SECONDS, newDynamos, useDynamo } from './dynamos.js';
 import { newWires, disarmWire, tripWire, WIRE_DURATION } from './tripwires.js';
 import { TUNNEL_NOTES, collectTunnelNote } from './tunnel-notes.js';
@@ -82,6 +83,7 @@ let tunnelNotes=[];
 let wires=newWires();
 let detector=newDetector();
 let dynamos=newDynamos();
+let locket=newLocket();
 let exploration = newExploration();
 let lastExplorationCell = '';
 let trackerTimer=0;
@@ -432,6 +434,15 @@ function tryInteract() {
     } else showToast({spent:'Этот генератор разряжен.',full:'В фонаре достаточно заряда: генератор полезен при 65% или меньше.',busy:'Дождись, пока утихнет другой шум или упадёт камень.',invalid:'Генератор недоступен.'}[result.event],4500);
     return;
   }
+  if(it.kind==='locketPiece'){
+    locket=collectLocketPiece(locket,it.id);extras.updateLocket(locket);audio.pickup();queueAutosave();
+    showToast(`${it.name}: ${it.text} Записано в дневник.`,8000);return;
+  }
+  if(it.kind==='locketTable'){
+    const result=assembleLocket(locket);locket=result.state;extras.updateLocket(locket);
+    if(result.event==='restored'){audio.pickup();queueAutosave();}
+    showToast({missing:'Найди снимок матери в подвале и рамку на чердаке, затем вернись сюда.',restored:'Медальон восстановлен: потеря рассудка снижена на 25%. Он не прячет от Хранителя.',assembled:'Медальон уже восстановлен и помогает сохранять рассудок.'}[result.event],7000);return;
+  }
   if(it.kind==='nurseryNote') {
     nursery=readNurseryNote(nursery,it.id);extras.updateNursery(nursery);audio.pickup();queueAutosave();
     showToast(`Записка ${it.order}/3: ${it.text} Подсказка сохранена в дневнике.`,7500);return;
@@ -696,7 +707,7 @@ function showOnly(id) {
 
 function startGame() {
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
-  detector=newDetector();extras.updateDetector(detector);updateDetectorStatus();dynamos=newDynamos();extras.updateDynamos(dynamos);
+  detector=newDetector();extras.updateDetector(detector);updateDetectorStatus();dynamos=newDynamos();extras.updateDynamos(dynamos);locket=newLocket();extras.updateLocket(locket);
   tunnelDripTimer=2; tunnelNotes=[];extras.updateTunnelNotes(tunnelNotes); wires=newWires();extras.updateWires(wires);$('alarm-status').classList.add('hidden');$('dynamo-status').classList.add('hidden');
   nursery=newNursery();extras.updateNursery(nursery);$('battery-capacity').textContent=String(batteryCapacity(nursery));
   flashDevice=newFlashDevice(); updateFlashDevice(); autosavePending=0; autosaveElapsed=0; stats=newRunStats(); mapPins=newMapPins(); barricades=newBarricades(); doorAttack=null; updateBarricades(); exploration=newExploration(); lastExplorationCell=''; $('map-goal').value='main'; traps=newTrapState(); extras.updateTraps(traps); secret=newSecretState(); extras.updateSecret(secret); $('autosave-status').textContent='';
@@ -871,7 +882,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, dynamos, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, dynamos, locket, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -923,6 +934,7 @@ function continueCheckpoint(saved) {
   barricades=saved.barricades ?? newBarricades(); doorAttack=null; updateBarricades();
   flashDevice=saved.flashDevice ?? newFlashDevice(); updateFlashDevice();
   detector=saved.detector ?? newDetector();extras.updateDetector(detector);updateDetectorStatus();
+  locket=saved.locket ?? newLocket();extras.updateLocket(locket);
   dynamos=saved.dynamos ?? newDynamos();extras.updateDynamos(dynamos);$('dynamo-status').classList.add('hidden');
   nursery=saved.nursery ?? newNursery(); extras.updateNursery(nursery); $('battery-capacity').textContent=String(batteryCapacity(nursery));
   exploration=normalizeExploration(saved.exploration); lastExplorationCell='';
@@ -1099,6 +1111,7 @@ const inventoryLabels={blueKey:'Синий ключ',fuse:'Предохрани�
 function refreshInventory() {
   const keyNames=[...inventory].map(id=>inventoryLabels[id] || id);
   $('inventory-content').textContent=`Вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'):`детали ${flashDevice.parts.length}/3`}. Доски: ${barricades.boards} / ${MAX_BOARDS}. Ячейки: ${batteries} / ${batteryCapacity(nursery)} — батарейки. Связка: ${keyNames.length ? keyNames.join(', ') : 'пуста'}. Камни: ${distractions}. Фонарь: ${workshop.claimed ? "регулятор установлен (расход −30%)" : "обычный"}.`;
+  if(locket.assembled) $('inventory-content').textContent+=' Медальон: потеря рассудка −25%.';
   $('battery-count').textContent=String(batteries);
 }
 function consumeBattery() {
@@ -1156,6 +1169,7 @@ function openJournal() {
   $('detector-journal').textContent=detector.built?`Детектор собран. ${keyLabel(bindings.detector)} — сигнал на 6 секунд за ${DETECTOR_COST}% заряда, затем восстановление 20 секунд.`:`Детектор: деталей ${detector.parts.length}/2. Осталось найти: ${DETECTOR_PARTS.filter(p=>!detector.parts.includes(p.id)).map(p=>p.name).join(', ')}. Собери его в открытом тайнике мастерской.`;
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
   $('barricade-journal').textContent=`Доски: ${barricades.boards} / ${MAX_BOARDS}. Баррикад на дверях: ${barricades.doors.length}. Доски можно найти в подвале, на чердаке и во дворе. У закрытой обычной двери используй ${keyLabel(bindings.barricade)}.`;
+  $('locket-journal').textContent=(locket.assembled?'Медальон восстановлен. Потеря рассудка снижена на 25%; Хранитель видит и слышит тебя как прежде. ':`Найдено частей ${locket.pieces.length}/2. Восстановить медальон можно на садовом столике во дворе. `)+LOCKET_PIECES.filter(p=>locket.pieces.includes(p.id)).map(p=>`${p.name}: ${p.text}`).join(' ');
   $('dynamo-journal').textContent=`Ручные генераторы: использовано ${dynamos.length}/3. Дают 35% заряда, но шум привлекает Хранителя. Ищи в подвале, на чердаке и во дворе.`;
   $('wire-journal').textContent=`Растяжки в старом ходе: обезврежено ${wires.disabled.length}, сработало ${wires.tripped.length} из 2. Подойди к видимому проводу и используй ${keyLabel(bindings.interact)}, не наступая на него.`;
   $('tunnel-journal').textContent=tunnelNotes.length?TUNNEL_NOTES.filter(n=>tunnelNotes.includes(n.id)).map(n=>`${n.title}: ${n.text}`).join(' '):'В старом ходе могут сохраниться записи отца и сестры.';
@@ -1205,7 +1219,7 @@ function mainObjectiveMarker() {
 }
 function updateTrackedGoal() {
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket});
   const label=trackedGoalLabel(selected,optional,mapPins[player.floor]);
   const element=$('side-objective'); element.classList.toggle('hidden',!label);
   if(label) element.textContent=`ВЫБРАННЫЙ МАРШРУТ: ${label}`;
@@ -1235,7 +1249,7 @@ function renderMap() {
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
   let marker=mainObjectiveMarker();
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket});
   $('map-goal-status').textContent=optional ? optional.label : 'Основная цель: '+$('objective-text').textContent;
   if(optional && !optional.complete) marker=[optional.x,optional.z];
   if(optional?.complete) marker=null;
@@ -1414,7 +1428,7 @@ function updatePlayer(dt) {
   if (!player.flashlightOn || player.battery <= 0) drain += 0.35;
   if (monster.active && distToMonster < 6) drain += (6 - distToMonster) * 1.6;
   if (monster.active && distToMonster < 14 && hasLOS(player.pos, monster.pos)) drain += 1.4;
-  if (drain > 0) player.sanity = Math.max(15, player.sanity - drain * dt);
+  if (drain > 0) player.sanity = Math.max(15, player.sanity - locketSanityDrain(drain,locket) * dt);
   else player.sanity = Math.min(100, player.sanity + 2.5 * dt);
   if (player.sanity <= 0) {
     die('Рассудок не выдержал. Ты сел в углу и стал смеяться вместе с Ним.');

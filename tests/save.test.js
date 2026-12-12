@@ -177,3 +177,9 @@ test('emergency generator use round trips and older saves remain supported',()=>
  d.dynamos=['dynamo-basement','dynamo-basement'];assert.equal(parse(d),null);
  d.dynamos=['unknown'];assert.equal(parse(d),null);
 });
+
+test('family keepsake is optional in old saves and validates progress',()=>{
+ const d=sample();assert.ok(parse(d));d.locket={pieces:['locket-frame'],assembled:false};assert.deepEqual(parse(d),d);
+ d.locket.assembled=true;assert.equal(parse(d),null);d.locket.pieces.push('locket-photo');assert.deepEqual(parse(d),d);
+ d.locket.pieces=['locket-photo','locket-photo'];assert.equal(parse(d),null);
+});

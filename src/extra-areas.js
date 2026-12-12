@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LOCKET_PIECES, LOCKET_TABLE } from './locket.js';
 import { DYNAMOS } from './dynamos.js';
 import { MEMENTOS } from './mementos.js';
 import { SUPPLIES } from './supplies.js';
@@ -324,6 +325,20 @@ export function buildExtraAreas(scene, world) {
     world.interactables.push(item);return item;
   });
   function updateDynamos(used){for(const item of dynamoObjects){item.taken=used.includes(item.id);item.lamp.material.color.setHex(item.taken?0x353535:0x9be0a1);}}
+  // Small objects have different silhouettes; the work surface remains visible.
+  const locketObjects=[...LOCKET_PIECES,LOCKET_TABLE].map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
+    const isTable=spec.kind==='locketTable';
+    const body=new THREE.Mesh(isTable?new THREE.BoxGeometry(.8,.65,.55):new THREE.BoxGeometry(.28,.05,.22),isTable?materials.timber:materials.glow);
+    body.position.y=isTable?.325:.35;group.add(body);
+    if(isTable){const frame=new THREE.Mesh(new THREE.TorusGeometry(.13,.025,8,16),materials.metal);frame.rotation.x=Math.PI/2;frame.position.y=.69;group.add(frame);}
+    const item={...spec,label:spec.label||`Взять: ${spec.name}`,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.1,group,taken:false};
+    world.interactables.push(item);return item;
+  });
+  function updateLocket(state){for(const item of locketObjects){
+    if(item.kind==='locketPiece'){item.taken=state.pieces.includes(item.id);item.group.visible=!item.taken;}
+    else item.label=state.assembled?'Осмотреть восстановленный медальон':LOCKET_TABLE.label;
+  }}
   const detectorParts=DETECTOR_PARTS.map(spec=>{
     const group=new THREE.Group();group.position.set(spec.x,.35,spec.z);groups.get(spec.floor).add(group);
     const body=new THREE.Mesh(new THREE.TorusGeometry(.16,.045,8,16),materials.metal);group.add(body);
@@ -374,5 +389,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket};
 }

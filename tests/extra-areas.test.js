@@ -242,3 +242,16 @@ test('hand generators are reachable, individually visible and do not overlap oth
  const item=extras.dynamoObjects[0];extras.updateDynamos([item.id]);assert.equal(item.taken,true);assert.equal(item.group.visible,true);
  extras.updateDynamos([]);assert.equal(item.taken,false);
 });
+
+test('family keepsake objects can be reached without hiding other interactions',()=>{
+ const {world,extras}=makeWorld();assert.equal(extras.locketObjects.length,3);
+ for(const item of extras.locketObjects){
+   const entry=PORTALS.find(p=>p.to===item.floor),grid=new NavigationGrid(world.colliders,item.floor);
+   const cells=new Set(grid.search({x:entry.destX,z:entry.destZ},item.pos,true).cells),[x,z]=grid.toCell(item.pos);
+   assert.ok(cells.has(grid.id(x,z)),`${item.id} unreachable`);
+   for(const other of world.interactables.filter(i=>i!==item&&(i.floor||0)===item.floor))
+     assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+ const [piece]=extras.locketObjects;extras.updateLocket({pieces:[piece.id],assembled:false});assert.equal(piece.group.visible,false);
+ extras.updateLocket({pieces:[],assembled:false});assert.equal(piece.group.visible,true);
+});
