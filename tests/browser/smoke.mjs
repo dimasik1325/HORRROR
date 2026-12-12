@@ -426,11 +426,16 @@ try {
   await page.keyboard.press('KeyE');await page.locator('#pages-count').filter({hasText:'Подвал'}).waitFor();
   await interactWith(-9,-8,'Спуститься в старый ход');
   await page.locator('#pages-count').filter({hasText:'Старый ход'}).waitFor();
+  await interactWith(4,2,'Прочитать: Записка у люка');
+  await page.getByText(/Не верь тому, кто зовёт/).waitFor();
+  await interactWith(8,-2,'Спрятаться в шкафу');
+  await page.locator('#hiding-status:not(.hidden)').waitFor();await page.keyboard.press('KeyE');
+  await page.locator('#hiding-status').waitFor({state:'hidden'});
   await interactWith(-7,-10.5,'Повернуть колесо решётки');
   await page.getByText(/Решётка старого хода поднялась/).waitFor();
   await interactWith(0,-14.5,'Выйти из старого хода');
   const gateSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
-  assert.equal(gateSave.secret.gate,true);assert.equal(gateSave.player.floor,5);
+  assert.equal(gateSave.secret.gate,true);assert.equal(gateSave.player.floor,5);assert.deepEqual(gateSave.tunnelNotes,['tunnel-note-entry']);
   await page.locator('#win:not(.hidden)').waitFor();
   await page.locator('#win-text').filter({hasText:'старый ход'}).waitFor();
   await page.locator('#btn-win-menu').click();

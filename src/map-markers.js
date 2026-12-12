@@ -14,7 +14,7 @@ export function mapMarkers(items,{floor,category,seenMemories,usedRadios}) {
       else if(item.kind==='radio' && !usedRadios.has(item.id)) color='#f7ac63';
     } else if(category==='story') {
       if(item.kind==='memory' && !seenMemories.has(item.id)) color='#d5a9ef';
-      else if(item.kind==='recording') color='#f2df83';
+      else if(item.kind==='recording' || item.kind==='tunnelNote') color='#f2df83';
     }
     if(color) result.push({x:item.pos.x,z:item.pos.z,color,id:item.id});
   }

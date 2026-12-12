@@ -153,3 +153,9 @@ test('old five-floor saves migrate and tunnel checkpoints require the open hatch
  assert.deepEqual(parse(d),d);d.stats={seconds:0,distance:0,visited:[0,5],hides:0,throws:0,encounters:0};assert.deepEqual(parse(d),d);
  d.secret.gate='yes';assert.equal(parse(d),null);
 });
+
+test('tunnel notes are validated and cannot precede opening the hatch',()=>{
+ const d=sample();d.tunnelNotes=['tunnel-note-entry'];assert.equal(parse(d),null);
+ d.secret={clue:true,open:true};d.pump={valve:true,drained:true};d.attic={clue:true,discs:[1,2,3],solved:true};d.inventory=['blueKey','fuse'];d.powerOn=true;
+ assert.deepEqual(parse(d),d);d.tunnelNotes=['tunnel-note-entry','tunnel-note-entry'];assert.equal(parse(d),null);
+});

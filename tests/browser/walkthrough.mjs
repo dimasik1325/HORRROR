@@ -81,7 +81,8 @@ try {
  tunnelSave.secret={clue:true,open:true};tunnelSave.pump={valve:true,drained:true};tunnelSave.attic={clue:true,discs:[1,2,3],solved:true};
  await page.evaluate(s=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(s)),tunnelSave);
  await page.locator('#btn-continue').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
- await walkTo('Спуститься в старый ход');await page.locator('#pages-count').filter({hasText:'Старый ход'}).waitFor();
+ await page.locator('#prompt').filter({hasText:'Спуститься в старый ход'}).waitFor();await page.keyboard.press('KeyE');
+ await page.locator('#pages-count').filter({hasText:'Старый ход'}).waitFor();
  await walkTo('Повернуть колесо решётки');
  // Save and reload on the tunnel layer, then continue from the actual wheel.
  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();

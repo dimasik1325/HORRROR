@@ -27,6 +27,7 @@ import { buildPatrolRoute, patrolCacheValid } from './patrol.js';
 import { autoSaveKey, autosaveSafe } from './autosave.js';
 import { encodeTransfer, decodeTransfer, TRANSFER_MAX_BYTES } from './save-transfer.js';
 import { DEFAULT_BINDINGS, ACTION_LABELS, ALLOWED_CODES, normalizeBindings, bindAction, keyLabel } from './controls.js';
+import { TUNNEL_NOTES, collectTunnelNote } from './tunnel-notes.js';
 import { NURSERY_NOTES, newNursery, readNurseryNote, unlockNursery, batteryCapacity } from './nursery.js';
 import { FLASH_PARTS, FLASH_DURATION, newFlashDevice, collectFlashPart, craftFlash, useFlash } from './flash-device.js';
 import { newBarricades, collectBoard, toggleBarricade, breakBarricade, BREAK_SECONDS, MAX_BOARDS } from './barricades.js';
@@ -74,6 +75,7 @@ let stats = newRunStats();
 let mapPins = newMapPins();
 let traps = newTrapState();
 let secret = newSecretState();
+let tunnelNotes=[];
 let exploration = newExploration();
 let lastExplorationCell = '';
 let trackerTimer=0;
@@ -136,6 +138,7 @@ let pagesTaken = 0;
 let doorUnlocked = false;
 let elapsed = 0;
 let whisperTimer = 0;
+let tunnelDripTimer = 2;
 let heartbeatLevel = 0;
 
 // ---------- three ----------
@@ -439,6 +442,10 @@ function tryInteract() {
     if(result.event==='opened') { audio.doorCreak(); queueAutosave(); } else audio.doorCreak();
     showToast(messages[result.event],6500); return;
   }
+  if(it.kind==='tunnelNote') {
+    tunnelNotes=collectTunnelNote(tunnelNotes,it.id);extras.updateTunnelNotes(tunnelNotes);audio.pickup();
+    showToast(`${it.title}: ${it.text} Запись сохранена в дневнике.`,7500);return;
+  }
   if(it.kind==='tunnelWheel') {
     if(secret.gate){showToast('Решётка уже поднята. Иди к выходу.');return;}
     secret=openTunnelGate(secret);extras.updateSecret(secret);navigationVersion++;monster.pathTimer=0;audio.doorCreak();queueAutosave();
@@ -644,6 +651,7 @@ function showOnly(id) {
 
 function startGame() {
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
+  tunnelDripTimer=2; tunnelNotes=[];extras.updateTunnelNotes(tunnelNotes);
   nursery=newNursery();extras.updateNursery(nursery);$('battery-capacity').textContent=String(batteryCapacity(nursery));
   flashDevice=newFlashDevice(); updateFlashDevice(); autosavePending=0; stats=newRunStats(); mapPins=newMapPins(); barricades=newBarricades(); doorAttack=null; updateBarricades(); exploration=newExploration(); lastExplorationCell=''; $('map-goal').value='main'; traps=newTrapState(); extras.updateTraps(traps); secret=newSecretState(); extras.updateSecret(secret); $('autosave-status').textContent='';
   restoreArmed=false; clearTimeout(restoreTimer); $('restore-status').textContent=''; refreshContinueButton();
@@ -817,7 +825,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, barricades, flashDevice, nursery, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, tunnelNotes, barricades, flashDevice, nursery, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -870,6 +878,7 @@ function continueCheckpoint(saved) {
   exploration=normalizeExploration(saved.exploration); lastExplorationCell='';
   $('map-goal').value=saved.mapGoal ?? 'main';
   secret=saved.secret ?? newSecretState(); extras.updateSecret(secret);
+  tunnelNotes=saved.tunnelNotes ?? []; extras.updateTunnelNotes(tunnelNotes);
   traps=saved.traps ?? newTrapState(); extras.updateTraps(traps);
   mapPins=normalizeMapPins(saved.mapPins);
   stats=saved.stats ?? newRunStats(); visitFloor(stats,p.floor);
@@ -1094,6 +1103,7 @@ function openJournal() {
   $('nursery-journal').textContent=nursery.opened?'Сундук детской открыт. Можно нести четыре батарейки.':`Детская игра: найдено записок ${nursery.notes.length}/3. `+NURSERY_NOTES.map(n=>nursery.notes.includes(n.id)?`Записка ${n.order}: ${n.text}`:`Записка ${n.order} ещё не найдена (${n.area}).`).join(' ');
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
   $('barricade-journal').textContent=`Доски: ${barricades.boards} / ${MAX_BOARDS}. Баррикад на дверях: ${barricades.doors.length}. Доски можно найти в подвале, на чердаке и во дворе. У закрытой обычной двери используй ${keyLabel(bindings.barricade)}.`;
+  $('tunnel-journal').textContent=tunnelNotes.length?TUNNEL_NOTES.filter(n=>tunnelNotes.includes(n.id)).map(n=>`${n.title}: ${n.text}`).join(' '):'В старом ходе могут сохраниться записи отца и сестры.';
   $('secret-journal').textContent=secret.open?(secret.gate?'Решётка в старом ходе поднята. Ищи дверь наружу.':'Люк открыт в подвале. Спустись в старый ход и подними решётку.'):secret.clue?SECRET_TEXT:'Во дворе может находиться схема старого хода.';
   $('trap-journal').textContent=`Сигнальные ловушки: взведено ${traps.armed.length}, сработало ${traps.spent.length} из 3. Они задерживают Хранителя один раз; искать их можно в подвале, на чердаке и во дворе.`;
   $('pump-journal').textContent=pump.drained?'Подвал осушен: вода больше не замедляет движение.':pump.valve?'Впускной клапан закрыт. Включи питание в доме и запусти насос в мастерской.':'В затопленной части подвала есть впускной клапан. Перекрой его, затем запусти насос в мастерской после восстановления питания.';
@@ -1241,6 +1251,7 @@ const frameLightDirection=new THREE.Vector3(), frameMonsterTarget=new THREE.Vect
 // ---------- обновление игрока ----------
 function updatePlayer(dt) {
   stats.seconds+=dt; visitFloor(stats,player.floor);
+  if(player.floor===5){tunnelDripTimer-=dt;if(tunnelDripTimer<=0){audio.tunnelDrip();tunnelDripTimer=3+Math.random()*4;}}
   const cell=explorationCell(player.pos), key=cell?`${player.floor}:${cell.x}:${cell.z}`:'';
   if(key && key!==lastExplorationCell){revealArea(exploration,player.floor,player.pos);lastExplorationCell=key;}
   trackerTimer-=dt; if(trackerTimer<=0){trackerTimer=.5;updateTrackedGoal(); if(settings.compass) $('compass').textContent=`НАПРАВЛЕНИЕ: ${compassDirection(player.yaw)}`;}

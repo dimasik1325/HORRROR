@@ -270,6 +270,14 @@ export class HorrorAudio {
     osc.connect(gain); gain.connect(this.effectsGain); osc.start(t); osc.stop(t+.55);
   }
 
+  tunnelDrip() {
+    if(!this.ctx) return;
+    const t=this.ctx.currentTime,osc=this.ctx.createOscillator(),gain=this.ctx.createGain();
+    osc.type='sine';osc.frequency.setValueAtTime(650,t);osc.frequency.exponentialRampToValueAtTime(260,t+.14);
+    gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.04,t+.01);gain.gain.exponentialRampToValueAtTime(.0001,t+.3);
+    osc.connect(gain);gain.connect(this.effectsGain);osc.start(t);osc.stop(t+.32);
+  }
+
   pump() {
     if(!this.ctx) return;
     const t=this.ctx.currentTime, osc=this.ctx.createOscillator(), gain=this.ctx.createGain();

@@ -41,7 +41,7 @@ test('inventory capacity, battery consumption and difficulties',()=>{
   assert.equal(useBattery(1,100).used,false); assert.equal(useBattery(0,10).used,false);
   assert.ok(difficultyConfig('easy').awaken>difficultyConfig('hard').awaken);
   assert.ok(difficultyConfig('hard').speed>difficultyConfig('easy').speed);
-  assert.equal(RECORDINGS.length,3);assert.equal(BATTERIES.length,6);
+  assert.equal(RECORDINGS.length,3);assert.equal(BATTERIES.length,7);
 });
 
 test('all fifty memories are unique, reachable and away from other interactions',async()=>{
@@ -134,9 +134,9 @@ test('attic music box objects are reachable and do not mask other interactions',
 });
 
 test('pump stations and new hiding cabinets are reachable and separate from other interactions',()=>{
- const {world,extras}=makeWorld(); assert.equal(extras.pumpItems.length,2); assert.equal(extras.extraHiding.length,3);
+ const {world,extras}=makeWorld(); assert.equal(extras.pumpItems.length,2); assert.equal(extras.extraHiding.length,4);
  for(const item of [...extras.pumpItems,...extras.extraHiding]){
-  const entry=PORTALS.find(p=>p.to===item.floor),start={x:entry.destX,z:entry.destZ};
+  const entry=PORTALS.find(p=>p.to===item.floor),start=item.floor===5?{x:0,z:5.5}:{x:entry.destX,z:entry.destZ};
   const grid=new NavigationGrid(world.colliders,item.floor), accessible=grid.search(start,start,true).cells.map(id=>grid.toPosition(id));
   assert.ok(accessible.some(p=>Math.hypot(p.x-item.pos.x,p.z-item.pos.z)<item.radius-.1),`${item.kind||'hide'} unreachable`);
   for(const other of world.interactables.filter(v=>v.floor===item.floor && v!==item))
@@ -201,4 +201,13 @@ test('playable old tunnel has a reachable wheel, blocks the exit, then opens a r
  extras.updateSecret({clue:true,open:true,gate:true});grid=new NavigationGrid(world.colliders,5);
  assert.ok(grid.search(start,extras.tunnelExit.pos).reached,'open exit not reachable');
  extras.updateSecret({clue:true,open:true});assert.equal(extras.tunnelGate.disabled,false);
+});
+
+test('tunnel story notes, battery and hiding place are accessible before opening the gate',()=>{
+ const {world,extras}=makeWorld();assert.equal(extras.tunnelNotes.length,3);
+ const grid=new NavigationGrid(world.colliders,5),accessible=grid.search({x:0,z:5.5},{x:0,z:5.5},true).cells.map(id=>grid.toPosition(id));
+ for(const item of [...extras.tunnelNotes,...extras.extraHiding.filter(i=>i.floor===5),...extras.pickups.filter(i=>i.id==='battery-tunnel')]){
+  assert.ok(accessible.some(p=>Math.hypot(p.x-item.pos.x,p.z-item.pos.z)<item.radius-.1),`${item.id} unreachable`);
+  for(const other of world.interactables.filter(v=>(v.floor||0)===5&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
 });

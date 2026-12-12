@@ -4,6 +4,7 @@ import { SUPPLIES } from './supplies.js';
 import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
 import { GARAGE_PARTS, GARAGE_PANEL } from './garage-quest.js';
 import { RADIOS } from './radios.js';
+import { TUNNEL_NOTES } from './tunnel-notes.js';
 import { NURSERY_NOTES, NURSERY_CHEST } from './nursery.js';
 import { FLASH_PARTS, FLASH_BENCH } from './flash-device.js';
 import { BARRICADE_SUPPLIES } from './barricades.js';
@@ -36,6 +37,7 @@ export const BATTERIES = [
   {id:'battery-basement',floor:2,x:6,z:-10},
   {id:'battery-attic',floor:3,x:-6,z:-9},
   {id:'battery-garage',floor:4,x:9.2,z:-12},
+  {id:'battery-tunnel',floor:5,x:-6,z:-6},
 ];
 
 export function buildExtraAreas(scene, world) {
@@ -106,6 +108,14 @@ export function buildExtraAreas(scene, world) {
     box(tunnel,5,(rightStart+11)/2,z,11-rightStart,3.2,.3,materials.plaster,1.6,true);
   }
   for(const [x,z] of [[-7,-7],[5,-2],[-5,3]])box(tunnel,5,x,z,1.2,.4,.8,materials.timber,.2,false);
+  // Rusted crossbeams and pipes are non-solid dressing, kept clear of the route.
+  for(const z of [5,0,-5,-10,-14]){
+    box(tunnel,5,0,z,21,.16,.18,materials.metal,2.85,false);
+    for(const x of [-10.5,10.5]) box(tunnel,5,x,z,.16,2.8,.18,materials.metal,1.4,false);
+  }
+  const tunnelPipe=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,22,8),materials.metal);
+  tunnelPipe.rotation.x=Math.PI/2;tunnelPipe.position.set(-10.5,2.45,-4);tunnel.add(tunnelPipe);
+
   const gateMesh=box(tunnel,5,0,-12,2.2,2.5,.18,materials.metal,1.25,false);
   const gateCollider={minX:-1.1,maxX:1.1,minZ:-12.09,maxZ:-11.91,floor:5,disabled:false};world.colliders.push(gateCollider);
   const wheelGroup=new THREE.Group();wheelGroup.position.set(TUNNEL_WHEEL.x,0,TUNNEL_WHEEL.z);tunnel.add(wheelGroup);
@@ -228,7 +238,7 @@ export function buildExtraAreas(scene, world) {
   }
   // Solid hiding cabinets use the same rules as the wardrobes in the house.
   const extraHiding=[];
-  for(const spec of [{floor:2,x:-7,z:2},{floor:3,x:9,z:-5},{floor:4,x:8,z:-2}]) {
+  for(const spec of [{floor:2,x:-7,z:2},{floor:3,x:9,z:-5},{floor:4,x:8,z:-2},{floor:5,x:8,z:-2}]) {
     const group=new THREE.Group(); group.position.set(spec.x,0,spec.z); groups.get(spec.floor).add(group);
     const body=new THREE.Mesh(new THREE.BoxGeometry(1.2,2,.6),materials.timber); body.position.y=1; group.add(body);
     const seam=new THREE.Mesh(new THREE.BoxGeometry(.025,1.7,.03),materials.metal); seam.position.set(0,1,.32); group.add(seam);
@@ -272,6 +282,13 @@ export function buildExtraAreas(scene, world) {
     world.interactables.push(item); return item;
   });
   function updateBoards(state){for(const item of boards){item.taken=state.collected.includes(item.id);item.group.visible=!item.taken;}}
+  const tunnelNotes=TUNNEL_NOTES.map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,.55,spec.z);tunnel.add(group);
+    const paper=new THREE.Mesh(new THREE.BoxGeometry(.4,.04,.3),materials.glow);group.add(paper);
+    const item={...spec,kind:'tunnelNote',label:'Прочитать: '+spec.title,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.1,group,taken:false};
+    world.interactables.push(item);return item;
+  });
+  function updateTunnelNotes(seen){for(const item of tunnelNotes){item.taken=seen.includes(item.id);item.group.visible=!item.taken;}}
   const nurseryObjects=[...NURSERY_NOTES,NURSERY_CHEST].map(spec=>{
     const parent=spec.floor===0?world.lower:groups.get(spec.floor);
     const group=new THREE.Group();group.position.set(spec.x,0,spec.z);parent.add(group);
@@ -329,5 +346,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,boards,updateBoards,flashObjects,updateFlash,nurseryObjects,updateNursery};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,boards,updateBoards,flashObjects,updateFlash,nurseryObjects,updateNursery};
 }
