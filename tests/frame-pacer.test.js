@@ -21,3 +21,10 @@ test('uncapped mode renders every frame and cap changes reset deadline', () => {
   assert.equal(p.shouldRender(5,30),false); assert.equal(p.shouldRender(6,0),true);
   assert.equal(p.shouldRender(7,60),true);
 });
+
+test('background pacing can limit paused rendering and immediately restore active rendering',()=>{
+ const bg=new FramePacer();let paused=0;
+ for(let t=0;t<1000;t+=1000/60)if(bg.shouldRender(t,10))paused++;
+ assert.ok(paused>=9&&paused<=11,`background frames: ${paused}`);
+ assert.equal(bg.shouldRender(1001,0),true);assert.equal(bg.shouldRender(1017,0),true);
+});

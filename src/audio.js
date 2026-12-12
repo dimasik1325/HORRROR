@@ -12,6 +12,7 @@ export class HorrorAudio {
     this.effectsGain = null;
     this.musicGain = null;
     this.heartbeatTimer = null;
+    this.heartbeatIntensity = 0;
     this.creakTimer = null;
     this.windGain = null;
     this.noiseCache = new Map();
@@ -189,36 +190,27 @@ export class HorrorAudio {
   }
 
   heartbeat(intensity = 0.5) {
-    // intensity 0..1 — частота и громкость
     if (!this.ctx) return;
-    if (this.heartbeatTimer) return;
-    const interval = 1100 - intensity * 650; // 1100ms -> 450ms
-    const beat = () => {
-      if (!this.ctx) return;
-      const t = this.ctx.currentTime;
-      [0, 0.18].forEach((off, i) => {
-        const osc = this.ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(55, t + off);
-        osc.frequency.exponentialRampToValueAtTime(38, t + off + 0.12);
-        const g = this.ctx.createGain();
-        const vol = (0.10 + intensity * 0.22) * (i === 0 ? 1 : 0.6);
-        g.gain.setValueAtTime(0.0001, t + off);
-        g.gain.exponentialRampToValueAtTime(vol, t + off + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.16);
-        osc.connect(g);
-        g.connect(this.effectsGain);
-        osc.start(t + off);
-        osc.stop(t + off + 0.2);
+    this.heartbeatIntensity=Math.max(0,Math.min(1,Number.isFinite(intensity)?intensity:0));
+    if (this.heartbeatTimer !== null) return;
+    const beat=()=>{
+      const level=this.heartbeatIntensity, t=this.ctx.currentTime;
+      [0,0.18].forEach((off,i)=>{
+        const osc=this.ctx.createOscillator();osc.type='sine';
+        osc.frequency.setValueAtTime(55,t+off);osc.frequency.exponentialRampToValueAtTime(38,t+off+.12);
+        const gain=this.ctx.createGain();const vol=(.10+level*.22)*(i===0?1:.6);
+        gain.gain.setValueAtTime(.0001,t+off);gain.gain.exponentialRampToValueAtTime(vol,t+off+.02);
+        gain.gain.exponentialRampToValueAtTime(.0001,t+off+.16);osc.connect(gain);gain.connect(this.effectsGain);
+        osc.start(t+off);osc.stop(t+off+.2);
       });
+      this.heartbeatTimer=setTimeout(beat,1100-level*650);
     };
     beat();
-    this.heartbeatTimer = setInterval(beat, interval);
   }
 
   stopHeartbeat() {
-    if (this.heartbeatTimer) {
-      clearInterval(this.heartbeatTimer);
+    if (this.heartbeatTimer !== null) {
+      clearTimeout(this.heartbeatTimer);
       this.heartbeatTimer = null;
     }
   }

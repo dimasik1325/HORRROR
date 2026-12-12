@@ -1617,10 +1617,16 @@ function updateFlicker(t) {
 const clock = new THREE.Clock();
 let tvTimer = 0;
 const framePacer = new FramePacer();
-let fpsFrames = 0, fpsStart = performance.now();
+// Overlays need only a slow background refresh. The DOM remains responsive,
+// while game timers and adaptive resolution continue to run only during play.
+const backgroundPacer = new FramePacer();
+let fpsFrames = 0, fpsStart = performance.now(), fpsPlaying=false;
 
 function loop(now = performance.now()) {
   requestAnimationFrame(loop);
+  const playingNow=state===GameState.PLAYING;
+  if(playingNow!==fpsPlaying){fpsPlaying=playingNow;fpsFrames=0;fpsStart=now;adaptiveScale.clearSamples();}
+  if(!backgroundPacer.shouldRender(now,playingNow?0:10)) return;
   if (!framePacer.shouldRender(now, Number(settings.fpsCap))) return;
   fpsFrames++;
   if (now - fpsStart >= 1000) {

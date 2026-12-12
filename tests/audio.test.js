@@ -21,3 +21,15 @@ test('tunnel drip uses effects bus and stops its oscillator',()=>{
  const audio=new HorrorAudio();audio.ctx={currentTime:2,createOscillator:()=>node,createGain:()=>gain};audio.effectsGain=bus;
  audio.tunnelDrip();assert.ok(calls.some(v=>v[0]==='connect'&&v[1]===bus));assert.ok(calls.some(v=>v[0]==='stop'&&v[1]>2));
 });
+
+test('heartbeat adapts to danger instead of keeping the first intensity',()=>{
+ const oldSet=globalThis.setTimeout,oldClear=globalThis.clearTimeout,delays=[],peaks=[];let scheduled,cleared;
+ globalThis.setTimeout=(fn,delay)=>{scheduled=fn;delays.push(delay);return delays.length;};globalThis.clearTimeout=id=>{cleared=id;};
+ try{
+  const param={setValueAtTime:()=>{},exponentialRampToValueAtTime:value=>peaks.push(value)};
+  const audio=new HorrorAudio();audio.ctx={currentTime:0,createOscillator:()=>({frequency:param,connect(){},start(){},stop(){}}),createGain:()=>({gain:param,connect(){}})};audio.effectsGain={};
+  audio.heartbeat(.2);assert.equal(delays.length,1);const firstDelay=delays[0];
+  audio.heartbeat(.9);assert.equal(delays.length,1);scheduled();assert.ok(delays[1]<firstDelay);assert.ok(peaks.some(v=>Math.abs(v-(.1+.9*.22))<1e-10));
+  audio.stopHeartbeat();assert.equal(cleared,2);assert.equal(audio.heartbeatTimer,null);
+ }finally{globalThis.setTimeout=oldSet;globalThis.clearTimeout=oldClear;}
+});
