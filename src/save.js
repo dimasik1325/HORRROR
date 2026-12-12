@@ -13,6 +13,7 @@ import { MEMENTOS } from './mementos.js';
 import { SUPPLIES } from './supplies.js';
 import { validWorkshopState } from './workshop-puzzle.js';
 import { validGarageState } from './garage-quest.js';
+import { validUsedRadios } from './radios.js';
 import { RECORDINGS, BATTERIES } from './extra-areas.js';
 const items = new Set(['blueKey','fuse','redKey','exitKey']);
 const scares = new Set(['shadow','static','face','upstairs']);
@@ -38,6 +39,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.backDoorOpen !== undefined && typeof data.backDoorOpen !== 'boolean') return null;
     if (data.batteries !== undefined && (!Number.isInteger(data.batteries) || data.batteries < 0 || data.batteries > INVENTORY_CAPACITY)) return null;
     if (data.collectedExtras !== undefined && !list(data.collectedExtras,new Set([...RECORDINGS,...BATTERIES,...SUPPLIES].map(v=>v.id)))) return null;
+    if (data.usedRadios !== undefined && !validUsedRadios(data.usedRadios)) return null;
     if (data.garage !== undefined && !validGarageState(data.garage)) return null;
     if (data.workshop !== undefined && !validWorkshopState(data.workshop)) return null;
     if (data.seenMemories !== undefined && !list(data.seenMemories,new Set(MEMENTOS.map(v=>v.id)))) return null;
@@ -46,4 +48,20 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
         (data.inventory.includes('exitKey') && !data.inventory.includes('redKey'))) return null;
     return data;
   } catch { return null; }
+}
+
+// Keep the previous valid checkpoint separately. Never promote corrupt data
+// into the backup, and validate the replacement before touching storage.
+export function backupKey(slot) { return `${slotKey(slot)}-previous`; }
+export function writeWithBackup(storage,slot,raw,validate) {
+  if (!validate(raw)) throw new Error('invalid checkpoint');
+  const key=slotKey(slot), previous=storage.getItem(key);
+  if (previous && validate(previous)) storage.setItem(backupKey(slot),previous);
+  storage.setItem(key,raw);
+}
+export function restoreBackup(storage,slot,validate) {
+  const previous=storage.getItem(backupKey(slot));
+  if (!previous || !validate(previous)) return false;
+  storage.setItem(slotKey(slot),previous);
+  return true;
 }

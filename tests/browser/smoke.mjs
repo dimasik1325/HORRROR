@@ -20,6 +20,7 @@ try {
   await page.locator('#setting-quality').selectOption('low');
   assert.equal(await page.locator('#setting-renderScale').inputValue(),'0.65');
   await page.locator('#setting-showFPS').check();
+  await page.locator('#setting-soundCaptions').check();
   await page.locator('#setting-difficulty').selectOption('easy');
   await page.locator('#setting-scareLevel').selectOption('off');
   await page.locator('#btn-settings-back').click();
@@ -142,6 +143,15 @@ try {
   await page.locator('#btn-journal-back').click();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await interactWith(-5,-4,'Взять: Свеча зажигания');
+  await interactWith(-3,-6,'Включить радио');
+  await page.getByText(/Радио шумит до 12 секунд/).waitFor();
+  await page.evaluate(()=>document.exitPointerLock());
+  await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();
+  await page.getByText('Подожди, пока радио перестанет звучать.').waitFor();
+  await page.locator('#btn-resume').click();
+  await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await page.getByText('Радио смолкло.').waitFor({timeout:60000});
   await interactWith(3,-10,'Подобрать камень');
   await page.locator('#distraction-count').filter({hasText:'3'}).waitFor();
   await interactWith(5,-4,'Взглянуть на семейное фото',{sanity:55});
@@ -150,6 +160,7 @@ try {
   // checkpointAt saved and reloaded after the inspection.
   const memorySave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
   assert.deepEqual(memorySave.seenMemories,['memory-2-1']);
+  assert.ok(memorySave.usedRadios.includes('radio-basement'));
   assert.ok(memorySave.collectedExtras.includes('stone-basement'));
   assert.ok(memorySave.collectedExtras.includes('photo-basement'));
   assert.ok(memorySave.player.sanity>=79 && memorySave.player.sanity<=100);
@@ -222,6 +233,14 @@ try {
   await page.keyboard.press('KeyE');
   await page.locator('#win:not(.hidden)').waitFor();
   await page.locator('#win-text').filter({hasText:'выехал через гараж'}).waitFor();
+  await page.locator('#btn-win-menu').click();
+  const oldBackup=await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1-previous'));
+  assert.ok(oldBackup);
+  await page.locator('#btn-restore-backup').click();
+  await page.locator('#restore-status').filter({hasText:'Нажми ещё раз'}).waitFor();
+  await page.locator('#btn-restore-backup').click();
+  await page.locator('#restore-status').filter({hasText:'Предыдущая версия восстановлена'}).waitFor();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')),oldBackup);
   assert.deepEqual(errors,[]);
   console.log('Browser smoke test passed: menu, settings, movement, saving, difficulty, inventory, extras, narration controls and quest interactions.');
 } catch (error) {

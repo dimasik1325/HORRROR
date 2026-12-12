@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseCheckpoint,slotKey,SAVE_KEY} from '../src/save.js';
+import {parseCheckpoint,slotKey,backupKey,writeWithBackup,restoreBackup,SAVE_KEY} from '../src/save.js';
 const sample = () => ({version:1, player:{x:0,z:6.2,floor:0,yaw:0,pitch:0,stamina:90,sanity:85,battery:50,flashlightOn:true,crouch:false},monster:{x:8,z:6.5,floor:0,active:false,enraged:false},inventory:[],powerOn:false,doors:[false,false],pages:[false,true],scared:[],awakenTimer:20,upperTimer:-1});
 const parse = d=>parseCheckpoint(JSON.stringify(d),2,2);
 test('checkpoint round trips progress without modifying it',()=>{
@@ -62,4 +62,24 @@ test('garage progress round-trips and old saves remain compatible',()=>{
   d.garage={parts:['garage-key'],inspected:true,repaired:false}; assert.deepEqual(parse(d),d);
   d.garage={parts:['garage-key','garage-fuel','garage-spark'],inspected:true,repaired:true}; assert.deepEqual(parse(d),d);
   d.garage={parts:['garage-key'],inspected:true,repaired:true}; assert.equal(parse(d),null);
+});
+
+test('radio usage is validated while old saves remain supported',()=>{
+  const d=sample(); assert.ok(parse(d)); d.usedRadios=['radio-basement','radio-yard']; assert.deepEqual(parse(d),d);
+  d.usedRadios=['radio-yard','radio-yard']; assert.equal(parse(d),null);
+  d.usedRadios=['invalid']; assert.equal(parse(d),null);
+});
+
+test('valid backups are preserved across failures and restored only on request',()=>{
+  const values=new Map(); let failKey=null;
+  const storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>{if(key===failKey) throw Error('quota');values.set(key,value);}};
+  const validate=raw=>parseCheckpoint(raw,2,2);
+  const original=JSON.stringify(sample()), next=JSON.stringify({...sample(),distractions:1});
+  writeWithBackup(storage,1,original,validate); assert.equal(storage.getItem(backupKey(1)),null);
+  writeWithBackup(storage,1,next,validate); assert.equal(storage.getItem(backupKey(1)),original);
+  assert.equal(restoreBackup(storage,1,validate),true); assert.equal(storage.getItem(slotKey(1)),original);
+  assert.throws(()=>writeWithBackup(storage,1,'invalid',validate)); assert.equal(storage.getItem(slotKey(1)),original);
+  values.set(slotKey(1),'broken'); writeWithBackup(storage,1,next,validate); assert.equal(storage.getItem(backupKey(1)),original);
+  failKey=slotKey(1); assert.throws(()=>writeWithBackup(storage,1,original,validate)); assert.equal(storage.getItem(slotKey(1)),next);
+  failKey=null; assert.equal(restoreBackup(storage,2,validate),false);
 });

@@ -138,6 +138,29 @@ export class HorrorAudio {
     src.start(t); src.stop(t+.15);
   }
 
+  // Low, short directional footsteps; shared noise buffers avoid allocations.
+  monsterStep(pan=0, distanceGain=1) {
+    if (!this.ctx || distanceGain<=0) return;
+    const t=this.ctx.currentTime, src=this.ctx.createBufferSource(); src.buffer=this._noiseBuffer(.12);
+    const filter=this.ctx.createBiquadFilter(); filter.type='lowpass'; filter.frequency.value=230;
+    const gain=this.ctx.createGain(); gain.gain.setValueAtTime(Math.max(.0001,.18*distanceGain),t);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+.18);
+    src.connect(filter); filter.connect(gain);
+    if(this.ctx.createStereoPanner) { const p=this.ctx.createStereoPanner(); p.pan.value=Math.max(-1,Math.min(1,pan)); gain.connect(p); p.connect(this.master); }
+    else gain.connect(this.master);
+    src.start(t); src.stop(t+.18);
+  }
+  radioPulse(pan=0) {
+    if (!this.ctx) return;
+    const t=this.ctx.currentTime,src=this.ctx.createBufferSource(); src.buffer=this._noiseBuffer(.4);
+    const filter=this.ctx.createBiquadFilter(); filter.type='bandpass'; filter.frequency.value=1250; filter.Q.value=2;
+    const gain=this.ctx.createGain(); gain.gain.setValueAtTime(.04,t); gain.gain.exponentialRampToValueAtTime(.0001,t+.4);
+    src.connect(filter); filter.connect(gain);
+    if(this.ctx.createStereoPanner) { const p=this.ctx.createStereoPanner(); p.pan.value=Math.max(-1,Math.min(1,pan)); gain.connect(p); p.connect(this.master); }
+    else gain.connect(this.master);
+    src.start(t); src.stop(t+.4);
+  }
+
   footstep(running = false) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

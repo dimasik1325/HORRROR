@@ -3,6 +3,7 @@ import { MEMENTOS } from './mementos.js';
 import { SUPPLIES } from './supplies.js';
 import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
 import { GARAGE_PARTS, GARAGE_PANEL } from './garage-quest.js';
+import { RADIOS } from './radios.js';
 
 // Additional spaces use separate collision/render layers. Transfers are
 // explicit interactions, like the existing staircase, not physical slopes.
@@ -189,6 +190,21 @@ export function buildExtraAreas(scene, world) {
     lamp.material.color.setHex(state.repaired?0x7bd89c:0xc66b50);
     lamp.material.emissive.setHex(state.repaired?0x266e3d:0x813519);
   }
+  const radios=RADIOS.map(spec=>{
+    const group=new THREE.Group(); group.position.set(spec.x,.55,spec.z); groups.get(spec.floor).add(group);
+    const body=new THREE.Mesh(new THREE.BoxGeometry(.6,.38,.25),materials.metal); group.add(body);
+    const speaker=new THREE.Mesh(new THREE.CircleGeometry(.12,16),materials.concrete); speaker.position.set(-.12,0,.13); group.add(speaker);
+    const indicator=new THREE.Mesh(new THREE.SphereGeometry(.045,8,6),new THREE.MeshStandardMaterial({color:0x91b974,emissive:0x355720})); indicator.position.set(.17,.05,.14); group.add(indicator);
+    const item={...spec,kind:'radio',label:'Включить радио (отвлечь)',pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.1,group,indicator};
+    world.interactables.push(item); return item;
+  });
+  function updateRadios(used) {
+    for(const radio of radios) {
+      const spent=used.has(radio.id); radio.label=spent?'Радио разряжено':'Включить радио (отвлечь)';
+      radio.indicator.material.color.setHex(spent?0x555555:0x91b974);
+      radio.indicator.material.emissive.setHex(spent?0x101010:0x355720);
+    }
+  }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios};
 }

@@ -6,7 +6,7 @@ import { buildWorld, updateTV } from './world.js';
 import { HorrorAudio } from './audio.js';
 import { NavigationGrid } from './navigation.js';
 import { FramePacer } from './frame-pacer.js';
-import { slotKey, parseCheckpoint } from './save.js';
+import { slotKey, backupKey, writeWithBackup, restoreBackup, parseCheckpoint } from './save.js';
 import { HIDE_DURATION, HIDE_COOLDOWN, canEnterHiding, tickHiding } from './hiding.js';
 import { MAX_DISTRACTIONS, DISTRACTION_DURATION, DISTRACTION_COOLDOWN, distractionTarget, canInvestigateNoise, FLIGHT_DURATION, projectilePosition, stereoPan } from './distraction.js';
 import { AREA_NAMES, PORTALS, RECORDINGS, buildExtraAreas } from './extra-areas.js';
@@ -14,6 +14,8 @@ import { MEMENTOS } from './mementos.js';
 import { applySupply } from './supplies.js';
 import { routeForOptional } from './quest-routing.js';
 import { awarenessStep, resetAwareness } from './monster-awareness.js';
+import { monsterStepAcoustics } from './acoustics.js';
+import { activateRadio } from './radios.js';
 import { newGarageState, collectGaragePart, missingGarageParts, inspectGarage } from './garage-quest.js';
 import { WORKSHOP_CLUE, newWorkshopState, readWorkshopClue, pullWorkshopSwitch, claimWorkshopReward, flashlightDrainRate } from './workshop-puzzle.js';
 import { INVENTORY_CAPACITY, difficultyConfig, addBattery, useBattery } from './gameplay.js';
@@ -26,7 +28,7 @@ const $ = (id) => document.getElementById(id);
 const GameState = { MENU: 'menu', PLAYING: 'playing', PAUSED: 'paused', DEAD: 'dead', WIN: 'win' };
 let state = GameState.MENU;
 let quality = 'high';
-const defaults = { difficulty:'normal', scareLevel:'normal', quality:'medium', renderScale:.85, shadows:'off', distance:38, brightness:1.2, fpsCap:0, showFPS:true, grain:false, bob:true, invertY:false, volume:.55, music:.35, sensitivity:.0022, fov:72 };
+const defaults = { difficulty:'normal', scareLevel:'normal', quality:'medium', renderScale:.85, shadows:'off', distance:38, brightness:1.2, fpsCap:0, showFPS:true, soundCaptions:false, grain:false, bob:true, invertY:false, volume:.55, music:.35, sensitivity:.0022, fov:72 };
 let settings = { ...defaults };
 try { const saved = JSON.parse(localStorage.getItem('horrror-settings') || '{}'); settings = { ...settings, ...saved }; if (!('renderScale' in saved)) settings.quality = 'medium'; } catch { /* defaults */ }
 let settingsReturn = 'menu';
@@ -39,6 +41,7 @@ let collectedExtras = new Set();
 let seenMemories = new Set();
 let workshop = newWorkshopState();
 let garage = newGarageState();
+let usedRadios = new Set();
 let upperTimer = -1;
 let distractions = MAX_DISTRACTIONS, distractionCooldown = 0, noise = null, projectile = null;
 const triggeredScares = new Set();
@@ -306,6 +309,13 @@ function tryInteract() {
   if (player.hidden) { setHiding(false); return; }
   const it = nearestInteractable();
   if (!it) return;
+  if (it.kind === 'radio') {
+    if(noise?.kind==='radio') { showToast('Другое радио уже звучит. Дождись окончания.'); return; }
+    const signal=activateRadio(usedRadios,it.id);
+    if(!signal) { showToast('Батарея этого радио разряжена.'); return; }
+    usedRadios.add(it.id); extras.updateRadios(usedRadios); noise=signal; monster.pathTimer=0;
+    showToast('Радио шумит до 12 секунд. Оно отвлечёт монстра, если он не преследует тебя.',5000); return;
+  }
   if (it.kind === 'garagePart') {
     garage=collectGaragePart(garage,it.id); extras.updateGarage(garage); audio.pickup();
     showToast(`${it.name} найден: детали для машины ${garage.parts.length} / 3. Проверь гараж; сведения — в дневнике J.`,5500); return;
@@ -438,6 +448,10 @@ function showToast(text, ms = 3200) {
   t._timer = setTimeout(() => t.classList.add('hidden'), ms);
 }
 
+function showSoundCaption(text) {
+  const el=$('sound-caption'); el.textContent=text; el.classList.remove('hidden');
+  clearTimeout(el._timer); el._timer=setTimeout(()=>el.classList.add('hidden'),1700);
+}
 function updateObjective() {
   let objective;
   if (!inventory.has('blueKey')) objective = '1. Найди синий ключ на кухонном столе.';
@@ -468,6 +482,7 @@ function showOnly(id) {
 }
 
 function startGame() {
+  restoreArmed=false; clearTimeout(restoreTimer); $('restore-status').textContent=''; refreshContinueButton();
   audio.init();
   audio.resume();
   // сброс
@@ -477,7 +492,7 @@ function startGame() {
   player.flashlightOn = true; player.crouch = false; player.hidden = false; player.breath = HIDE_DURATION; player.hideCooldown = 0;
   $('hiding-mask').classList.add('hidden'); $('hiding-status').classList.add('hidden'); $('crosshair').classList.remove('hidden');
   Object.keys(keys).forEach(k => { keys[k] = false; });
-  awakenTimer = difficultyConfig(settings.difficulty).awaken; upperTimer = -1; backDoorOpen=false; resetBackDoor(); batteries=0; collectedExtras=new Set(); workshop=newWorkshopState(); extras.updateWorkshop(workshop); garage=newGarageState(); extras.updateGarage(garage); seenMemories=new Set(); extras.markMemories(seenMemories); $('battery-count').textContent='0'; extras.pickups.forEach(item=>{item.taken=false;item.group.visible=true;}); distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; projectile = null; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
+  awakenTimer = difficultyConfig(settings.difficulty).awaken; upperTimer = -1; backDoorOpen=false; resetBackDoor(); batteries=0; collectedExtras=new Set(); workshop=newWorkshopState(); extras.updateWorkshop(workshop); garage=newGarageState(); extras.updateGarage(garage); usedRadios=new Set(); extras.updateRadios(usedRadios); seenMemories=new Set(); extras.markMemories(seenMemories); $('battery-count').textContent='0'; extras.pickups.forEach(item=>{item.taken=false;item.group.visible=true;}); distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; projectile = null; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
   world.questItems.forEach(item => { item.taken = false; item.group.visible = true; });
   world.doors.forEach(d => { d.open = false; d.collider.disabled = false; d.hinge.rotation.y = d.baseAngle; });
   pagesTaken = 0; doorUnlocked = false;
@@ -549,14 +564,19 @@ function jumpscare() {
   }, settings.scareLevel === 'high' ? 1300 : 900);
 }
 
-let activeSlot = 1;
+let activeSlot = 1, restoreArmed = false, restoreTimer = null;
 try { const slot=Number(localStorage.getItem('horrror-active-slot')); if (Number.isInteger(slot) && slot>=1 && slot<=3) activeSlot=slot; } catch { /* storage optional */ }
 function getCheckpoint(slot=activeSlot) {
   try { return parseCheckpoint(localStorage.getItem(slotKey(slot)), world.doors.length, world.pages.length); }
   catch { return null; }
 }
+function getBackup() {
+  try { return parseCheckpoint(localStorage.getItem(backupKey(activeSlot)),world.doors.length,world.pages.length); } catch { return null; }
+}
 function refreshContinueButton() {
   const saved=getCheckpoint();
+  const restore=$('btn-restore-backup'); restore.classList.toggle('hidden',!getBackup());
+  restore.textContent=restoreArmed?'Подтвердить восстановление':'Восстановить предыдущую версию';
   $('btn-continue').classList.toggle('hidden', !saved);
   const detail=saved ? `${AREA_NAMES[saved.player.floor]} · ${saved.pages.filter(Boolean).length} страниц` + (saved.savedAt ? ` · ${new Date(saved.savedAt).toLocaleString('ru-RU')}` : '') : 'Нет доступного сохранения';
   $('slot-summary').textContent=detail;
@@ -565,7 +585,7 @@ function refreshContinueButton() {
 }
 function setSlot(slot) {
   if (!Number.isInteger(slot) || slot<1 || slot>3) return;
-  activeSlot=slot;
+  activeSlot=slot; restoreArmed=false; clearTimeout(restoreTimer); $('restore-status').textContent='';
   try { localStorage.setItem('horrror-active-slot',String(slot)); } catch { /* storage optional */ }
   $('save-status').textContent=''; refreshContinueButton();
 }
@@ -574,17 +594,19 @@ function saveCheckpoint() {
   if (state !== GameState.PAUSED) return;
   if (player.hidden) { $('save-status').textContent = 'Перед сохранением выйди из укрытия.'; return; }
   if (projectile) { $('save-status').textContent = 'Подожди, пока камень упадёт.'; return; }
+  if (noise?.kind==='radio') { $('save-status').textContent = 'Подожди, пока радио перестанет звучать.'; return; }
   const snapshot = {
     version:1, savedAt:Date.now(),
     player:{x:player.pos.x,z:player.pos.z,floor:player.floor,yaw:player.yaw,pitch:player.pitch,
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, garage, seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, garage, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
   try {
     if (!parseCheckpoint(JSON.stringify(snapshot),world.doors.length,world.pages.length)) throw new Error('invalid checkpoint');
-    localStorage.setItem(slotKey(activeSlot),JSON.stringify(snapshot));
+    writeWithBackup(localStorage,activeSlot,JSON.stringify(snapshot), raw=>parseCheckpoint(raw,world.doors.length,world.pages.length));
+    restoreArmed=false;
     $('save-status').textContent = 'Игра сохранена на этом устройстве.';
     refreshContinueButton();
   } catch { $('save-status').textContent = 'Не удалось сохранить: локальное хранилище недоступно.'; }
@@ -599,6 +621,7 @@ function continueCheckpoint() {
   player.flashlightOn=p.flashlightOn; player.crouch=p.crouch;
   inventory=new Set(saved.inventory); powerOn=saved.powerOn;
   backDoorOpen=saved.backDoorOpen ?? false; resetBackDoor();
+  usedRadios=new Set(saved.usedRadios ?? []); extras.updateRadios(usedRadios);
   garage=saved.garage ?? newGarageState(); extras.updateGarage(garage);
   workshop=saved.workshop ?? newWorkshopState(); extras.updateWorkshop(workshop);
   seenMemories=new Set(saved.seenMemories ?? []); extras.markMemories(seenMemories);
@@ -621,6 +644,20 @@ function continueCheckpoint() {
   navigationVersion++; updateFloorVisibility(); updateObjective();
   showToast('Сохранение загружено. M — план, J — дневник.',4000);
 }
+$('btn-restore-backup').addEventListener('click',()=>{
+  if(!getBackup()) { restoreArmed=false; refreshContinueButton(); return; }
+  if(!restoreArmed) {
+    restoreArmed=true; $('restore-status').textContent='Текущее сохранение будет заменено предыдущим. Нажми ещё раз для подтверждения.';
+    clearTimeout(restoreTimer); restoreTimer=setTimeout(()=>{restoreArmed=false; $('restore-status').textContent='Подтверждение отменено.'; refreshContinueButton();},10000);
+    refreshContinueButton(); return;
+  }
+  clearTimeout(restoreTimer);
+  try {
+    const restored=restoreBackup(localStorage,activeSlot,raw=>parseCheckpoint(raw,world.doors.length,world.pages.length));
+    $('restore-status').textContent=restored?'Предыдущая версия восстановлена.':'Предыдущая версия недоступна.';
+  } catch { $('restore-status').textContent='Не удалось восстановить сохранение.'; }
+  restoreArmed=false; refreshContinueButton();
+});
 $('btn-save').addEventListener('click', saveCheckpoint);
 $('btn-continue').addEventListener('click', continueCheckpoint);
 refreshContinueButton();
@@ -669,6 +706,7 @@ function applySettings() {
   audio.setVolume(Number(settings.volume)); audio.setMusicVolume(Number(settings.music));
   $('grain').style.display = settings.grain ? '' : 'none';
   $('fps-counter').style.display = settings.showFPS ? '' : 'none';
+  if(!settings.soundCaptions) $('sound-caption').classList.add('hidden');
   for (const key of Object.keys(defaults)) {
     const input = $('setting-' + key);
     if (input.type === 'checkbox') input.checked = Boolean(settings[key]); else input.value = settings[key];
@@ -853,7 +891,14 @@ $('btn-map-back').addEventListener('click', () => { hide('map-screen'); resumeGa
 // ---------- обновление игрока ----------
 function updatePlayer(dt) {
   distractionCooldown = Math.max(0, distractionCooldown - dt);
-  if (noise) { noise.life -= dt; if (noise.life <= 0) noise = null; }
+  if (noise) {
+    noise.life -= dt;
+    if(noise.life<=0) { if(noise.kind==='radio' && noise.floor===player.floor) showToast('Радио смолкло.',2000); noise=null; }
+    else if(noise.kind==='radio') {
+      noise.pulse-=dt;
+      if(noise.pulse<=0) { noise.pulse=3; if(noise.floor===player.floor) audio.radioPulse(stereoPan(noise,player.pos,player.yaw)); }
+    }
+  }
   if (projectile) {
     projectile.time += dt;
     const p=projectilePosition(projectile.start,projectile.end,projectile.time/FLIGHT_DURATION);
@@ -1049,7 +1094,7 @@ function updateMonster(dt) {
   if (!investigating && monster.mode === 'investigate') { monster.mode = 'patrol'; monster.pathTimer = 0; }
   const target = (monster.mode === 'hunt' || monster.mode === 'search') && monster.lastKnown ? new THREE.Vector3(monster.lastKnown.x,0,monster.lastKnown.z) : investigating ? new THREE.Vector3(noise.x,0,noise.z) :
     new THREE.Vector3(patrol[monster.waypointIdx % patrol.length][0], 0, patrol[monster.waypointIdx % patrol.length][1]);
-  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9) { noise = null; monster.mode = 'patrol'; monster.pathTimer = 0; }
+  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && noise?.kind !== 'radio') { noise = null; monster.mode = 'patrol'; monster.pathTimer = 0; }
   else if (monster.mode === 'patrol' && monster.pos.distanceTo(target) < .9) { monster.waypointIdx++; monster.pathTimer = 0; }
   monster.pathTimer = (monster.pathTimer || 0) - dt;
   if (monster.pathTimer <= 0) {
@@ -1058,6 +1103,7 @@ function updateMonster(dt) {
     if (!monster.path.length && monster.mode === 'patrol') { monster.waypointIdx++; monster.pathTimer = .3; }
   }
   const next = monster.path?.[0];
+  let monsterMoved=false;
   if (next) {
     const direction = new THREE.Vector3(next.x - monster.pos.x, 0, next.z - monster.pos.z);
     const distance = direction.length();
@@ -1065,9 +1111,20 @@ function updateMonster(dt) {
     else {
       direction.normalize();
       const speed = (monster.mode === 'hunt' ? (monster.enraged ? 2.6 : 2.15) : 1.05) * difficulty.speed;
-      monster.pos.addScaledVector(direction, Math.min(distance, speed * dt));
+      monster.pos.addScaledVector(direction, Math.min(distance, speed * dt)); monsterMoved=true;
       collide(monster.pos, .27, monster.floor);
       world.monster.rotation.y = Math.atan2(direction.x, direction.z);
+    }
+  }
+  if(monsterMoved) {
+    monster.stepTimer=(monster.stepTimer || 0)-dt;
+    if(monster.stepTimer<=0) {
+      monster.stepTimer=monster.mode==='hunt'?.55:1.0;
+      const sound=monsterStepAcoustics(monster.pos,player.pos,player.yaw,!hasLOS(monster.pos,player.pos));
+      if(sound.gain>0) {
+        audio.monsterStep(sound.pan,sound.gain);
+        if(settings.soundCaptions) showSoundCaption(`Шаги Хранителя ${sound.direction}`);
+      }
     }
   }
   if (monster.mode === 'hunt') world.monster.lookAt(player.pos.x, 0, player.pos.z);
