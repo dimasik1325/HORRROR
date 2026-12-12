@@ -9,5 +9,6 @@ export function monsterStepAcoustics(source,listener,yaw,occluded=false) {
   let direction;
   if(Math.abs(pan)>.5) direction=pan<0?'слева':'справа';
   else direction=forward>=0?'впереди':'сзади';
-  return {pan,gain,direction};
+  const proximity=distance<5?'рядом':distance<10?'невдалеке':'далеко';
+  return {pan,gain,direction,proximity,occluded:!!occluded};
 }

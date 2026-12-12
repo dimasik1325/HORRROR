@@ -12,3 +12,12 @@ test('monster step sound has direction, falloff and wall damping',()=>{
   assert.ok(monsterStepAcoustics({x:4,z:0},origin,0,true).gain<monsterStepAcoustics({x:4,z:0},origin,0).gain);
   assert.equal(monsterStepAcoustics({x:15,z:0},origin,0).gain,0);
 });
+
+test('accessible footstep descriptions use coarse distance and identify muffling',()=>{
+ const p={x:0,z:0};
+ assert.equal(monsterStepAcoustics({x:0,z:4.9},p,0).proximity,'рядом');
+ assert.equal(monsterStepAcoustics({x:0,z:5},p,0).proximity,'невдалеке');
+ assert.equal(monsterStepAcoustics({x:0,z:10},p,0).proximity,'далеко');
+ assert.equal(monsterStepAcoustics({x:0,z:6},p,0,true).occluded,true);
+ assert.equal(monsterStepAcoustics({x:0,z:6},p,0,false).occluded,false);
+});

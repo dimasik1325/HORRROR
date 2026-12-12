@@ -43,6 +43,7 @@ try {
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-settings')).adaptiveScale),true);
   await page.locator('#setting-adaptiveScale').uncheck();
   await page.locator('#setting-soundCaptions').check();
+  await page.locator('#setting-exposureHints').check();
   await page.locator('#setting-toggleSprint').check();
   await page.locator('#setting-difficulty').selectOption('easy');
   await page.locator('#setting-scareLevel').selectOption('off');
@@ -52,6 +53,7 @@ try {
   await page.locator('#btn-settings-back').click();
   await page.locator('#btn-play').click();
   await page.locator('#hud:not(.hidden)').waitFor();
+  await page.locator('#exposure-status:not(.hidden)').filter({hasText:'прямой видимости'}).waitFor();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await page.keyboard.press('Shift');await page.locator('#sprint-status:not(.hidden)').waitFor();
   await page.keyboard.press('Shift');await page.locator('#sprint-status').waitFor({state:'hidden'});

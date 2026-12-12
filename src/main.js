@@ -35,6 +35,7 @@ import { TUNNEL_NOTES, collectTunnelNote } from './tunnel-notes.js';
 import { NURSERY_NOTES, newNursery, readNurseryNote, unlockNursery, batteryCapacity } from './nursery.js';
 import { FLASH_PARTS, FLASH_DURATION, newFlashDevice, collectFlashPart, craftFlash, useFlash } from './flash-device.js';
 import { newBarricades, collectBoard, toggleBarricade, breakBarricade, BREAK_SECONDS, MAX_BOARDS } from './barricades.js';
+import { exposureHint } from './exposure.js';
 import { staminaRecoveryRate, stressMessage } from './stress.js';
 import { newExploration, normalizeExploration, explorationCell, revealArea, MAP_COLS, MAP_ROWS } from './exploration.js';
 import { trackedGoalLabel } from './goal-tracker.js';
@@ -1039,6 +1040,7 @@ function applySettings() {
   $('grain').style.display = settings.grain ? '' : 'none';
   $('fps-counter').style.display = settings.showFPS ? '' : 'none';
   $('compass').classList.toggle('hidden',!settings.compass);
+  $('exposure-status').classList.toggle('hidden',!settings.exposureHints);
   $('antialias-status').textContent=settings.antialias===startupAntialias?'':'Изменение сглаживания применится после перезапуска игры. Перед выходом сохрани прогресс.';
   $('map-discovery').checked=Boolean(settings.mapFog);
   if(!settings.soundCaptions) $('sound-caption').classList.add('hidden');
@@ -1449,6 +1451,10 @@ function updatePlayer(dt) {
   }
 
   // HUD
+  if(settings.exposureHints){
+    const hint=exposureHint(player),status=$('exposure-status');
+    if(status.textContent!==hint)status.textContent=hint;
+  }
   $('sanity-fill').style.width = `${player.sanity}%`;
   const stress=stressMessage(player.sanity,settings.stressEffects); $('stress-status').textContent=stress; $('stress-status').classList.toggle('hidden',!stress);
   $('battery-fill').style.width = `${player.battery}%`;
@@ -1613,7 +1619,7 @@ function updateMonster(dt) {
       const sound=monsterStepAcoustics(monster.pos,player.pos,player.yaw,!hasLOS(monster.pos,player.pos));
       if(sound.gain>0) {
         audio.monsterStep(sound.pan,sound.gain);
-        if(settings.soundCaptions) showSoundCaption(`Шаги Хранителя ${sound.direction}`);
+        if(settings.soundCaptions) showSoundCaption(`Шаги Хранителя ${sound.direction} · ${sound.proximity}${sound.occluded?' · приглушены препятствием':''}`);
       }
     }
   }
