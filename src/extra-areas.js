@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DYNAMOS } from './dynamos.js';
 import { MEMENTOS } from './mementos.js';
 import { SUPPLIES } from './supplies.js';
 import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
@@ -313,6 +314,16 @@ export function buildExtraAreas(scene, world) {
     if(item.kind==='nurseryNote'){item.taken=state.notes.includes(item.id);item.group.visible=!item.taken;}
     else {item.label=state.opened?'Сундук детской открыт':'Осмотреть сундук в детской';item.mesh.rotation.x=state.opened?-.2:0;}
   }}
+  // Distinct hand-crank silhouette and indicator; used units stay in the world.
+  const dynamoObjects=DYNAMOS.map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
+    const base=new THREE.Mesh(new THREE.BoxGeometry(.55,.75,.42),materials.metal);base.position.y=.38;group.add(base);
+    const wheel=new THREE.Mesh(new THREE.TorusGeometry(.24,.04,8,16),materials.timber);wheel.position.set(.37,.62,0);wheel.rotation.y=Math.PI/2;group.add(wheel);
+    const lamp=new THREE.Mesh(new THREE.SphereGeometry(.07,8,6),new THREE.MeshBasicMaterial({color:0x9be0a1}));lamp.position.set(0,.7,.22);group.add(lamp);
+    const item={...spec,kind:'dynamo',label:'Завести ручной генератор (+35% заряда, шум)',pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.1,group,lamp,taken:false};
+    world.interactables.push(item);return item;
+  });
+  function updateDynamos(used){for(const item of dynamoObjects){item.taken=used.includes(item.id);item.lamp.material.color.setHex(item.taken?0x353535:0x9be0a1);}}
   const detectorParts=DETECTOR_PARTS.map(spec=>{
     const group=new THREE.Group();group.position.set(spec.x,.35,spec.z);groups.get(spec.floor).add(group);
     const body=new THREE.Mesh(new THREE.TorusGeometry(.16,.045,8,16),materials.metal);group.add(body);
@@ -363,5 +374,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos};
 }

@@ -16,3 +16,8 @@ test('optional resources overlay marks only active alarm wires',()=>{
  const ctx={floor:5,category:'resources',seenMemories:new Set(),usedRadios:new Set()};
  assert.deepEqual(mapMarkers(items,ctx).map(m=>m.id),['live']);assert.deepEqual(mapMarkers(items,{...ctx,category:'none'}),[]);
 });
+
+test('resource overlay marks only unused generators',()=>{
+ const items=[{id:'a',kind:'dynamo',floor:2,pos:{x:1,z:2},taken:false},{id:'b',kind:'dynamo',floor:2,pos:{x:3,z:4},taken:true}];
+ assert.deepEqual(mapMarkers(items,{floor:2,category:'resources',seenMemories:new Set(),usedRadios:new Set()}).map(m=>m.id),['a']);
+});

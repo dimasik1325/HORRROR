@@ -28,6 +28,7 @@ import { autoSaveKey, autosaveSafe, tickAutosaveInterval } from './autosave.js';
 import { encodeTransfer, decodeTransfer, TRANSFER_MAX_BYTES } from './save-transfer.js';
 import { DEFAULT_BINDINGS, ACTION_LABELS, ALLOWED_CODES, normalizeBindings, bindAction, keyLabel } from './controls.js';
 import { DETECTOR_PARTS, DETECTOR_COST, newDetector, collectDetectorPart, assembleDetector, activateDetector, tickDetector, detectorReading } from './detector.js';
+import { DYNAMO_NOISE_SECONDS, newDynamos, useDynamo } from './dynamos.js';
 import { newWires, disarmWire, tripWire, WIRE_DURATION } from './tripwires.js';
 import { TUNNEL_NOTES, collectTunnelNote } from './tunnel-notes.js';
 import { NURSERY_NOTES, newNursery, readNurseryNote, unlockNursery, batteryCapacity } from './nursery.js';
@@ -80,6 +81,7 @@ let secret = newSecretState();
 let tunnelNotes=[];
 let wires=newWires();
 let detector=newDetector();
+let dynamos=newDynamos();
 let exploration = newExploration();
 let lastExplorationCell = '';
 let trackerTimer=0;
@@ -342,6 +344,7 @@ function segmentHitsAABB(a, b, c) {
 // ---------- distractions ----------
 function throwDistraction() {
   if (player.hidden) { showToast('Сначала выйди из укрытия.'); return; }
+  if (noise?.kind==='dynamo') { showToast('Дождись, пока генератор затихнет.'); return; }
   if (distractions <= 0) { showToast('Камней больше нет.'); return; }
   if (distractionCooldown > 0) return;
   const target = distractionTarget(player.pos, player.yaw, (x,z) =>
@@ -413,11 +416,21 @@ function tryInteract() {
   const it = nearestInteractable();
   if (!it) return;
   if (it.kind === 'radio') {
-    if(noise?.kind==='radio') { showToast('Другое радио уже звучит. Дождись окончания.'); return; }
+    if(['radio','dynamo','wire'].includes(noise?.kind)) { showToast('Дождись, пока другой источник шума затихнет.'); return; }
     const signal=activateRadio(usedRadios,it.id);
     if(!signal) { showToast('Батарея этого радио разряжена.'); return; }
     usedRadios.add(it.id); extras.updateRadios(usedRadios); noise=signal; monster.pathTimer=0;
     showToast('Радио шумит до 12 секунд. Оно отвлечёт монстра, если он не преследует тебя.',5000); return;
+  }
+  if(it.kind==='dynamo') {
+    const result=useDynamo(dynamos,it.id,player.battery,!!projectile || ['radio','wire','dynamo'].includes(noise?.kind));
+    if(result.event==='charged'){
+      dynamos=result.used;player.battery=result.battery;extras.updateDynamos(dynamos);
+      noise={kind:'dynamo',x:it.pos.x,z:it.pos.z,floor:player.floor,life:DYNAMO_NOISE_SECONDS};
+      monster.pathTimer=0;audio.pump();queueAutosave();
+      showToast('Генератор дал 35% заряда, но шум может привлечь Хранителя.',6000);
+    } else showToast({spent:'Этот генератор разряжен.',full:'В фонаре достаточно заряда: генератор полезен при 65% или меньше.',busy:'Дождись, пока утихнет другой шум или упадёт камень.',invalid:'Генератор недоступен.'}[result.event],4500);
+    return;
   }
   if(it.kind==='nurseryNote') {
     nursery=readNurseryNote(nursery,it.id);extras.updateNursery(nursery);audio.pickup();queueAutosave();
@@ -683,8 +696,8 @@ function showOnly(id) {
 
 function startGame() {
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
-  detector=newDetector();extras.updateDetector(detector);updateDetectorStatus();
-  tunnelDripTimer=2; tunnelNotes=[];extras.updateTunnelNotes(tunnelNotes); wires=newWires();extras.updateWires(wires);$('alarm-status').classList.add('hidden');
+  detector=newDetector();extras.updateDetector(detector);updateDetectorStatus();dynamos=newDynamos();extras.updateDynamos(dynamos);
+  tunnelDripTimer=2; tunnelNotes=[];extras.updateTunnelNotes(tunnelNotes); wires=newWires();extras.updateWires(wires);$('alarm-status').classList.add('hidden');$('dynamo-status').classList.add('hidden');
   nursery=newNursery();extras.updateNursery(nursery);$('battery-capacity').textContent=String(batteryCapacity(nursery));
   flashDevice=newFlashDevice(); updateFlashDevice(); autosavePending=0; autosaveElapsed=0; stats=newRunStats(); mapPins=newMapPins(); barricades=newBarricades(); doorAttack=null; updateBarricades(); exploration=newExploration(); lastExplorationCell=''; $('map-goal').value='main'; traps=newTrapState(); extras.updateTraps(traps); secret=newSecretState(); extras.updateSecret(secret); $('autosave-status').textContent='';
   restoreArmed=false; clearTimeout(restoreTimer); $('restore-status').textContent=''; refreshContinueButton();
@@ -858,13 +871,13 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, dynamos, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
 function attemptAutosave() {
   if(!autosavePending || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
-    radio:noise?.kind==='radio'||noise?.kind==='wire',monsterActive:monster.active,sameFloor:monster.floor===player.floor,
+    radio:noise?.kind==='radio'||noise?.kind==='wire'||noise?.kind==='dynamo',monsterActive:monster.active,sameFloor:monster.floor===player.floor,
     monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) return;
   const slot=autosavePending; autosavePending=0; autosaveElapsed=0;
   try {
@@ -882,6 +895,7 @@ function saveCheckpoint() {
   if (monster.stunTimer>0) { $('save-status').textContent = 'Подожди, пока ловушка перестанет действовать.'; return; }
   if (noise?.kind==='radio') { $('save-status').textContent = 'Подожди, пока радио перестанет звучать.'; return; }
   if (noise?.kind==='wire') { $('save-status').textContent = 'Подожди, пока звонок растяжки не затихнет.'; return; }
+  if (noise?.kind==='dynamo') { $('save-status').textContent = 'Подожди, пока генератор не затихнет.'; return; }
   const snapshot=createCheckpoint();
   try {
     if(settings.confirmSave && !saveGuard.confirm(activeSlot,localStorage.getItem(slotKey(activeSlot)))) {
@@ -909,6 +923,7 @@ function continueCheckpoint(saved) {
   barricades=saved.barricades ?? newBarricades(); doorAttack=null; updateBarricades();
   flashDevice=saved.flashDevice ?? newFlashDevice(); updateFlashDevice();
   detector=saved.detector ?? newDetector();extras.updateDetector(detector);updateDetectorStatus();
+  dynamos=saved.dynamos ?? newDynamos();extras.updateDynamos(dynamos);$('dynamo-status').classList.add('hidden');
   nursery=saved.nursery ?? newNursery(); extras.updateNursery(nursery); $('battery-capacity').textContent=String(batteryCapacity(nursery));
   exploration=normalizeExploration(saved.exploration); lastExplorationCell='';
   $('map-goal').value=saved.mapGoal ?? 'main';
@@ -1141,6 +1156,7 @@ function openJournal() {
   $('detector-journal').textContent=detector.built?`Детектор собран. ${keyLabel(bindings.detector)} — сигнал на 6 секунд за ${DETECTOR_COST}% заряда, затем восстановление 20 секунд.`:`Детектор: деталей ${detector.parts.length}/2. Осталось найти: ${DETECTOR_PARTS.filter(p=>!detector.parts.includes(p.id)).map(p=>p.name).join(', ')}. Собери его в открытом тайнике мастерской.`;
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
   $('barricade-journal').textContent=`Доски: ${barricades.boards} / ${MAX_BOARDS}. Баррикад на дверях: ${barricades.doors.length}. Доски можно найти в подвале, на чердаке и во дворе. У закрытой обычной двери используй ${keyLabel(bindings.barricade)}.`;
+  $('dynamo-journal').textContent=`Ручные генераторы: использовано ${dynamos.length}/3. Дают 35% заряда, но шум привлекает Хранителя. Ищи в подвале, на чердаке и во дворе.`;
   $('wire-journal').textContent=`Растяжки в старом ходе: обезврежено ${wires.disabled.length}, сработало ${wires.tripped.length} из 2. Подойди к видимому проводу и используй ${keyLabel(bindings.interact)}, не наступая на него.`;
   $('tunnel-journal').textContent=tunnelNotes.length?TUNNEL_NOTES.filter(n=>tunnelNotes.includes(n.id)).map(n=>`${n.title}: ${n.text}`).join(' '):'В старом ходе могут сохраниться записи отца и сестры.';
   $('secret-journal').textContent=secret.open?(secret.gate?'Решётка в старом ходе поднята. Ищи дверь наружу.':'Люк открыт в подвале. Спустись в старый ход и подними решётку.'):secret.clue?SECRET_TEXT:'Во дворе может находиться схема старого хода.';
@@ -1308,6 +1324,7 @@ function updatePlayer(dt) {
     }
   }
   $('alarm-status').classList.toggle('hidden',noise?.kind!=='wire' || noise.floor!==player.floor);
+  $('dynamo-status').classList.toggle('hidden',noise?.kind!=='dynamo' || noise.floor!==player.floor);
   if (projectile) {
     projectile.time += dt;
     const p=projectilePosition(projectile.start,projectile.end,projectile.time/FLIGHT_DURATION);
@@ -1550,7 +1567,7 @@ function updateMonster(dt) {
   if(monster.mode==='patrol' && patrolTarget===monster.pos && patrolCache?.points.length) patrolTarget=patrolCache.points[monster.waypointIdx%patrolCache.points.length];
   const chosenTarget = (monster.mode === 'hunt' || monster.mode === 'search') && monster.lastKnown ? monster.lastKnown : signal || patrolTarget;
   const target=frameMonsterTarget.set(chosenTarget.x,0,chosenTarget.z);
-  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && signal?.kind !== 'radio') {
+  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && signal?.kind !== 'radio' && signal?.kind !== 'dynamo') {
     if(signal===noise) noise=null; else footsteps.cue=null;
     monster.mode = 'patrol'; monster.pathTimer = 0;
   } else if (monster.mode === 'patrol' && monster.pos.distanceTo(target) < .9) { monster.waypointIdx++; monster.pathTimer = 0; }

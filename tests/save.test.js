@@ -171,3 +171,9 @@ test('detector checkpoint preserves charge and cooldown while rejecting impossib
  d.workshop={clue:true,progress:3,claimed:true};assert.deepEqual(parse(d),d);
  d.detector.remaining=30;assert.equal(parse(d),null);d.detector.remaining=4;d.detector.cooldown=2;assert.equal(parse(d),null);
 });
+
+test('emergency generator use round trips and older saves remain supported',()=>{
+ const d=sample();assert.ok(parse(d));d.dynamos=['dynamo-basement'];assert.deepEqual(parse(d),d);
+ d.dynamos=['dynamo-basement','dynamo-basement'];assert.equal(parse(d),null);
+ d.dynamos=['unknown'];assert.equal(parse(d),null);
+});

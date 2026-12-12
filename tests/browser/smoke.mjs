@@ -161,7 +161,21 @@ try {
   // Visit the new optional spaces using their actual transition interactions.
   await interactWith(3.6,2.1,'Спуститься в подвал');
   await page.locator('#pages-count').filter({hasText:'Подвал и мастерская'}).waitFor();
+  // Charge at the real hand generator, verify its noise blocks saving, then
+  // confirm the spent generator and charge survive an ordinary checkpoint.
+  await interactWith(-9,0,'Завести ручной генератор',{battery:20});
+  await page.locator('#dynamo-status:not(.hidden)').waitFor();
+  await page.evaluate(() => document.exitPointerLock());
+  await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();
+  await page.locator('#save-status').filter({hasText:'пока генератор не затихнет'}).waitFor();
+  await page.locator('#btn-resume').click();
+  await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await page.locator('#dynamo-status').waitFor({state:'hidden',timeout:60000});
   await interactWith(6,3,'Осмотреть насос');
+  const dynamoSaved=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.deepEqual(dynamoSaved.dynamos,['dynamo-basement']);
+  assert.ok(dynamoSaved.player.battery>20,'generator did not recharge the flashlight');
   await page.getByText(/Насосу нужно электричество/).waitFor();
   await interactWith(2,-1,'Взвести сигнальную ловушку');
   await page.locator('#toast').filter({hasText:'Ловушка взведена.'}).waitFor();
