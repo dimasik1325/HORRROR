@@ -406,7 +406,8 @@ try {
   await page.locator('#menu-slot').selectOption('1');
   const capture=JSON.parse(oldBackup);
   Object.assign(capture.player,{floor:0,x:0,z:5.5,sanity:100,flashlightOn:true,battery:100});
-  Object.assign(capture.monster,{floor:0,x:0,z:.5,active:true});
+  Object.assign(capture.monster,{floor:0,x:0,z:1,active:true});
+  capture.doors[3]=true; capture.barricades={boards:0,collected:[],doors:[]};
   capture.awakenTimer=-1; capture.upperTimer=-1;
   await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),capture);
   await page.locator('#btn-continue').click();
