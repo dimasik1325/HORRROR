@@ -23,6 +23,12 @@ try {
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-settings')).renderScale),.85);
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-settings')).volume),0);
   await page.locator('#btn-settings').click();
+  await page.locator('#setting-antialias').uncheck();
+  await page.locator('#antialias-status').filter({hasText:'после перезапуска'}).waitFor();
+  await page.reload({waitUntil:'domcontentloaded'});await page.locator('#menu:not(.hidden)').waitFor({timeout:45000});
+  assert.equal(await page.evaluate(()=>document.getElementById('game-canvas').getContext('webgl2').getContextAttributes().antialias),false);
+  await page.locator('#btn-settings').click();await page.locator('#setting-antialias').waitFor();
+  assert.equal(await page.locator('#setting-antialias').isChecked(),false);
   await page.locator('#setting-compass').uncheck();await page.locator('#setting-compass').check();
   await page.locator('#setting-volume').fill('0.55');
   await page.locator('#setting-effects').fill('0.5');
@@ -34,6 +40,7 @@ try {
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-settings')).adaptiveScale),true);
   await page.locator('#setting-adaptiveScale').uncheck();
   await page.locator('#setting-soundCaptions').check();
+  await page.locator('#setting-toggleSprint').check();
   await page.locator('#setting-difficulty').selectOption('easy');
   await page.locator('#setting-scareLevel').selectOption('off');
   await page.locator('#control-interact').selectOption('KeyQ');
@@ -43,6 +50,8 @@ try {
   await page.locator('#btn-play').click();
   await page.locator('#hud:not(.hidden)').waitFor();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await page.keyboard.press('Shift');await page.locator('#sprint-status:not(.hidden)').waitFor();
+  await page.keyboard.press('Shift');await page.locator('#sprint-status').waitFor({state:'hidden'});
   await page.keyboard.press('KeyR');
   await page.locator('#distraction-count').filter({hasText:'2'}).waitFor();
   await page.getByText('Камень упал. Монстр может проверить звук.').waitFor({timeout:20000});
@@ -62,6 +71,12 @@ try {
   const slotTwo = JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1-slot-2')));
   assert.equal(slotTwo.distractions,2);
   assert.deepEqual(JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1'))),saved);
+  await page.locator('#btn-pause-settings').click();await page.locator('#setting-confirmSave').check();await page.locator('#btn-settings-back').click();
+  const beforeConfirm=await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1-slot-2'));
+  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'ещё раз'}).waitFor();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1-slot-2')),beforeConfirm);
+  await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+  await page.locator('#btn-pause-settings').click();await page.locator('#setting-confirmSave').uncheck();await page.locator('#btn-settings-back').click();
   await page.locator('#pause-slot').selectOption('1');
   await page.locator('#btn-quit').click();
   await page.locator('#btn-continue:not(.hidden)').click();

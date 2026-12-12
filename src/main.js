@@ -5,9 +5,11 @@ import * as THREE from 'three';
 import { buildWorld, updateTV } from './world.js';
 import { HorrorAudio } from './audio.js';
 import { NavigationGrid } from './navigation.js';
+import { sprintRequested, toggleSprint } from './sprint.js';
+import { OverwriteGuard } from './overwrite-guard.js';
 import { compassDirection } from './compass.js';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings.js';
-import { mapRouteColliders } from './map-route.js';
+import { mapRouteColliders, doorMapMark } from './map-route.js';
 import { AdaptiveScale } from './adaptive-scale.js';
 import { FramePacer } from './frame-pacer.js';
 import { slotKey, backupKey, writeWithBackup, restoreBackup, parseCheckpoint } from './save.js';
@@ -138,7 +140,8 @@ let heartbeatLevel = 0;
 
 // ---------- three ----------
 const adaptiveScale=new AdaptiveScale();
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const startupAntialias=Boolean(settings.antialias);
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: startupAntialias, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = false;
@@ -205,10 +208,15 @@ function triggerDefensiveFlash(){
 }
 // ---------- ввод ----------
 const keys = {};
+let sprintLatched=false;
 window.addEventListener('keydown', (e) => {
   if (state !== GameState.PLAYING) return;
   keys[e.code] = true;
   if (e.repeat) return;
+  if(settings.toggleSprint && (e.code==='ShiftLeft'||e.code==='ShiftRight')) {
+    if(player.hidden)return;
+    sprintLatched=toggleSprint(sprintLatched); $('sprint-status').classList.toggle('hidden',!sprintLatched); return;
+  }
   if (e.code === bindings.inventory && state === GameState.PLAYING) { openInventory(); return; }
   if (e.code === bindings.battery && state === GameState.PLAYING) { consumeBattery(); return; }
   if (e.code === bindings.journal && state === GameState.PLAYING) { openJournal(); return; }
@@ -225,7 +233,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === bindings.crouch && state === GameState.PLAYING && !player.hidden) player.crouch = !player.crouch;
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
-window.addEventListener('blur', () => { Object.keys(keys).forEach(k => { keys[k] = false; }); });
+window.addEventListener('blur', () => { Object.keys(keys).forEach(k => { keys[k] = false; }); sprintLatched=false; $('sprint-status').classList.add('hidden'); });
 
 let pointerLocked = false;
 canvas.addEventListener('click', () => {
@@ -346,6 +354,7 @@ function nearestInteractable() {
 
 function setHiding(hidden, exhausted = false) {
   if (hidden) {
+    sprintLatched=false; $('sprint-status').classList.add('hidden');
     stats.hides++; player.hidden = true; player.previousFlashlight = player.flashlightOn; player.flashlightOn = false;
     player.moving = false; player.running = false;
     Object.keys(keys).forEach(k => { keys[k] = false; });
@@ -622,6 +631,7 @@ function showOnly(id) {
 }
 
 function startGame() {
+  sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
   nursery=newNursery();extras.updateNursery(nursery);$('battery-capacity').textContent=String(batteryCapacity(nursery));
   flashDevice=newFlashDevice(); updateFlashDevice(); autosavePending=0; stats=newRunStats(); mapPins=newMapPins(); barricades=newBarricades(); doorAttack=null; updateBarricades(); exploration=newExploration(); lastExplorationCell=''; $('map-goal').value='main'; traps=newTrapState(); extras.updateTraps(traps); secret=newSecretState(); extras.updateSecret(secret); $('autosave-status').textContent='';
   restoreArmed=false; clearTimeout(restoreTimer); $('restore-status').textContent=''; refreshContinueButton();
@@ -656,6 +666,7 @@ function startGame() {
 
 function pauseGame() {
   if (state !== GameState.PLAYING) return;
+  sprintLatched=false; $('sprint-status').classList.add('hidden');
   state = GameState.PAUSED;
   Object.keys(keys).forEach(k => { keys[k] = false; });
   $('save-status').textContent = '';
@@ -664,6 +675,7 @@ function pauseGame() {
 }
 
 function resumeGame() {
+  sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
   Object.keys(keys).forEach(k => { keys[k] = false; });
   state = GameState.PLAYING;
   hide('pause');
@@ -713,6 +725,7 @@ function jumpscare() {
 }
 
 let activeSlot = 1, restoreArmed = false, restoreTimer = null;
+const saveGuard=new OverwriteGuard();
 try { const slot=Number(localStorage.getItem('horrror-active-slot')); if (Number.isInteger(slot) && slot>=1 && slot<=3) activeSlot=slot; } catch { /* storage optional */ }
 function getCheckpoint(slot=activeSlot) {
   try { return parseCheckpoint(localStorage.getItem(slotKey(slot)), world.doors.length, world.pages.length); }
@@ -738,7 +751,7 @@ function refreshContinueButton() {
 }
 function setSlot(slot) {
   if (!Number.isInteger(slot) || slot<1 || slot>3) return;
-  clearTransfer(); activeSlot=slot; restoreArmed=false; clearTimeout(restoreTimer); $('restore-status').textContent='';
+  clearTransfer(); saveGuard.reset(); activeSlot=slot; restoreArmed=false; clearTimeout(restoreTimer); $('restore-status').textContent='';
   try { localStorage.setItem('horrror-active-slot',String(slot)); } catch { /* storage optional */ }
   $('save-status').textContent=''; refreshContinueButton();
 }
@@ -817,9 +830,12 @@ function saveCheckpoint() {
   if (noise?.kind==='radio') { $('save-status').textContent = 'Подожди, пока радио перестанет звучать.'; return; }
   const snapshot=createCheckpoint();
   try {
+    if(settings.confirmSave && !saveGuard.confirm(activeSlot,localStorage.getItem(slotKey(activeSlot)))) {
+      $('save-status').textContent=`Слот ${activeSlot} будет перезаписан. Нажми «Сохранить» ещё раз в течение 10 секунд.`; return;
+    }
     if (!parseCheckpoint(JSON.stringify(snapshot),world.doors.length,world.pages.length)) throw new Error('invalid checkpoint');
     writeWithBackup(localStorage,activeSlot,JSON.stringify(snapshot), raw=>parseCheckpoint(raw,world.doors.length,world.pages.length));
-    restoreArmed=false;
+    restoreArmed=false; saveGuard.reset();
     $('save-status').textContent = 'Игра сохранена на этом устройстве.';
     refreshContinueButton();
   } catch { $('save-status').textContent = 'Не удалось сохранить: локальное хранилище недоступно.'; }
@@ -939,6 +955,7 @@ function applySettings() {
   $('grain').style.display = settings.grain ? '' : 'none';
   $('fps-counter').style.display = settings.showFPS ? '' : 'none';
   $('compass').classList.toggle('hidden',!settings.compass);
+  $('antialias-status').textContent=settings.antialias===startupAntialias?'':'Изменение сглаживания применится после перезапуска игры. Перед выходом сохрани прогресс.';
   $('map-discovery').checked=Boolean(settings.mapFog);
   if(!settings.soundCaptions) $('sound-caption').classList.add('hidden');
   if(settings.scareLevel==='off') $('event-scare').classList.add('hidden');
@@ -963,10 +980,12 @@ for (const key of Object.keys(defaults)) {
   input.addEventListener('input', () => {
     settings[key] = input.type === 'checkbox' ? input.checked : stringSettings.has(key) ? input.value : Number(input.value);
     if (key === 'quality') Object.assign(settings, presets[settings.quality]);
+    if (key === 'confirmSave') saveGuard.reset();
+    if (key === 'toggleSprint') {sprintLatched=false; $('sprint-status').classList.add('hidden');}
     applySettings();
   });
 }
-$('btn-reset-settings').addEventListener('click', () => { settings = {...defaults}; applySettings(); });
+$('btn-reset-settings').addEventListener('click', () => { saveGuard.reset(); sprintLatched=false; $('sprint-status').classList.add('hidden'); settings = {...defaults}; applySettings(); });
 $('btn-fullscreen').addEventListener('click', async () => {
   try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); }
   catch { showToast('Полный экран недоступен в этом режиме.'); }
@@ -1127,10 +1146,11 @@ function renderMap() {
     if (wall.disabled || (wall.floor || 0) !== player.floor) continue;
     g.fillRect(x(wall.minX), z(wall.minZ), Math.max(3, (wall.maxX-wall.minX)*25), Math.max(3, (wall.maxZ-wall.minZ)*25));
   }
-  g.fillStyle = '#bb5555';
-  for (const door of world.doors) if (!door.open && (door.floor || 0) === player.floor) {
-    const wall = door.collider;
+  for (const [index,door] of world.doors.entries()) if (!door.open && (door.floor || 0) === player.floor) {
+    const wall = door.collider, mark=doorMapMark(door,index,barricades);
+    g.fillStyle=mark.color;
     g.fillRect(x(wall.minX), z(wall.minZ), Math.max(4, (wall.maxX-wall.minX)*25), Math.max(4, (wall.maxZ-wall.minZ)*25));
+    if(mark.label){g.fillStyle=mark.color;g.font='bold 13px sans-serif';g.textAlign='center';g.fillText(mark.label,x((wall.minX+wall.maxX)/2),z((wall.minZ+wall.maxZ)/2)-7);}
   }
   g.font = '15px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#dfd2bb';
   const labels = player.floor ? [['Спальня',-7,3],['Гостиная',7,3],['Комната',-7,-4],['Комната',7,-4],['Архив',-7,-11],['Кабинет',7,-11]] : [['Библиотека',-7,-9.3],['Архив',0,-9.3],['Детская',7,-9.3],['Спальня',-7,-2.2],['Ванная',0,-2.2],['Кухня',7,-2.2],['Гостиная',-8,1],['Прихожая',0,2],['Кабинет',8,1]];
@@ -1237,7 +1257,7 @@ function updatePlayer(dt) {
     }
   }
   const speedBase = player.crouch ? 1.6 : 3.4;
-  const wantRun = keys['ShiftLeft'] || keys['ShiftRight'];
+  const wantRun = sprintRequested(settings.toggleSprint,sprintLatched,Boolean(keys['ShiftLeft'] || keys['ShiftRight']));
   const wantsMove = keys['KeyW'] || keys['KeyA'] || keys['KeyS'] || keys['KeyD'] || keys['ArrowUp'] || keys['ArrowDown'] || keys['ArrowLeft'] || keys['ArrowRight'];
   player.running = Boolean(wantRun && wantsMove && player.stamina > 1 && !player.crouch && !player.hidden);
   let speed = speedBase;
@@ -1273,6 +1293,7 @@ function updatePlayer(dt) {
 
   if(player.running && player.moving) player.stamina=Math.max(0,player.stamina-22*dt);
   else player.stamina=Math.min(100,player.stamina+staminaRecoveryRate(player.sanity,settings.stressEffects)*dt);
+  if(settings.toggleSprint && player.stamina<=1 && sprintLatched){sprintLatched=false; $('sprint-status').classList.add('hidden');}
 
   const bobY = settings.bob && player.moving ? Math.sin(player.bobPhase) * 0.035 : 0;
   const eyeH = player.crouch ? 1.15 : player.eyeH;

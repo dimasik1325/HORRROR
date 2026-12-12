@@ -227,6 +227,7 @@
     <div id="bars">
       <div style="margin-bottom:8px;color:#cbbca6;font-size:11px">[<span data-control="battery">B</span>] БАТАРЕЙКИ: <span id="battery-count">0</span> / <span id="battery-capacity">3</span> · [<span data-control="inventory">I</span>] ИНВЕНТАРЬ</div>
       <div class="bar-row"><span>РАССУДОК</span><div class="bar"><div id="sanity-fill"></div></div></div>
+      <div id="sprint-status" class="hidden" role="status" style="color:#e0c69e;font-size:11px">БЕГ ВКЛЮЧЁН · SHIFT — ВЫКЛЮЧИТЬ</div>
       <div id="stress-status" class="hidden" role="status" style="color:#e0b095;font-size:11px;line-height:1.4"></div>
       <div class="bar-row"><span>БАТАРЕЯ</span><div class="bar"><div id="battery-fill"></div></div></div>
       <div style="margin-bottom:8px;color:#cbbca6;font-size:11px;letter-spacing:.08em">[<span data-control="throw">R</span>] КАМНИ: <span id="distraction-count">3</span></div>
@@ -315,11 +316,14 @@
       <label for="setting-scareLevel">Интенсивность скримеров</label><select id="setting-scareLevel"><option value="off">Без скримеров</option><option value="normal">Обычная</option><option value="high">Сильная</option></select>
       <label for="setting-quality">Профиль графики</label><select id="setting-quality"><option value="low">Производительность</option><option value="medium">Баланс</option><option value="high">Качество</option></select>
       <label for="setting-renderScale">Масштаб разрешения <output id="value-renderScale"></output></label><input type="range" id="setting-renderScale" min="0.5" max="1.25" step="0.05">
+      <label for="setting-antialias">Сглаживание (после перезапуска)</label><input type="checkbox" id="setting-antialias">
       <label for="setting-adaptiveScale">Адаптивное разрешение (не гарантирует 60 FPS)</label><input type="checkbox" id="setting-adaptiveScale">
       <label for="setting-shadows">Тени фонаря</label><select id="setting-shadows"><option value="off">Выключены</option><option value="low">512 px</option><option value="high">1024 px</option></select>
       <label for="setting-distance">Дальность видимости <output id="value-distance"></output></label><input type="range" id="setting-distance" min="18" max="65" step="1">
       <label for="setting-brightness">Яркость <output id="value-brightness"></output></label><input type="range" id="setting-brightness" min="0.7" max="1.8" step="0.05">
       <label for="setting-fpsCap">Ограничение кадров</label><select id="setting-fpsCap"><option value="0">Без ограничения</option><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="120">120 FPS</option></select>
+      <label for="setting-toggleSprint">Бег по нажатию Shift (не удерживать)</label><input type="checkbox" id="setting-toggleSprint">
+      <label for="setting-confirmSave">Подтверждать перезапись ручного сохранения</label><input type="checkbox" id="setting-confirmSave">
       <label for="setting-stressEffects">Стресс влияет на восстановление выносливости</label><input type="checkbox" id="setting-stressEffects">
       <label for="setting-mapFog">Скрывать неисследованные области карты</label><input type="checkbox" id="setting-mapFog">
       <label for="setting-soundCaptions">Подсказки о шагах монстра</label><input type="checkbox" id="setting-soundCaptions">
@@ -335,7 +339,7 @@
       <label for="setting-fov">Поле зрения <output id="value-fov"></output></label><input type="range" id="setting-fov" min="60" max="95" step="1">
     </div>
     <h2>КЛАВИШИ ДЕЙСТВИЙ</h2><p class="setting-help">WASD, стрелки, Shift и Escape закреплены за движением и паузой. При выборе занятой клавиши действия поменяются местами.</p><div class="settings-grid" id="controls-grid"></div><p id="control-status" role="status"></p><button class="btn small" id="btn-reset-controls">Сбросить клавиши</button>
-    <p class="setting-help">Для слабого ПК выбери «Производительность», уменьши масштаб разрешения и выключи тени. FPS зависит от видеокарты, разрешения и частоты экрана.</p>
+    <p id="antialias-status" role="status"></p><p class="setting-help">Для слабого ПК выбери «Производительность», уменьши масштаб разрешения и выключи тени. FPS зависит от видеокарты, разрешения и частоты экрана.</p>
     <div><button class="btn small" id="btn-fullscreen">Полный экран</button><button class="btn small" id="btn-reset-settings">По умолчанию</button></div>
     <button class="btn" id="btn-settings-back">Назад</button>
   </div>
@@ -363,7 +367,7 @@
     <canvas id="map-canvas" width="600" height="660" aria-label="План текущего этажа. Можно поставить отметку кликом; кнопки и координаты ниже доступны с клавиатуры."></canvas>
     <div><button class="btn small" id="btn-pin-here">Отметить моё место</button><button class="btn small" id="btn-pin-clear">Удалить отметку этажа</button></div>
     <div class="slot-picker"><label for="pin-x">X</label><input id="pin-x" type="number" min="-10.5" max="10.5" step="0.25"><label for="pin-z">Z</label><input id="pin-z" type="number" min="-15.5" max="7.5" step="0.25"><button class="btn small" id="btn-pin-coordinates">Отметить координаты</button></div><p id="map-pin-status" role="status"></p>
-    <p>При включённом исследовании карта открывается вокруг игрока; отметки цели остаются видимыми. Розовый квадрат — личная отметка; белая точка — ты; золотая — цель; пунктир — маршрут; красные линии — двери; зелёные квадраты — шкафы-укрытия; голубые ромбы — переходы между локациями. Дополнительные отметки: голубые — батарейки, серые — камни, розовые — фотографии, коричневые — доски, оранжевые — радио, сиреневые — находки, жёлтые — записи.</p>
+    <p>При включённом исследовании карта открывается вокруг игрока; отметки цели остаются видимыми. Розовый квадрат — личная отметка; белая точка — ты; золотая — цель; пунктир — маршрут; линии дверей: С — синий замок, К — красный, Б — баррикада, светлые — обычные; зелёные квадраты — шкафы-укрытия; голубые ромбы — переходы между локациями. Дополнительные отметки: голубые — батарейки, серые — камни, розовые — фотографии, коричневые — доски, оранжевые — радио, сиреневые — находки, жёлтые — записи.</p>
     <button class="btn" id="btn-map-back">Вернуться</button>
   </div>
   <div id="credits" class="overlay hidden">

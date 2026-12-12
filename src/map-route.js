@@ -11,3 +11,11 @@ export function mapRouteColliders(colliders,doors,inventory,barricades){
   return c;
  });
 }
+
+// Letters supplement colour for players who cannot distinguish lock colours.
+export function doorMapMark(door,index,barricades){
+ if(barricades.doors.includes(index))return {color:'#d5a46a',label:'Б'};
+ if(door.lock==='blue')return {color:'#5ab3e8',label:'С'};
+ if(door.lock==='red')return {color:'#ec7272',label:'К'};
+ return {color:'#c3bbb0',label:''};
+}

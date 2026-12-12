@@ -13,3 +13,9 @@ test('corrupt settings are repaired before reaching renderer or audio',()=>{
  assert.equal(s.brightness,DEFAULT_SETTINGS.brightness);assert.equal(s.music,DEFAULT_SETTINGS.music);
  assert.equal(s.quality,'medium');assert.equal(s.difficulty,'normal');assert.equal(s.bob,true);assert.equal(s.fpsCap,0);assert.equal('unknown' in s,false);
 });
+
+test('antialias preference is boolean and backward compatible',()=>{
+ assert.equal(normalizeSettings({}).antialias,true);
+ assert.equal(normalizeSettings({antialias:false}).antialias,false);
+ assert.equal(normalizeSettings({antialias:'false'}).antialias,true);
+});
