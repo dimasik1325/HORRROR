@@ -10,3 +10,9 @@ test('overlays are opt-in, floor-specific, exclude used or collected objects',()
  assert.deepEqual(mapMarkers(items,{...ctx,category:'story'}).map(v=>v.id),['memory','rec']);
  assert.deepEqual(mapMarkers(items,{...ctx,category:'resources',floor:3}).map(v=>v.id),['other']);
 });
+
+test('optional resources overlay marks only active alarm wires',()=>{
+ const items=[{id:'live',kind:'tripwire',floor:5,pos:{x:0,z:2},taken:false},{id:'off',kind:'tripwire',floor:5,pos:{x:3,z:-6},taken:true}];
+ const ctx={floor:5,category:'resources',seenMemories:new Set(),usedRadios:new Set()};
+ assert.deepEqual(mapMarkers(items,ctx).map(m=>m.id),['live']);assert.deepEqual(mapMarkers(items,{...ctx,category:'none'}),[]);
+});

@@ -7,7 +7,8 @@ export function mapMarkers(items,{floor,category,seenMemories,usedRadios}) {
     if((item.floor||0)!==floor || item.taken) continue;
     let color=null;
     if(category==='resources') {
-      if(item.kind==='board') color='#c29b72';
+      if(item.kind==='tripwire') color='#ed664d';
+      else if(item.kind==='board') color='#c29b72';
       else if(item.kind==='battery') color='#75bded';
       else if(item.kind==='stoneSupply') color='#c9c9c9';
       else if(item.kind==='calmSupply') color='#f6b6db';
