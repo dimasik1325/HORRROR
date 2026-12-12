@@ -600,6 +600,18 @@ export function buildWorld(scene, quality = 'high') {
   bookshelf(-2.4, -15.4); ceilingLamp(0, -12, false);
   bed(7.5, -14.1); doll(9, -10.5); wardrobe(10, -15.4);
   rug(7.5, -11.5, 3, 2.2); ceilingLamp(7, -12, true);
+  // Nursery-only details, kept non-solid so the door, page and hiding place remain accessible.
+  const nurseryArt=new THREE.Group();nurseryArt.position.set(10.8,1.8,-12.25);nurseryArt.rotation.y=-Math.PI/2;world.add(nurseryArt);
+  const artPaper=new THREE.Mesh(new THREE.PlaneGeometry(1.1,.8),new THREE.MeshBasicMaterial({color:0xb8a795}));nurseryArt.add(artPaper);
+  for(const [x,y,color] of [[-.32,.12,0xc9a050],[0,-.08,0x638aa0],[.33,.16,0xab6860]]){
+    const shape=new THREE.Mesh(new THREE.CircleGeometry(.12,5),new THREE.MeshBasicMaterial({color}));shape.position.set(x,y,.01);nurseryArt.add(shape);
+  }
+  const mobile=new THREE.Group();mobile.position.set(6.2,2.7,-13);world.add(mobile);
+  for(const [x,color] of [[-.32,0x9e7c65],[0,0xb2a480],[.32,0x697b82]]){
+    box(.025,.38,.025,M.metal,x,-.15,0,mobile);
+    const star=new THREE.Mesh(new THREE.OctahedronGeometry(.12),new THREE.MeshStandardMaterial({color,roughness:.9}));star.position.set(x,-.39,0);mobile.add(star);
+  }
+
 
   // ----- страницы -----
   const pageSpots = [

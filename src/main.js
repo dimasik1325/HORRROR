@@ -25,6 +25,7 @@ import { buildPatrolRoute, patrolCacheValid } from './patrol.js';
 import { autoSaveKey, autosaveSafe } from './autosave.js';
 import { encodeTransfer, decodeTransfer, TRANSFER_MAX_BYTES } from './save-transfer.js';
 import { DEFAULT_BINDINGS, ACTION_LABELS, ALLOWED_CODES, normalizeBindings, bindAction, keyLabel } from './controls.js';
+import { NURSERY_NOTES, newNursery, readNurseryNote, unlockNursery, batteryCapacity } from './nursery.js';
 import { FLASH_PARTS, FLASH_DURATION, newFlashDevice, collectFlashPart, craftFlash, useFlash } from './flash-device.js';
 import { newBarricades, collectBoard, toggleBarricade, breakBarricade, BREAK_SECONDS, MAX_BOARDS } from './barricades.js';
 import { staminaRecoveryRate, stressMessage } from './stress.js';
@@ -41,7 +42,7 @@ import { ambientLampIntensity } from './lighting.js';
 import { activateRadio } from './radios.js';
 import { newGarageState, collectGaragePart, missingGarageParts, inspectGarage } from './garage-quest.js';
 import { WORKSHOP_CLUE, newWorkshopState, readWorkshopClue, pullWorkshopSwitch, claimWorkshopReward, flashlightDrainRate } from './workshop-puzzle.js';
-import { INVENTORY_CAPACITY, difficultyConfig, addBattery, useBattery } from './gameplay.js';
+import { difficultyConfig, addBattery, useBattery } from './gameplay.js';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 
 const canvas = document.getElementById('game-canvas');
@@ -76,6 +77,7 @@ let lastExplorationCell = '';
 let trackerTimer=0;
 let barricades=newBarricades();
 let flashDevice=newFlashDevice();
+let nursery=newNursery();
 let doorAttack=null;
 let garage = newGarageState();
 let usedRadios = new Set();
@@ -385,6 +387,17 @@ function tryInteract() {
     usedRadios.add(it.id); extras.updateRadios(usedRadios); noise=signal; monster.pathTimer=0;
     showToast('Радио шумит до 12 секунд. Оно отвлечёт монстра, если он не преследует тебя.',5000); return;
   }
+  if(it.kind==='nurseryNote') {
+    nursery=readNurseryNote(nursery,it.id);extras.updateNursery(nursery);audio.pickup();queueAutosave();
+    showToast(`Записка ${it.order}/3: ${it.text} Подсказка сохранена в дневнике.`,7500);return;
+  }
+  if(it.kind==='nurseryChest') {
+    if(nursery.opened){showToast('Сундук открыт. Дополнительная ячейка для батареек уже установлена.');return;}
+    if(nursery.notes.length<3){showToast(`Сундук заперт трёхзначным кодом. Найди три записки детской игры (${nursery.notes.length}/3): подвал, чердак и двор.`,7000);return;}
+    state=GameState.PAUSED;document.exitPointerLock?.();audio.stopHeartbeat();
+    $('nursery-code-status').textContent='Записки сохранены в дневнике. Введи три цифры по порядку.';
+    for(let i=1;i<=3;i++) $('nursery-digit-'+i).value='0';showOnly('nursery-screen');return;
+  }
   if (it.kind === 'flashPart') {
     flashDevice=collectFlashPart(flashDevice,it.id); updateFlashDevice(); audio.pickup(); queueAutosave();
     showToast(`Деталь вспышки: ${it.name}. Найдено ${flashDevice.parts.length} / ${FLASH_PARTS.length}; устройство собирается в подвале.`,5500); return;
@@ -477,8 +490,8 @@ function tryInteract() {
     audio.pickup(); showToast(it.kind==='stoneSupply'?'Камень подобран. R — бросить.':'Семейное фото помогло собраться: рассудок +25.'); return;
   }
   if (it.kind === 'battery') {
-    if (batteries >= INVENTORY_CAPACITY) { showToast('Инвентарь полон. Используй батарейку клавишей B.'); return; }
-    batteries=addBattery(batteries); collectedExtras.add(it.id); it.taken=true; it.group.visible=false;
+    if (batteries >= batteryCapacity(nursery)) { showToast('Инвентарь полон. Используй батарейку клавишей B.'); return; }
+    batteries=addBattery(batteries,batteryCapacity(nursery)); collectedExtras.add(it.id); it.taken=true; it.group.visible=false;
     $('battery-count').textContent=String(batteries); audio.pickup(); showToast('Батарейка найдена. B — использовать.'); return;
   }
   if (it.kind === 'recording') {
@@ -604,11 +617,12 @@ function scare(type) {
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 function showOnly(id) {
-  ['menu', 'help', 'settings', 'journal', 'inventory-screen', 'map-screen', 'credits', 'pause', 'death', 'win', 'loading'].forEach((x) => { if (x !== id) hide(x); });
+  ['menu', 'help', 'settings', 'journal', 'inventory-screen', 'map-screen', 'nursery-screen', 'credits', 'pause', 'death', 'win', 'loading'].forEach((x) => { if (x !== id) hide(x); });
   if (id) show(id);
 }
 
 function startGame() {
+  nursery=newNursery();extras.updateNursery(nursery);$('battery-capacity').textContent=String(batteryCapacity(nursery));
   flashDevice=newFlashDevice(); updateFlashDevice(); autosavePending=0; stats=newRunStats(); mapPins=newMapPins(); barricades=newBarricades(); doorAttack=null; updateBarricades(); exploration=newExploration(); lastExplorationCell=''; $('map-goal').value='main'; traps=newTrapState(); extras.updateTraps(traps); secret=newSecretState(); extras.updateSecret(secret); $('autosave-status').textContent='';
   restoreArmed=false; clearTimeout(restoreTimer); $('restore-status').textContent=''; refreshContinueButton();
   audio.init();
@@ -778,7 +792,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, barricades, flashDevice, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, barricades, flashDevice, nursery, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -824,6 +838,7 @@ function continueCheckpoint(saved) {
   workshop=saved.workshop ?? newWorkshopState(); extras.updateWorkshop(workshop);
   barricades=saved.barricades ?? newBarricades(); doorAttack=null; updateBarricades();
   flashDevice=saved.flashDevice ?? newFlashDevice(); updateFlashDevice();
+  nursery=saved.nursery ?? newNursery(); extras.updateNursery(nursery); $('battery-capacity').textContent=String(batteryCapacity(nursery));
   exploration=saved.exploration ?? newExploration(); lastExplorationCell='';
   $('map-goal').value=saved.mapGoal ?? 'main';
   secret=saved.secret ?? newSecretState(); extras.updateSecret(secret);
@@ -991,7 +1006,7 @@ $('btn-exit').addEventListener('click', () => {
 const inventoryLabels={blueKey:'Синий ключ',fuse:'Предохранитель',redKey:'Красный ключ',exitKey:'Ключ выхода'};
 function refreshInventory() {
   const keyNames=[...inventory].map(id=>inventoryLabels[id] || id);
-  $('inventory-content').textContent=`Вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'):`детали ${flashDevice.parts.length}/3`}. Доски: ${barricades.boards} / ${MAX_BOARDS}. Ячейки: ${batteries} / ${INVENTORY_CAPACITY} — батарейки. Связка: ${keyNames.length ? keyNames.join(', ') : 'пуста'}. Камни: ${distractions}. Фонарь: ${workshop.claimed ? "регулятор установлен (расход −30%)" : "обычный"}.`;
+  $('inventory-content').textContent=`Вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'):`детали ${flashDevice.parts.length}/3`}. Доски: ${barricades.boards} / ${MAX_BOARDS}. Ячейки: ${batteries} / ${batteryCapacity(nursery)} — батарейки. Связка: ${keyNames.length ? keyNames.join(', ') : 'пуста'}. Камни: ${distractions}. Фонарь: ${workshop.claimed ? "регулятор установлен (расход −30%)" : "обычный"}.`;
   $('battery-count').textContent=String(batteries);
 }
 function consumeBattery() {
@@ -1006,6 +1021,16 @@ function openInventory() {
 }
 $('btn-use-battery').addEventListener('click',()=>{ consumeBattery(); refreshInventory(); });
 $('btn-inventory-back').addEventListener('click',()=>{ hide('inventory-screen'); resumeGame(); });
+for(let i=1;i<=3;i++) for(let n=0;n<=9;n++){const option=document.createElement('option');option.value=String(n);option.textContent=String(n);$('nursery-digit-'+i).appendChild(option);}
+$('btn-nursery-close').addEventListener('click',()=>{hide('nursery-screen');resumeGame();});
+$('btn-nursery-unlock').addEventListener('click',()=>{
+  const digits=[1,2,3].map(i=>Number($('nursery-digit-'+i).value));
+  const result=unlockNursery(nursery,digits);nursery=result.state;extras.updateNursery(nursery);
+  if(result.event==='success'){
+    $('battery-capacity').textContent=String(batteryCapacity(nursery));audio.pickup();queueAutosave();
+    hide('nursery-screen');resumeGame();showToast('Сундук открыт: теперь можно нести четыре запасные батарейки.',6500);
+  } else $('nursery-code-status').textContent=result.event==='wrong'?'Неверный код. Сверь цифры с записками в дневнике.':'Сначала найди все три записки.';
+});
 function stopRecording() { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }
 function playRecording(record) {
   const status=$('recording-status');
@@ -1035,6 +1060,7 @@ function openJournal() {
   });
   if (!pagesTaken) list.textContent = 'Пока не найдено ни одной страницы.';
   $('run-stats').textContent=formatRunStats(stats);
+  $('nursery-journal').textContent=nursery.opened?'Сундук детской открыт. Можно нести четыре батарейки.':`Детская игра: найдено записок ${nursery.notes.length}/3. `+NURSERY_NOTES.map(n=>nursery.notes.includes(n.id)?`Записка ${n.order}: ${n.text}`:`Записка ${n.order} ещё не найдена (${n.area}).`).join(' ');
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
   $('barricade-journal').textContent=`Доски: ${barricades.boards} / ${MAX_BOARDS}. Баррикад на дверях: ${barricades.doors.length}. Доски можно найти в подвале, на чердаке и во дворе. У закрытой обычной двери используй ${keyLabel(bindings.barricade)}.`;
   $('secret-journal').textContent=secret.open?'Люк старого хода открыт в подвале. Можно уйти через него.':secret.clue?SECRET_TEXT:'Во дворе может находиться схема старого хода.';
@@ -1083,7 +1109,7 @@ function mainObjectiveMarker() {
 }
 function updateTrackedGoal() {
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory});
   const label=trackedGoalLabel(selected,optional,mapPins[player.floor]);
   const element=$('side-objective'); element.classList.toggle('hidden',!label);
   if(label) element.textContent=`ВЫБРАННЫЙ МАРШРУТ: ${label}`;
@@ -1112,7 +1138,7 @@ function renderMap() {
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
   let marker=mainObjectiveMarker();
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory});
   $('map-goal-status').textContent=optional ? optional.label : 'Основная цель: '+$('objective-text').textContent;
   if(optional && !optional.complete) marker=[optional.x,optional.z];
   if(optional?.complete) marker=null;

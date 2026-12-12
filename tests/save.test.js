@@ -136,3 +136,12 @@ test('defensive flash progress is optional, persisted and validated',()=>{
  d.flashDevice={parts:['flash-lens','flash-lens'],crafted:false,used:false};assert.equal(parse(d),null);
  d.flashDevice={parts:[],crafted:false,used:true};assert.equal(parse(d),null);
 });
+
+test('nursery treasure is backward compatible and validates expanded battery capacity',()=>{
+ const d=sample();assert.ok(parse(d));
+ d.batteries=4;assert.equal(parse(d),null);
+ d.nursery={notes:['nursery-note-1','nursery-note-2','nursery-note-3'],opened:true};assert.deepEqual(parse(d),d);
+ d.nursery.opened=false;assert.equal(parse(d),null);
+ d.batteries=3;assert.deepEqual(parse(d),d);
+ d.nursery={notes:['nursery-note-1'],opened:true};assert.equal(parse(d),null);
+});

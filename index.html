@@ -47,7 +47,7 @@
     #menu .foot { margin-top: 26px; font-size: 12px; color: #5d594e; max-width: 640px; line-height: 1.6; }
     #menu .foot a { color: #9a917c; }
 
-    #pause, #death, #win, #help, #settings, #journal, #map-screen, #credits, #inventory-screen { background: rgba(0,0,0,.86); backdrop-filter: blur(3px); }
+    #pause, #death, #win, #help, #settings, #journal, #map-screen, #credits, #inventory-screen, #nursery-screen { background: rgba(0,0,0,.86); backdrop-filter: blur(3px); }
     #death h1, #win h1 { font-size: clamp(36px, 7vw, 72px); letter-spacing: .2em; }
     #death h1 { color: #a31212; text-shadow: 0 0 40px rgba(163,18,18,.8); }
     #win h1 { color: #c9b458; text-shadow: 0 0 40px rgba(201,180,88,.6); }
@@ -225,7 +225,7 @@
     <div id="prompt" class="hidden"></div>
     <div id="toast" class="hidden"></div>
     <div id="bars">
-      <div style="margin-bottom:8px;color:#cbbca6;font-size:11px">[<span data-control="battery">B</span>] БАТАРЕЙКИ: <span id="battery-count">0</span> / 3 · [<span data-control="inventory">I</span>] ИНВЕНТАРЬ</div>
+      <div style="margin-bottom:8px;color:#cbbca6;font-size:11px">[<span data-control="battery">B</span>] БАТАРЕЙКИ: <span id="battery-count">0</span> / <span id="battery-capacity">3</span> · [<span data-control="inventory">I</span>] ИНВЕНТАРЬ</div>
       <div class="bar-row"><span>РАССУДОК</span><div class="bar"><div id="sanity-fill"></div></div></div>
       <div id="stress-status" class="hidden" role="status" style="color:#e0b095;font-size:11px;line-height:1.4"></div>
       <div class="bar-row"><span>БАТАРЕЯ</span><div class="bar"><div id="battery-fill"></div></div></div>
@@ -339,6 +339,11 @@
     <div><button class="btn small" id="btn-fullscreen">Полный экран</button><button class="btn small" id="btn-reset-settings">По умолчанию</button></div>
     <button class="btn" id="btn-settings-back">Назад</button>
   </div>
+  <div id="nursery-screen" class="overlay hidden">
+    <h1>СУНДУК В ДЕТСКОЙ</h1><p>Три цифры из записок детской игры. Первая, вторая, третья.</p>
+    <div class="slot-picker"><label for="nursery-digit-1">Первая</label><select id="nursery-digit-1"></select><label for="nursery-digit-2">Вторая</label><select id="nursery-digit-2"></select><label for="nursery-digit-3">Третья</label><select id="nursery-digit-3"></select></div>
+    <p id="nursery-code-status" role="status"></p><button class="btn" id="btn-nursery-unlock">Открыть</button><button class="btn" id="btn-nursery-close">Вернуться</button>
+  </div>
   <div id="inventory-screen" class="overlay hidden">
     <h1>ИНВЕНТАРЬ</h1><p id="inventory-content"></p>
     <p>Ключевые предметы хранятся отдельно и не занимают ячейки. В дополнительных локациях можно найти камни и фотографии, восстанавливающие рассудок.</p>
@@ -346,13 +351,13 @@
     <button class="btn" id="btn-inventory-back">Вернуться</button>
   </div>
   <div id="journal" class="overlay hidden">
-    <h1>ДНЕВНИК СЕСТРЫ</h1><div id="journal-list"></div><h2>ГАРАЖ · ВТОРОЙ ПУТЬ</h2><p id="garage-journal"></p><h2>МАСТЕРСКАЯ ОТЦА</h2><p id="workshop-journal"></p><h2>ПРОХОЖДЕНИЕ</h2><p id="run-stats"></p><h2>ЗАЩИТНАЯ ВСПЫШКА</h2><p id="flash-journal"></p><h2>БАРРИКАДЫ</h2><p id="barricade-journal"></p><h2>СТАРЫЙ ХОД</h2><p id="secret-journal"></p><h2>СИГНАЛЬНЫЕ ЛОВУШКИ</h2><p id="trap-journal"></p><h2>НАСОС ПОДВАЛА</h2><p id="pump-journal"></p><h2>МЕЛОДИЯ СЕСТРЫ</h2><p id="attic-journal"></p><h2>НАХОДКИ ДОМА · <span id="memories-count">0 / 50</span></h2><div class="memory-filter"><label for="memory-search">Поиск находки</label><input id="memory-search" type="search" placeholder="Название или текст"><label for="memory-area">Место</label><select id="memory-area"><option value="">Все места</option><option value="2">Подвал и мастерская</option><option value="3">Чердак</option><option value="4">Двор и гараж</option></select><span id="memory-results" role="status"></span></div><div id="memories-list"></div><h2>ЗАПИСИ ДИКТОФОНА</h2><div id="recordings-list"></div><p id="recording-status" role="status"></p><button class="btn small" id="btn-stop-recording">Остановить запись</button>
+    <h1>ДНЕВНИК СЕСТРЫ</h1><div id="journal-list"></div><h2>ГАРАЖ · ВТОРОЙ ПУТЬ</h2><p id="garage-journal"></p><h2>МАСТЕРСКАЯ ОТЦА</h2><p id="workshop-journal"></p><h2>ПРОХОЖДЕНИЕ</h2><p id="run-stats"></p><h2>ДЕТСКАЯ ИГРА</h2><p id="nursery-journal"></p><h2>ЗАЩИТНАЯ ВСПЫШКА</h2><p id="flash-journal"></p><h2>БАРРИКАДЫ</h2><p id="barricade-journal"></p><h2>СТАРЫЙ ХОД</h2><p id="secret-journal"></p><h2>СИГНАЛЬНЫЕ ЛОВУШКИ</h2><p id="trap-journal"></p><h2>НАСОС ПОДВАЛА</h2><p id="pump-journal"></p><h2>МЕЛОДИЯ СЕСТРЫ</h2><p id="attic-journal"></p><h2>НАХОДКИ ДОМА · <span id="memories-count">0 / 50</span></h2><div class="memory-filter"><label for="memory-search">Поиск находки</label><input id="memory-search" type="search" placeholder="Название или текст"><label for="memory-area">Место</label><select id="memory-area"><option value="">Все места</option><option value="2">Подвал и мастерская</option><option value="3">Чердак</option><option value="4">Двор и гараж</option></select><span id="memory-results" role="status"></span></div><div id="memories-list"></div><h2>ЗАПИСИ ДИКТОФОНА</h2><div id="recordings-list"></div><p id="recording-status" role="status"></p><button class="btn small" id="btn-stop-recording">Остановить запись</button>
     <button class="btn" id="btn-journal-back">Вернуться</button>
   </div>
 
   <div id="map-screen" class="overlay hidden">
     <h1>ПЛАН ДОМА</h1>
-    <div class="slot-picker"><label for="map-goal">Показывать маршрут</label><select id="map-goal"><option value="main">Основной сюжет</option><option value="workshop">Тайник мастерской</option><option value="garage">Побег через гараж</option><option value="attic">Мелодия сестры</option><option value="pump">Осушение подвала</option><option value="personal">Личная отметка</option><option value="secret">Старый ход</option><option value="flash">Защитная вспышка</option></select></div>
+    <div class="slot-picker"><label for="map-goal">Показывать маршрут</label><select id="map-goal"><option value="main">Основной сюжет</option><option value="workshop">Тайник мастерской</option><option value="garage">Побег через гараж</option><option value="attic">Мелодия сестры</option><option value="pump">Осушение подвала</option><option value="personal">Личная отметка</option><option value="secret">Старый ход</option><option value="flash">Защитная вспышка</option><option value="nursery">Сундук детской</option></select></div>
     <p id="map-goal-status" role="status"></p><label><input type="checkbox" id="map-discovery"> Скрывать неисследованные области карты</label>
     <div class="slot-picker"><label for="map-overlay">Дополнительные отметки (раскрывают расположение)</label><select id="map-overlay"><option value="none">Не показывать</option><option value="resources">Ресурсы и радио</option><option value="story">Неосмотренные находки и записи</option></select><span id="map-overlay-count" class="slot-summary"></span></div>
     <canvas id="map-canvas" width="600" height="660" aria-label="План текущего этажа. Можно поставить отметку кликом; кнопки и координаты ниже доступны с клавиатуры."></canvas>

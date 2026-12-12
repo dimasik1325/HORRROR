@@ -1,3 +1,4 @@
+import { NURSERY_NOTES, NURSERY_CHEST } from './nursery.js';
 import { FLASH_PARTS, FLASH_BENCH } from './flash-device.js';
 import { SECRET_CLUE, SECRET_HATCH } from './secret-exit.js';
 import { PUMP_VALVE, PUMP_PANEL } from './pump-quest.js';
@@ -27,7 +28,12 @@ function nextTransition(from,to) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery}) {
+  if(kind==='nursery' && nursery) {
+    if(nursery.opened)return {complete:true,label:'Сундук детской открыт.'};
+    const note=NURSERY_NOTES.find(n=>!nursery.notes.includes(n.id));
+    return note?{...note,label:`Найти записку детской игры ${note.order} (${note.area})`}:NURSERY_CHEST;
+  }
   if(kind==='flash' && flashDevice) {
     if(flashDevice.crafted)return {complete:true,label:flashDevice.used?'Вспышка израсходована.':'Вспышка готова.'};
     const part=FLASH_PARTS.find(p=>!flashDevice.parts.includes(p.id));
@@ -69,6 +75,10 @@ export function routeForOptional(kind,context) {
   if(kind==='pump' && context.pump?.valve && !powerOn) {
     if(floor===0) return {x:mainMarker[0],z:mainMarker[1],label:'Сначала восстанови питание для насоса.'};
     const exit=nextTransition(floor,0); return {x:exit.x,z:exit.z,label:`${exit.label} → восстановить питание для насоса`};
+  }
+  if(kind==='nursery' && goal.kind==='nurseryChest' && !context.inventory?.has('blueKey')) {
+    if(floor===0)return {x:7,z:-3.55,label:'Для детской сначала найди синий ключ на кухне.'};
+    const edge=nextTransition(floor,0);return {x:edge.x,z:edge.z,label:`${edge.label} → синий ключ для детской`};
   }
   if(goal.floor===floor) return {x:goal.x,z:goal.z,label:goal.label};
   const edge=nextTransition(floor,goal.floor);

@@ -4,6 +4,7 @@ import { SUPPLIES } from './supplies.js';
 import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
 import { GARAGE_PARTS, GARAGE_PANEL } from './garage-quest.js';
 import { RADIOS } from './radios.js';
+import { NURSERY_NOTES, NURSERY_CHEST } from './nursery.js';
 import { FLASH_PARTS, FLASH_BENCH } from './flash-device.js';
 import { BARRICADE_SUPPLIES } from './barricades.js';
 import { SECRET_CLUE, SECRET_HATCH } from './secret-exit.js';
@@ -253,6 +254,20 @@ export function buildExtraAreas(scene, world) {
     world.interactables.push(item); return item;
   });
   function updateBoards(state){for(const item of boards){item.taken=state.collected.includes(item.id);item.group.visible=!item.taken;}}
+  const nurseryObjects=[...NURSERY_NOTES,NURSERY_CHEST].map(spec=>{
+    const parent=spec.floor===0?world.lower:groups.get(spec.floor);
+    const group=new THREE.Group();group.position.set(spec.x,0,spec.z);parent.add(group);
+    const chest=spec.kind==='nurseryChest';
+    const mesh=new THREE.Mesh(chest?new THREE.BoxGeometry(.95,.6,.6):new THREE.BoxGeometry(.36,.05,.26),chest?materials.timber:materials.glow);
+    mesh.position.y=chest?.35:.55;group.add(mesh);
+    if(chest){const lock=new THREE.Mesh(new THREE.BoxGeometry(.12,.16,.05),materials.blue);lock.position.set(0,.4,.32);group.add(lock);}
+    const item={...spec,label:spec.label||`Прочитать записку детской игры ${spec.order}`,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.15,group,mesh,taken:false};
+    world.interactables.push(item);return item;
+  });
+  function updateNursery(state){for(const item of nurseryObjects){
+    if(item.kind==='nurseryNote'){item.taken=state.notes.includes(item.id);item.group.visible=!item.taken;}
+    else {item.label=state.opened?'Сундук детской открыт':'Осмотреть сундук в детской';item.mesh.rotation.x=state.opened?-.2:0;}
+  }}
   const flashObjects=[...FLASH_PARTS,FLASH_BENCH].map(spec=>{
     const group=new THREE.Group(); group.position.set(spec.x,.35,spec.z); groups.get(spec.floor).add(group);
     const body=new THREE.Mesh(spec.kind==='flashBench'?new THREE.BoxGeometry(.65,.45,.5):new THREE.CylinderGeometry(.13,.13,.35,12),materials.blue); group.add(body);
@@ -296,5 +311,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,boards,updateBoards,flashObjects,updateFlash};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,boards,updateBoards,flashObjects,updateFlash,nurseryObjects,updateNursery};
 }

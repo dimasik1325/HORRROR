@@ -8,10 +8,11 @@ export function slotKey(slot) {
   return slot === 1 ? SAVE_KEY : `${SAVE_KEY}-slot-${slot}`;
 }
 import { MAX_DISTRACTIONS } from './distraction.js';
-import { INVENTORY_CAPACITY, DIFFICULTIES } from './gameplay.js';
+import { DIFFICULTIES } from './gameplay.js';
 import { MEMENTOS } from './mementos.js';
 import { SUPPLIES } from './supplies.js';
 import { validWorkshopState } from './workshop-puzzle.js';
+import { validNursery, batteryCapacity } from './nursery.js';
 import { validFlashDevice } from './flash-device.js';
 import { validBarricades } from './barricades.js';
 import { validExploration } from './exploration.js';
@@ -47,9 +48,10 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.savedAt !== undefined && (!Number.isSafeInteger(data.savedAt) || data.savedAt < 0 || data.savedAt > 8640000000000000)) return null;
     if (data.distractions !== undefined && (!Number.isInteger(data.distractions) || data.distractions < 0 || data.distractions > MAX_DISTRACTIONS)) return null;
     if (data.backDoorOpen !== undefined && typeof data.backDoorOpen !== 'boolean') return null;
-    if (data.batteries !== undefined && (!Number.isInteger(data.batteries) || data.batteries < 0 || data.batteries > INVENTORY_CAPACITY)) return null;
+    if (data.batteries !== undefined && (!Number.isInteger(data.batteries) || data.batteries < 0 || data.batteries > batteryCapacity(data.nursery))) return null;
     if (data.collectedExtras !== undefined && !list(data.collectedExtras,new Set([...RECORDINGS,...BATTERIES,...SUPPLIES].map(v=>v.id)))) return null;
     if (data.usedRadios !== undefined && !validUsedRadios(data.usedRadios)) return null;
+    if (data.nursery !== undefined && !validNursery(data.nursery)) return null;
     if (data.flashDevice !== undefined && !validFlashDevice(data.flashDevice)) return null;
     if (data.barricades !== undefined && (!validBarricades(data.barricades) || data.barricades.doors.some(i=>data.doors[i]))) return null;
     if (data.exploration !== undefined && !validExploration(data.exploration)) return null;

@@ -180,3 +180,13 @@ test('flash components and bench are reachable and do not mask other objects',()
   for(const other of world.interactables.filter(v=>v.floor===item.floor&&v!==item)) assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
  }
 });
+
+test('nursery treasure clues and chest are reachable without masking other interactions',()=>{
+ const {world,extras}=makeWorld();assert.equal(extras.nurseryObjects.length,4);
+ for(const item of extras.nurseryObjects){
+  const entry=PORTALS.find(p=>p.to===item.floor),start=item.floor===0?{x:0,z:6.2}:{x:entry.destX,z:entry.destZ};
+  const grid=new NavigationGrid(world.colliders,item.floor),reachable=new Set(grid.search(start,start,true).cells),[x,z]=grid.toCell(item.pos);
+  assert.ok(reachable.has(grid.id(x,z)),item.id);
+  for(const other of world.interactables.filter(v=>(v.floor||0)===item.floor&&v!==item)) assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+});

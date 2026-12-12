@@ -39,3 +39,13 @@ test('defensive flash quest routes to missing parts and bench through floor tran
  flashDevice.parts.push(FLASH_PARTS[2].id);assert.match(routeForOptional('flash',c).label,/Собрать/);
  flashDevice.crafted=true;assert.ok(routeForOptional('flash',c).complete);
 });
+
+test('nursery route tracks missing notes and guides player to the blue key for the chest',async()=>{
+ const {newNursery,NURSERY_NOTES}=await import('../src/nursery.js');
+ const nursery=newNursery(), inventory=new Set();let c=context(2,{nursery,inventory});
+ assert.match(routeForOptional('nursery',c).label,/записку.*1/);
+ nursery.notes=NURSERY_NOTES.map(n=>n.id);c.floor=0;
+ assert.match(routeForOptional('nursery',c).label,/синий ключ/);
+ inventory.add('blueKey');assert.match(routeForOptional('nursery',c).label,/сундук/i);
+ nursery.opened=true;assert.ok(routeForOptional('nursery',c).complete);
+});
