@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MEMENTOS } from './mementos.js';
 import { SUPPLIES } from './supplies.js';
 import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
+import { GARAGE_PARTS, GARAGE_PANEL } from './garage-quest.js';
 
 // Additional spaces use separate collision/render layers. Transfers are
 // explicit interactions, like the existing staircase, not physical slopes.
@@ -168,6 +169,26 @@ export function buildExtraAreas(scene, world) {
       }
     }
   }
+  // Objects belonging to the optional garage route have their own saved state.
+  const partGeometries=[new THREE.CylinderGeometry(.08,.08,.35,10),new THREE.TorusGeometry(.12,.035,8,16),new THREE.BoxGeometry(.26,.34,.16)];
+  const partMaterial=new THREE.MeshStandardMaterial({color:0xd3b071,emissive:0x5b3e1c,roughness:.65});
+  const garageParts=GARAGE_PARTS.map((spec,index)=>{
+    const group=new THREE.Group(); group.position.set(spec.x,.3,spec.z); groups.get(spec.floor).add(group);
+    const mesh=new THREE.Mesh(partGeometries[index],partMaterial); group.add(mesh);
+    const item={...spec,kind:'garagePart',label:`Взять: ${spec.name}`,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.1,group};
+    world.interactables.push(item); return item;
+  });
+  const garageGroup=new THREE.Group(); garageGroup.position.set(GARAGE_PANEL.x,0,GARAGE_PANEL.z); yard.add(garageGroup);
+  const panel=new THREE.Mesh(new THREE.BoxGeometry(.65,1.2,.3),materials.metal); panel.position.y=.6; garageGroup.add(panel);
+  const lamp=new THREE.Mesh(new THREE.SphereGeometry(.1,10,8),new THREE.MeshStandardMaterial({color:0xc66b50,emissive:0x813519})); lamp.position.set(0,.9,.17); garageGroup.add(lamp);
+  const garageControl={id:'garage-control',kind:'garageControl',label:'Осмотреть гараж и машину',floor:4,pos:new THREE.Vector3(GARAGE_PANEL.x,0,GARAGE_PANEL.z),radius:1.1,group:garageGroup};
+  world.interactables.push(garageControl);
+  function updateGarage(state) {
+    for(const item of garageParts) { item.taken=state.parts.includes(item.id); item.group.visible=!item.taken; }
+    garageControl.label=state.repaired?'Уехать на машине':'Осмотреть гараж и машину';
+    lamp.material.color.setHex(state.repaired?0x7bd89c:0xc66b50);
+    lamp.material.emissive.setHex(state.repaired?0x266e3d:0x813519);
+  }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage};
 }

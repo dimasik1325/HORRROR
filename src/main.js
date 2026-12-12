@@ -12,6 +12,7 @@ import { MAX_DISTRACTIONS, DISTRACTION_DURATION, DISTRACTION_COOLDOWN, distracti
 import { AREA_NAMES, PORTALS, RECORDINGS, buildExtraAreas } from './extra-areas.js';
 import { MEMENTOS } from './mementos.js';
 import { applySupply } from './supplies.js';
+import { newGarageState, collectGaragePart, missingGarageParts, inspectGarage } from './garage-quest.js';
 import { WORKSHOP_CLUE, newWorkshopState, readWorkshopClue, pullWorkshopSwitch, claimWorkshopReward, flashlightDrainRate } from './workshop-puzzle.js';
 import { INVENTORY_CAPACITY, difficultyConfig, addBattery, useBattery } from './gameplay.js';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
@@ -35,6 +36,7 @@ let backDoorOpen = false;
 let collectedExtras = new Set();
 let seenMemories = new Set();
 let workshop = newWorkshopState();
+let garage = newGarageState();
 let upperTimer = -1;
 let distractions = MAX_DISTRACTIONS, distractionCooldown = 0, noise = null, projectile = null;
 const triggeredScares = new Set();
@@ -302,6 +304,17 @@ function tryInteract() {
   if (player.hidden) { setHiding(false); return; }
   const it = nearestInteractable();
   if (!it) return;
+  if (it.kind === 'garagePart') {
+    garage=collectGaragePart(garage,it.id); extras.updateGarage(garage); audio.pickup();
+    showToast(`${it.name} найден: детали для машины ${garage.parts.length} / 3. Проверь гараж; сведения — в дневнике J.`,5500); return;
+  }
+  if (it.kind === 'garageControl') {
+    const result=inspectGarage(garage); garage=result.state; extras.updateGarage(garage);
+    if(result.event==='escape') { winGame('garage'); return; }
+    if(result.event==='repaired') { audio.pickup(); showToast('Машина подготовлена. Нажми E ещё раз, чтобы уехать.',6000); return; }
+    const missing=missingGarageParts(garage).map(part=>`${part.name} (${part.hint})`).join(', ');
+    showToast(`Для побега через гараж нужны: ${missing}. Подсказки записаны в дневник.`,7000); return;
+  }
   if (it.kind === 'workshopClue') {
     workshop=readWorkshopClue(workshop); showToast(WORKSHOP_CLUE+' Подсказка сохранена в дневнике.',7000); return;
   }
@@ -462,7 +475,7 @@ function startGame() {
   player.flashlightOn = true; player.crouch = false; player.hidden = false; player.breath = HIDE_DURATION; player.hideCooldown = 0;
   $('hiding-mask').classList.add('hidden'); $('hiding-status').classList.add('hidden'); $('crosshair').classList.remove('hidden');
   Object.keys(keys).forEach(k => { keys[k] = false; });
-  awakenTimer = difficultyConfig(settings.difficulty).awaken; upperTimer = -1; backDoorOpen=false; resetBackDoor(); batteries=0; collectedExtras=new Set(); workshop=newWorkshopState(); extras.updateWorkshop(workshop); seenMemories=new Set(); extras.markMemories(seenMemories); $('battery-count').textContent='0'; extras.pickups.forEach(item=>{item.taken=false;item.group.visible=true;}); distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; projectile = null; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
+  awakenTimer = difficultyConfig(settings.difficulty).awaken; upperTimer = -1; backDoorOpen=false; resetBackDoor(); batteries=0; collectedExtras=new Set(); workshop=newWorkshopState(); extras.updateWorkshop(workshop); garage=newGarageState(); extras.updateGarage(garage); seenMemories=new Set(); extras.markMemories(seenMemories); $('battery-count').textContent='0'; extras.pickups.forEach(item=>{item.taken=false;item.group.visible=true;}); distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; projectile = null; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
   world.questItems.forEach(item => { item.taken = false; item.group.visible = true; });
   world.doors.forEach(d => { d.open = false; d.collider.disabled = false; d.hinge.rotation.y = d.baseAngle; });
   pagesTaken = 0; doorUnlocked = false;
@@ -507,12 +520,13 @@ function die(reason) {
   hide('hud');
 }
 
-function winGame() {
+function winGame(ending='front') {
   if (state !== GameState.PLAYING) return;
   state = GameState.WIN;
   document.exitPointerLock?.();
   audio.stopHeartbeat();
   audio.winSting();
+  $('win-text').textContent=ending==='garage' ? 'Двигатель ожил. Ты выехал через гараж и оставил дом позади. На пассажирском сиденье лежит кассета сестры — ты не помнишь, чтобы клал её туда.' : 'Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…';
   showOnly('win');
   hide('hud');
 }
@@ -564,7 +578,7 @@ function saveCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, garage, seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
   try {
     if (!parseCheckpoint(JSON.stringify(snapshot),world.doors.length,world.pages.length)) throw new Error('invalid checkpoint');
@@ -583,6 +597,7 @@ function continueCheckpoint() {
   player.flashlightOn=p.flashlightOn; player.crouch=p.crouch;
   inventory=new Set(saved.inventory); powerOn=saved.powerOn;
   backDoorOpen=saved.backDoorOpen ?? false; resetBackDoor();
+  garage=saved.garage ?? newGarageState(); extras.updateGarage(garage);
   workshop=saved.workshop ?? newWorkshopState(); extras.updateWorkshop(workshop);
   seenMemories=new Set(saved.seenMemories ?? []); extras.markMemories(seenMemories);
   batteries=saved.batteries ?? 0; collectedExtras=new Set(saved.collectedExtras ?? []);
@@ -736,6 +751,7 @@ function openJournal() {
     const entry = document.createElement('p'); entry.textContent = story[i]; list.appendChild(entry);
   });
   if (!pagesTaken) list.textContent = 'Пока не найдено ни одной страницы.';
+  $('garage-journal').textContent=garage.repaired ? 'Машина готова. Вернись к щиту гаража, чтобы уехать.' : (garage.inspected || garage.parts.length) ? `Детали: ${garage.parts.length} / 3. ` + (missingGarageParts(garage).length ? 'Нужно найти: '+missingGarageParts(garage).map(part=>`${part.name} — ${part.hint}`).join('; ')+'.' : 'Все детали собраны. Проверь гараж.') : 'Во дворе есть гараж: возможно, автомобиль можно починить.';
   $('workshop-journal').textContent=workshop.claimed ? 'Тайник открыт. Регулятор снижает расход заряда фонаря на 30%.' : workshop.progress===3 ? 'Рычаги включены. Проверь тайник мастерской.' : workshop.clue ? `${WORKSHOP_CLUE} Включено рычагов: ${workshop.progress} / 3.` : 'В мастерской можно найти запертый тайник и подсказку отца.';
   const records=$('recordings-list'); records.replaceChildren(); $('recording-status').textContent='';
   for (const record of RECORDINGS.filter(r=>collectedExtras.has(r.id))) {

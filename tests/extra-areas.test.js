@@ -88,3 +88,15 @@ test('workshop clues, levers and reward are reachable without blocking other int
       assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
   }
 });
+
+test('garage route parts and control can be reached without overlapping existing interactions',()=>{
+  const {world,extras}=makeWorld();
+  const quest=[...extras.garageParts,extras.garageControl]; assert.equal(quest.length,4);
+  for(const item of quest){
+    const entry=PORTALS.find(p=>p.to===item.floor),start={x:entry.destX,z:entry.destZ};
+    const grid=new NavigationGrid(world.colliders,item.floor), reachable=new Set(grid.search(start,start,true).cells);
+    const [x,z]=grid.toCell(item.pos); assert.ok(reachable.has(grid.id(x,z)),item.id);
+    for(const other of world.interactables.filter(v=>v.floor===item.floor && v!==item))
+      assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+  }
+});

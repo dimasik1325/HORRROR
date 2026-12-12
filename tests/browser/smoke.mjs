@@ -131,6 +131,7 @@ try {
   await page.locator('#memory-area').selectOption('');
   await page.locator('#btn-journal-back').click();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await interactWith(-5,-4,'Взять: Свеча зажигания');
   await interactWith(3,-10,'Подобрать камень');
   await page.locator('#distraction-count').filter({hasText:'3'}).waitFor();
   await interactWith(5,-4,'Взглянуть на семейное фото',{sanity:55});
@@ -168,6 +169,9 @@ try {
   await page.locator('#prompt').filter({hasText:'Выйти во двор'}).waitFor();
   await page.keyboard.press('KeyE');
   await page.locator('#pages-count').filter({hasText:'Двор и гараж'}).waitFor();
+  await interactWith(5,-4,'Осмотреть гараж и машину');
+  await page.getByText(/Для побега через гараж нужны/).waitFor();
+  await interactWith(-9,-8,'Взять: Канистра топлива');
   await interactWith(6,-9.1,'Взять запись');
   await interactWith(0,5.8,'Вернуться в дом');
   await page.locator('#pages-count').filter({hasText:'Этаж 1'}).waitFor();
@@ -183,6 +187,7 @@ try {
   await page.locator('#pages-count').filter({hasText:'Этаж 2'}).waitFor();
   await interactWith(0,6.5,'Подняться на чердак');
   await page.locator('#pages-count').filter({hasText:'Чердак'}).waitFor();
+  await interactWith(3,-8,'Взять: Ключ от машины');
   await interactWith(6,-9,'Взять запись');
   await interactWith(0,5.8,'Спуститься на второй этаж');
   await page.locator('#pages-count').filter({hasText:'Этаж 2'}).waitFor();
@@ -195,6 +200,18 @@ try {
   await page.locator('#pages-count').filter({hasText:'Этаж 1'}).waitFor();
   await interactWith(0,7,'Парадная дверь');
   await page.locator('#win:not(.hidden)').waitFor();
+  await page.locator('#win-text').filter({hasText:'Рассвет'}).waitFor();
+  // Resume the last real checkpoint and choose the independent garage ending.
+  await page.locator('#btn-win-menu').click();
+  await page.locator('#btn-continue').click();
+  await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await interactWith(-2.3,7,'Выйти во двор');
+  await interactWith(5,-4,'Осмотреть гараж и машину');
+  await page.getByText(/Машина подготовлена/).waitFor();
+  await page.locator('#prompt').filter({hasText:'Уехать на машине'}).waitFor();
+  await page.keyboard.press('KeyE');
+  await page.locator('#win:not(.hidden)').waitFor();
+  await page.locator('#win-text').filter({hasText:'выехал через гараж'}).waitFor();
   assert.deepEqual(errors,[]);
   console.log('Browser smoke test passed: menu, settings, movement, saving, difficulty, inventory, extras, narration controls and quest interactions.');
 } catch (error) {

@@ -56,3 +56,10 @@ test('workshop puzzle saves only consistent states, while old saves still load',
   d.workshop={clue:false,progress:3,claimed:true}; assert.equal(parse(d),null);
   d.workshop={clue:true,progress:2,claimed:true}; assert.equal(parse(d),null);
 });
+
+test('garage progress round-trips and old saves remain compatible',()=>{
+  const d=sample(); assert.ok(parse(d));
+  d.garage={parts:['garage-key'],inspected:true,repaired:false}; assert.deepEqual(parse(d),d);
+  d.garage={parts:['garage-key','garage-fuel','garage-spark'],inspected:true,repaired:true}; assert.deepEqual(parse(d),d);
+  d.garage={parts:['garage-key'],inspected:true,repaired:true}; assert.equal(parse(d),null);
+});
