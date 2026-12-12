@@ -97,9 +97,13 @@ export function buildExtraAreas(scene, world) {
   const moon=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshBasicMaterial({color:0xaeb7c5})); moon.position.set(-6,12,-20); yard.add(moon);
   // Garage occupies the back right; the wide opening is visibly unobstructed.
   for(const [x,w] of [[2.25,4.5],[9.25,3.5]]) box(yard,4,x,-7,w,3.1,.22,materials.metal,1.55,true);
-  box(yard,4,7,-11.5,2.8,1.1,4,materials.metal,.65,true); // old car
-  for(const x of [5.8,8.2]) for(const z of [-13,-10]) {
-    const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,.18,12),materials.concrete); wheel.rotation.z=Math.PI/2; wheel.position.set(x,.35,z); yard.add(wheel);
+  // The original static collider remains in place during play. The grouped
+  // model moves only during the non-interactive garage ending.
+  const garageCar=new THREE.Group();garageCar.position.set(7,0,-11.5);yard.add(garageCar);
+  const carBody=new THREE.Mesh(new THREE.BoxGeometry(2.8,1.1,4),materials.metal);carBody.position.y=.65;carBody.castShadow=true;carBody.receiveShadow=true;garageCar.add(carBody);
+  world.colliders.push({minX:5.6,maxX:8.4,minZ:-13.5,maxZ:-9.5,floor:4});
+  for(const x of [-1.2,1.2]) for(const z of [-1.5,1.5]) {
+    const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,.18,12),materials.concrete); wheel.rotation.z=Math.PI/2; wheel.position.set(x,.35,z); garageCar.add(wheel);
   }
   for(const [x,z] of [[-8,-11],[-7,-5],[-8,2]]) {
     box(yard,4,x,z,.35,2.3,.35,materials.timber,1.15,true);
@@ -389,5 +393,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,garageCar};
 }

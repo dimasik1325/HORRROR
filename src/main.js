@@ -11,6 +11,7 @@ import { compassDirection } from './compass.js';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings.js';
 import { mapRouteColliders, doorMapMark } from './map-route.js';
 import { AdaptiveScale } from './adaptive-scale.js';
+import { endingFrame } from './ending-scene.js';
 import { FramePacer } from './frame-pacer.js';
 import { slotKey, backupKey, writeWithBackup, restoreBackup, parseCheckpoint } from './save.js';
 import { HIDE_DURATION, HIDE_COOLDOWN, canEnterHiding, tickHiding } from './hiding.js';
@@ -57,7 +58,7 @@ const canvas = document.getElementById('game-canvas');
 const $ = (id) => document.getElementById(id);
 
 // ---------- состояние ----------
-const GameState = { MENU: 'menu', PLAYING: 'playing', PAUSED: 'paused', DEAD: 'dead', WIN: 'win' };
+const GameState = { MENU: 'menu', PLAYING: 'playing', PAUSED: 'paused', DEAD: 'dead', WIN: 'win', ENDING: 'ending' };
 let state = GameState.MENU;
 let quality = 'high';
 const defaults = DEFAULT_SETTINGS;
@@ -149,6 +150,7 @@ let elapsed = 0;
 let whisperTimer = 0;
 let tunnelDripTimer = 2;
 let heartbeatLevel = 0;
+let endingScene=null;
 
 // ---------- three ----------
 const adaptiveScale=new AdaptiveScale();
@@ -236,6 +238,7 @@ function updateDetectorStatus(){
 const keys = {};
 let sprintLatched=false;
 window.addEventListener('keydown', (e) => {
+  if(state===GameState.ENDING && e.code==='Escape'){e.preventDefault();finishEnding();return;}
   if (state !== GameState.PLAYING) return;
   keys[e.code] = true;
   if (e.repeat) return;
@@ -702,11 +705,12 @@ function scare(type) {
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 function showOnly(id) {
-  ['menu', 'help', 'settings', 'journal', 'inventory-screen', 'map-screen', 'nursery-screen', 'credits', 'pause', 'death', 'win', 'loading'].forEach((x) => { if (x !== id) hide(x); });
+  ['menu', 'help', 'settings', 'journal', 'inventory-screen', 'map-screen', 'nursery-screen', 'credits', 'pause', 'death', 'win', 'ending-scene', 'loading'].forEach((x) => { if (x !== id) hide(x); });
   if (id) show(id);
 }
 
 function startGame() {
+  endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
   detector=newDetector();extras.updateDetector(detector);updateDetectorStatus();dynamos=newDynamos();extras.updateDynamos(dynamos);locket=newLocket();extras.updateLocket(locket);
   tunnelDripTimer=2; tunnelNotes=[];extras.updateTunnelNotes(tunnelNotes); wires=newWires();extras.updateWires(wires);$('alarm-status').classList.add('hidden');$('dynamo-status').classList.add('hidden');
@@ -774,17 +778,29 @@ function die(reason) {
   hide('hud');
 }
 
+function finishEnding(){
+  if(state!==GameState.ENDING)return;
+  endingScene=null;state=GameState.WIN;audio.winSting();showOnly('win');
+}
+function applyEndingFrame(frame){
+  camera.position.set(...frame.camera);camera.lookAt(...frame.target);
+  if(frame.type==='front')world.frontDoor.rotation.y=frame.door;
+  if(frame.type==='secret')extras.tunnelExit.group.rotation.y=frame.door;
+  if(frame.car)extras.garageCar.position.set(frame.car[0],0,frame.car[1]);
+  if($('ending-caption').textContent!==frame.caption)$('ending-caption').textContent=frame.caption;
+}
 function winGame(ending='front') {
   if (state !== GameState.PLAYING) return;
-  state = GameState.WIN;
-  document.exitPointerLock?.();
-  audio.stopHeartbeat();
-  audio.winSting();
+  state = GameState.ENDING;
+  document.exitPointerLock?.();audio.stopHeartbeat();
   $('win-stats').textContent=formatRunStats(stats);
   $('win-text').textContent=ending==='garage' ? 'Двигатель ожил. Ты выехал через гараж и оставил дом позади. На пассажирском сиденье лежит кассета сестры — ты не помнишь, чтобы клал её туда.' : ending==='secret' ? 'Ты пролез через старый ход и выбрался за оградой. В мокрой земле видны следы сестры — они уходят к лесу, но рядом с ними тянется ещё одна цепочка следов.' : 'Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…';
-  showOnly('win');
-  hide('hud');
+  hide('hud');world.monster.visible=false;viewTorch.visible=false;flashlight.intensity=0;
+  if(!settings.endingScenes || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){finishEnding();return;}
+  endingScene={ending,start:performance.now()};applyEndingFrame(endingFrame(ending,0));
+  showOnly('ending-scene');$('btn-skip-ending').focus({preventScroll:true});audio.doorCreak();
 }
+$('btn-skip-ending').addEventListener('click',finishEnding);
 
 function jumpscare() {
   if (state !== GameState.PLAYING) return;
@@ -1667,7 +1683,7 @@ function loop(now = performance.now()) {
   requestAnimationFrame(loop);
   const playingNow=state===GameState.PLAYING;
   if(playingNow!==fpsPlaying){fpsPlaying=playingNow;fpsFrames=0;fpsStart=now;adaptiveScale.clearSamples();}
-  if(!backgroundPacer.shouldRender(now,playingNow?0:10)) return;
+  if(!backgroundPacer.shouldRender(now,playingNow||state===GameState.ENDING?0:10)) return;
   if (!framePacer.shouldRender(now, Number(settings.fpsCap))) return;
   fpsFrames++;
   if (now - fpsStart >= 1000) {
@@ -1686,6 +1702,9 @@ function loop(now = performance.now()) {
     updatePlayer(dt);
     if (state === GameState.PLAYING) updateMonster(dt);
     if (state === GameState.PLAYING) attemptAutosave();
+  } else if (state === GameState.ENDING && endingScene) {
+    const frame=endingFrame(endingScene.ending,(now-endingScene.start)/1000);applyEndingFrame(frame);
+    if(frame.done)finishEnding();
   } else if (state === GameState.MENU) {
     // медленный обход камеры в меню — дом виден за меню
     const t = elapsed * 0.08;

@@ -424,6 +424,9 @@ try {
   await page.locator('#battery-capacity').filter({hasText:'4'}).waitFor();
   await interactWith(9,-6,'Взять батарейку');await page.locator('#battery-count').filter({hasText:'4'}).waitFor();
   await interactWith(0,7,'Парадная дверь');
+  await page.locator('#ending-scene:not(.hidden)').waitFor();
+  await page.locator('#ending-caption').filter({hasText:'Замок'}).waitFor();
+  await page.locator('#btn-skip-ending').click();
   await page.locator('#win:not(.hidden)').waitFor();
   await page.locator('#win-text').filter({hasText:'Рассвет'}).waitFor();
   await page.locator('#win-stats').filter({hasText:'локации:'}).waitFor();
@@ -444,6 +447,9 @@ try {
   await page.getByText(/Машина подготовлена/).waitFor();
   await page.locator('#prompt').filter({hasText:'Уехать на машине'}).waitFor();
   await page.keyboard.press('KeyE');
+  await page.locator('#ending-scene:not(.hidden)').waitFor();
+  await page.locator('#ending-caption').filter({hasText:'Двигатель'}).waitFor();
+  await page.keyboard.press('Escape');
   await page.locator('#win:not(.hidden)').waitFor();
   await page.locator('#win-text').filter({hasText:'выехал через гараж'}).waitFor();
   await page.locator('#btn-win-menu').click();

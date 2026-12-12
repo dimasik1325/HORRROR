@@ -71,6 +71,8 @@ try {
  await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
  await walkTo('Парадная дверь (заперта)');
+ await page.locator('#ending-scene:not(.hidden)').waitFor();
+ await page.locator('#btn-skip-ending').click();
  await page.locator('#win:not(.hidden)').waitFor();
  // Supply optional-route prerequisites in a valid checkpoint, then walk the
  // entire new tunnel with the same keyboard controls; no teleport inside it.
