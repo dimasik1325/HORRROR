@@ -13,7 +13,7 @@ export function distractionTarget(origin, yaw, blocked, range = 4) {
   return {x,z};
 }
 export function canInvestigateNoise({mode, monsterFloor, noiseFloor, distance}) {
-  return mode !== 'hunt' && monsterFloor === noiseFloor && distance < 14;
+  return mode !== 'hunt' && mode !== 'search' && monsterFloor === noiseFloor && distance < 14;
 }
 
 // Pure trajectory and stereo math kept separate for deterministic testing.

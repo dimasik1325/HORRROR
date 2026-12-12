@@ -252,6 +252,14 @@ export class HorrorAudio {
     });
   }
 
+  snare() {
+    if(!this.ctx) return;
+    const t=this.ctx.currentTime, osc=this.ctx.createOscillator(), gain=this.ctx.createGain();
+    osc.type='triangle'; osc.frequency.setValueAtTime(900,t); osc.frequency.exponentialRampToValueAtTime(150,t+.35);
+    gain.gain.setValueAtTime(.0001,t); gain.gain.exponentialRampToValueAtTime(.12,t+.015); gain.gain.exponentialRampToValueAtTime(.0001,t+.5);
+    osc.connect(gain); gain.connect(this.master); osc.start(t); osc.stop(t+.55);
+  }
+
   pump() {
     if(!this.ctx) return;
     const t=this.ctx.currentTime, osc=this.ctx.createOscillator(), gain=this.ctx.createGain();

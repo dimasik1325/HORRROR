@@ -143,3 +143,22 @@ test('pump stations and new hiding cabinets are reachable and separate from othe
    assert.ok(item.pos.distanceTo(other.pos)>2,`${item.kind||'hide'} overlaps ${other.kind||other.id}`);
  }
 });
+
+test('snares are reachable on every added floor without masking other interactions',()=>{
+ const {world,extras}=makeWorld(); assert.equal(extras.traps.length,3);
+ for(const item of extras.traps){
+  const entry=PORTALS.find(p=>p.to===item.floor),start={x:entry.destX,z:entry.destZ};
+  const grid=new NavigationGrid(world.colliders,item.floor), reachable=new Set(grid.search(start,start,true).cells),[x,z]=grid.toCell(item.pos);
+  assert.ok(reachable.has(grid.id(x,z)),item.id);
+  for(const other of world.interactables.filter(v=>v.floor===item.floor&&v!==item)) assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+});
+
+test('old passage clue and hatch are reachable and do not mask other objects',()=>{
+ const {world,extras}=makeWorld(); assert.equal(extras.secretItems.length,2);
+ for(const item of extras.secretItems){
+  const entry=PORTALS.find(p=>p.to===item.floor), start={x:entry.destX,z:entry.destZ},grid=new NavigationGrid(world.colliders,item.floor);
+  const reachable=new Set(grid.search(start,start,true).cells),[x,z]=grid.toCell(item.pos);assert.ok(reachable.has(grid.id(x,z)),item.id);
+  for(const other of world.interactables.filter(v=>v.floor===item.floor&&v!==item)) assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+});

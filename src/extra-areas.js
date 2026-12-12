@@ -4,6 +4,8 @@ import { SUPPLIES } from './supplies.js';
 import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
 import { GARAGE_PARTS, GARAGE_PANEL } from './garage-quest.js';
 import { RADIOS } from './radios.js';
+import { SECRET_CLUE, SECRET_HATCH } from './secret-exit.js';
+import { TRAPS } from './traps.js';
 import { PUMP_VALVE, PUMP_PANEL } from './pump-quest.js';
 import { ATTIC_OBJECTS, ATTIC_SYMBOLS } from './attic-puzzle.js';
 
@@ -215,6 +217,33 @@ export function buildExtraAreas(scene, world) {
     const item={id:'hide',label:'Спрятаться в шкафу',floor:spec.floor,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.7,collider,group};
     world.interactables.push(item); extraHiding.push(item);
   }
+  const traps=TRAPS.map(spec=>{
+    const group=new THREE.Group(); group.position.set(spec.x,.08,spec.z); groups.get(spec.floor).add(group);
+    const base=new THREE.Mesh(new THREE.BoxGeometry(.85,.12,.55),materials.metal); group.add(base);
+    const indicator=new THREE.Mesh(new THREE.SphereGeometry(.10,10,8),new THREE.MeshStandardMaterial({color:0xb88c55,emissive:0x553312})); indicator.position.y=.14; group.add(indicator);
+    const item={...spec,kind:'snare',label:'Взвести сигнальную ловушку',pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.1,group,indicator};
+    world.interactables.push(item); return item;
+  });
+  function updateTraps(state){
+    for(const item of traps){
+      const armed=state.armed.includes(item.id), spent=state.spent.includes(item.id);
+      item.label=spent?'Ловушка разряжена':armed?'Ловушка взведена':'Взвести сигнальную ловушку';
+      item.indicator.material.color.setHex(spent?0x555555:armed?0x8ee3a3:0xb88c55);
+      item.indicator.material.emissive.setHex(spent?0x111111:armed?0x256a36:0x553312);
+    }
+  }
+  const secretItems=[SECRET_CLUE,SECRET_HATCH].map(spec=>{
+    const group=new THREE.Group(); group.position.set(spec.x,0,spec.z); groups.get(spec.floor).add(group);
+    const mesh=new THREE.Mesh(spec.kind==='secretClue'?new THREE.BoxGeometry(.55,.05,.4):new THREE.CylinderGeometry(.55,.55,.12,20),
+      spec.kind==='secretClue'?materials.glow:materials.metal);
+    mesh.position.y=spec.kind==='secretClue'?.6:.07; group.add(mesh);
+    const item={...spec,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.1,group,mesh}; world.interactables.push(item); return item;
+  });
+  function updateSecret(state){
+    const hatch=secretItems.find(item=>item.kind==='secretHatch');
+    hatch.label=state.open?'Уйти через старый ход':'Осмотреть люк старого хода';
+    hatch.mesh.rotation.z=state.open?.6:0;
+  }
   // Objects belonging to the optional garage route have their own saved state.
   const partGeometries=[new THREE.CylinderGeometry(.08,.08,.35,10),new THREE.TorusGeometry(.12,.035,8,16),new THREE.BoxGeometry(.26,.34,.16)];
   const partMaterial=new THREE.MeshStandardMaterial({color:0xd3b071,emissive:0x5b3e1c,roughness:.65});
@@ -251,5 +280,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret};
 }

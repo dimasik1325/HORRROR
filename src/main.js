@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { buildWorld, updateTV } from './world.js';
 import { HorrorAudio } from './audio.js';
 import { NavigationGrid } from './navigation.js';
+import { AdaptiveScale } from './adaptive-scale.js';
 import { FramePacer } from './frame-pacer.js';
 import { slotKey, backupKey, writeWithBackup, restoreBackup, parseCheckpoint } from './save.js';
 import { HIDE_DURATION, HIDE_COOLDOWN, canEnterHiding, tickHiding } from './hiding.js';
@@ -14,11 +15,16 @@ import { MEMENTOS } from './mementos.js';
 import { applySupply } from './supplies.js';
 import { routeForOptional } from './quest-routing.js';
 import { awarenessStep, resetAwareness } from './monster-awareness.js';
+import { repairPoint, safeRestoreMonster } from './restore-safety.js';
+import { hearsRunning, stepFootstepMemory } from './hearing.js';
 import { monsterStepAcoustics } from './acoustics.js';
 import { buildPatrolRoute, patrolCacheValid } from './patrol.js';
 import { autoSaveKey, autosaveSafe } from './autosave.js';
 import { encodeTransfer, decodeTransfer, TRANSFER_MAX_BYTES } from './save-transfer.js';
 import { DEFAULT_BINDINGS, ACTION_LABELS, ALLOWED_CODES, normalizeBindings, bindAction, keyLabel } from './controls.js';
+import { SECRET_TEXT, newSecretState, readSecretClue, useSecretHatch } from './secret-exit.js';
+import { newTrapState, armTrap, tripTrap, SNARE_STUN_SECONDS } from './traps.js';
+import { newMapPins, mapPixelToWorld, setMapPin } from './map-pins.js';
 import { mapMarkers } from './map-markers.js';
 import { newRunStats, visitFloor, formatRunStats } from './run-stats.js';
 import { newPumpState, closePumpValve, operatePump, movementWaterMultiplier } from './pump-quest.js';
@@ -37,7 +43,7 @@ const $ = (id) => document.getElementById(id);
 const GameState = { MENU: 'menu', PLAYING: 'playing', PAUSED: 'paused', DEAD: 'dead', WIN: 'win' };
 let state = GameState.MENU;
 let quality = 'high';
-const defaults = { difficulty:'normal', scareLevel:'normal', quality:'medium', renderScale:.85, shadows:'off', distance:38, brightness:1.2, fpsCap:0, showFPS:true, soundCaptions:false, grain:false, bob:true, invertY:false, volume:.55, music:.35, sensitivity:.0022, fov:72 };
+const defaults = { difficulty:'normal', scareLevel:'normal', quality:'medium', renderScale:.85, adaptiveScale:false, shadows:'off', distance:38, brightness:1.2, fpsCap:0, showFPS:true, soundCaptions:false, grain:false, bob:true, invertY:false, volume:.55, music:.35, sensitivity:.0022, fov:72 };
 let settings = { ...defaults };
 try { const saved = JSON.parse(localStorage.getItem('horrror-settings') || '{}'); settings = { ...settings, ...saved }; if (!('renderScale' in saved)) settings.quality = 'medium'; } catch { /* defaults */ }
 let settingsReturn = 'menu';
@@ -54,11 +60,15 @@ let workshop = newWorkshopState();
 let attic = newAtticState();
 let pump = newPumpState();
 let stats = newRunStats();
+let mapPins = newMapPins();
+let traps = newTrapState();
+let secret = newSecretState();
 let garage = newGarageState();
 let usedRadios = new Set();
 let autosavePending=0;
 let upperTimer = -1;
 let distractions = MAX_DISTRACTIONS, distractionCooldown = 0, noise = null, projectile = null;
+let footsteps={cue:null,cooldown:0};
 const triggeredScares = new Set();
 const story = [
   'Запись 1. Мама заколотила окна северного крыла. Говорит, папа вернётся, когда дом забудет его голос.',
@@ -111,6 +121,7 @@ let whisperTimer = 0;
 let heartbeatLevel = 0;
 
 // ---------- three ----------
+const adaptiveScale=new AdaptiveScale();
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -331,6 +342,22 @@ function tryInteract() {
     usedRadios.add(it.id); extras.updateRadios(usedRadios); noise=signal; monster.pathTimer=0;
     showToast('Радио шумит до 12 секунд. Оно отвлечёт монстра, если он не преследует тебя.',5000); return;
   }
+  if (it.kind === 'secretClue') {
+    secret=readSecretClue(secret); showToast(SECRET_TEXT,8500); return;
+  }
+  if (it.kind === 'secretHatch') {
+    const result=useSecretHatch(secret,{pump,attic}); secret=result.state; extras.updateSecret(secret);
+    if(result.event==='escape') { winGame('secret'); return; }
+    const messages={'need-clue':'Люк закрыт неизвестным механизмом. Ищи схему старого хода во дворе.', 'need-drain':'Люк затоплен. Закрой клапан и запусти насос в подвале.', 'need-melody':'Вода ушла, но замок не отвечает. Восстанови мелодию сестры на чердаке.', 'opened':'Механизм узнал мелодию. Люк открыт; нажми ещё раз, чтобы уйти.'};
+    if(result.event==='opened') { audio.doorCreak(); queueAutosave(); } else audio.doorCreak();
+    showToast(messages[result.event],6500); return;
+  }
+  if (it.kind === 'snare') {
+    const result=armTrap(traps,it.id,{monsterActive:monster.active,sameFloor:monster.floor===player.floor,distance:player.pos.distanceTo(monster.pos)});
+    traps=result.state; extras.updateTraps(traps);
+    const messages={invalid:'Ловушка неисправна.',spent:'Ловушка уже сработала и больше не действует.',armed:'Ловушка уже взведена.',danger:'Хранитель слишком близко: нельзя подготовить ловушку.',ready:'Ловушка взведена. Если Хранитель подойдёт, она задержит его на несколько секунд.'};
+    if(result.event==='ready') audio.doorCreak(); showToast(messages[result.event],5000); return;
+  }
   if (it.kind === 'pumpValve') {
     if(pump.valve) { showToast('Впускной клапан уже закрыт.'); return; }
     pump=closePumpValve(pump); extras.updatePump(pump); audio.doorCreak();
@@ -522,7 +549,7 @@ function showOnly(id) {
 }
 
 function startGame() {
-  autosavePending=0; stats=newRunStats(); $('autosave-status').textContent='';
+  autosavePending=0; stats=newRunStats(); mapPins=newMapPins(); traps=newTrapState(); extras.updateTraps(traps); secret=newSecretState(); extras.updateSecret(secret); $('autosave-status').textContent='';
   restoreArmed=false; clearTimeout(restoreTimer); $('restore-status').textContent=''; refreshContinueButton();
   audio.init();
   audio.resume();
@@ -533,13 +560,13 @@ function startGame() {
   player.flashlightOn = true; player.crouch = false; player.hidden = false; player.breath = HIDE_DURATION; player.hideCooldown = 0;
   $('hiding-mask').classList.add('hidden'); $('hiding-status').classList.add('hidden'); $('crosshair').classList.remove('hidden');
   Object.keys(keys).forEach(k => { keys[k] = false; });
-  awakenTimer = difficultyConfig(settings.difficulty).awaken; upperTimer = -1; backDoorOpen=false; resetBackDoor(); batteries=0; collectedExtras=new Set(); workshop=newWorkshopState(); extras.updateWorkshop(workshop); attic=newAtticState(); extras.updateAttic(attic); pump=newPumpState(); extras.updatePump(pump); garage=newGarageState(); extras.updateGarage(garage); usedRadios=new Set(); extras.updateRadios(usedRadios); seenMemories=new Set(); extras.markMemories(seenMemories); $('battery-count').textContent='0'; extras.pickups.forEach(item=>{item.taken=false;item.group.visible=true;}); distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; projectile = null; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
+  awakenTimer = difficultyConfig(settings.difficulty).awaken; upperTimer = -1; backDoorOpen=false; resetBackDoor(); batteries=0; collectedExtras=new Set(); workshop=newWorkshopState(); extras.updateWorkshop(workshop); attic=newAtticState(); extras.updateAttic(attic); pump=newPumpState(); extras.updatePump(pump); garage=newGarageState(); extras.updateGarage(garage); usedRadios=new Set(); extras.updateRadios(usedRadios); seenMemories=new Set(); extras.markMemories(seenMemories); $('battery-count').textContent='0'; extras.pickups.forEach(item=>{item.taken=false;item.group.visible=true;}); distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; projectile = null; footsteps={cue:null,cooldown:0}; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
   world.questItems.forEach(item => { item.taken = false; item.group.visible = true; });
   world.doors.forEach(d => { d.open = false; d.collider.disabled = false; d.hinge.rotation.y = d.baseAngle; });
   pagesTaken = 0; doorUnlocked = false;
   monster.pos.set(8, 0, 6.5);
   monster.active = false; monster.floor = 0; monster.mode = 'dormant'; monster.enraged = false;
-  resetAwareness(monster); monster.waypointIdx = 0; monster.loseTimer = 0; monster.chaseTime = 0; monster.graceTimer = 0; monster.path = []; monster.pathTimer = 0;
+  resetAwareness(monster); monster.waypointIdx = 0; monster.loseTimer = 0; monster.chaseTime = 0; monster.graceTimer = 0; monster.stunTimer=0; monster.path = []; monster.pathTimer = 0;
   navigationVersion++;
   world.pages.forEach((p) => { p.taken = false; p.paper.visible = true; p.glow.intensity = 1.2; });
   world.monster.visible = false;
@@ -585,7 +612,7 @@ function winGame(ending='front') {
   audio.stopHeartbeat();
   audio.winSting();
   $('win-stats').textContent=formatRunStats(stats);
-  $('win-text').textContent=ending==='garage' ? 'Двигатель ожил. Ты выехал через гараж и оставил дом позади. На пассажирском сиденье лежит кассета сестры — ты не помнишь, чтобы клал её туда.' : 'Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…';
+  $('win-text').textContent=ending==='garage' ? 'Двигатель ожил. Ты выехал через гараж и оставил дом позади. На пассажирском сиденье лежит кассета сестры — ты не помнишь, чтобы клал её туда.' : ending==='secret' ? 'Ты пролез через старый ход и выбрался за оградой. В мокрой земле видны следы сестры — они уходят к лесу, но рядом с ними тянется ещё одна цепочка следов.' : 'Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…';
   showOnly('win');
   hide('hud');
 }
@@ -686,12 +713,12 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
 function attemptAutosave() {
-  if(!autosavePending || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
+  if(!autosavePending || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
     radio:noise?.kind==='radio',monsterActive:monster.active,sameFloor:monster.floor===player.floor,
     monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) return;
   const slot=autosavePending; autosavePending=0;
@@ -706,6 +733,7 @@ function saveCheckpoint() {
   if (state !== GameState.PAUSED) return;
   if (player.hidden) { $('save-status').textContent = 'Перед сохранением выйди из укрытия.'; return; }
   if (projectile) { $('save-status').textContent = 'Подожди, пока камень упадёт.'; return; }
+  if (monster.stunTimer>0) { $('save-status').textContent = 'Подожди, пока ловушка перестанет действовать.'; return; }
   if (noise?.kind==='radio') { $('save-status').textContent = 'Подожди, пока радио перестанет звучать.'; return; }
   const snapshot=createCheckpoint();
   try {
@@ -728,6 +756,9 @@ function continueCheckpoint(saved) {
   usedRadios=new Set(saved.usedRadios ?? []); extras.updateRadios(usedRadios);
   garage=saved.garage ?? newGarageState(); extras.updateGarage(garage);
   workshop=saved.workshop ?? newWorkshopState(); extras.updateWorkshop(workshop);
+  secret=saved.secret ?? newSecretState(); extras.updateSecret(secret);
+  traps=saved.traps ?? newTrapState(); extras.updateTraps(traps);
+  mapPins=saved.mapPins ?? newMapPins();
   stats=saved.stats ?? newRunStats(); visitFloor(stats,p.floor);
   pump=saved.pump ?? newPumpState(); extras.updatePump(pump);
   attic=saved.attic ?? newAtticState(); extras.updateAttic(attic); player.breath=atticBreathDuration(attic);
@@ -736,7 +767,7 @@ function continueCheckpoint(saved) {
   extras.pickups.forEach(item=>{item.taken=collectedExtras.has(item.id); item.group.visible=!item.taken;});
   $('battery-count').textContent=String(batteries);
   if (saved.difficulty) { settings.difficulty=saved.difficulty; applySettings(); }
-  distractions=saved.distractions ?? MAX_DISTRACTIONS; distractionCooldown=0; noise=null; projectile=null; stone.visible=false; $('distraction-count').textContent=String(distractions);
+  distractions=saved.distractions ?? MAX_DISTRACTIONS; distractionCooldown=0; noise=null; projectile=null; footsteps={cue:null,cooldown:0}; stone.visible=false; $('distraction-count').textContent=String(distractions);
   doorUnlocked=inventory.has('exitKey');
   awakenTimer=saved.awakenTimer; upperTimer=saved.upperTimer;
   triggeredScares.clear(); saved.scared.forEach(type=>triggeredScares.add(type));
@@ -744,12 +775,18 @@ function continueCheckpoint(saved) {
   world.questItems.forEach(item=> { item.taken=inventory.has(item.id); item.group.visible=!item.taken; });
   world.pages.forEach((page,i)=> { page.taken=saved.pages[i]; page.paper.visible=!page.taken; page.glow.intensity=page.taken?0:1.2; });
   pagesTaken=saved.pages.filter(Boolean).length;
-  monster.pos.set(m.x,0,m.z); monster.floor=m.floor; monster.active=m.active; monster.enraged=m.enraged;
-  // Resuming doesn't preserve an attack in progress: give the player a fair moment.
-  monster.mode=m.active?'patrol':'dormant'; resetAwareness(monster); monster.chaseTime=0; monster.graceTimer=3; monster.path=[]; monster.pathTimer=0;
-  world.monster.position.set(m.x,m.floor*3.4,m.z); world.monster.visible=m.active && m.floor===p.floor;
-  navigationVersion++; updateFloorVisibility(); updateObjective();
-  showToast('Сохранение загружено. M — план, J — дневник.',4000);
+  // Rebuild grids after restoring door states, then repair impossible coordinates
+  // and avoid loading directly into an unavoidable attack.
+  navigationVersion++;
+  const playerRepair=repairPoint(navigationFor(p.floor),player.pos);
+  player.pos.set(playerRepair.position.x,0,playerRepair.position.z);
+  const monsterGrid=navigationFor(m.floor), clearanceGrid=new NavigationGrid(world.colliders,m.floor,1.2);
+  const safeMonster=safeRestoreMonster({grid:monsterGrid,clearanceGrid,monster:m,player:player.pos,sameFloor:m.floor===p.floor,active:m.active});
+  monster.pos.set(safeMonster.position.x,0,safeMonster.position.z); monster.floor=m.floor; monster.active=m.active; monster.enraged=m.enraged;
+  monster.mode=m.active?'patrol':'dormant'; resetAwareness(monster); monster.chaseTime=0; monster.graceTimer=safeMonster.grace; monster.stunTimer=0; monster.path=[]; monster.pathTimer=0;
+  world.monster.position.set(monster.pos.x,m.floor*3.4,monster.pos.z); world.monster.visible=m.active && m.floor===p.floor;
+  updateFloorVisibility(); updateObjective();
+  showToast(playerRepair.moved?'Сохранение загружено: персонаж перемещён из препятствия. M — план, J — дневник.':'Сохранение загружено. M — план, J — дневник.',4000);
 }
 $('btn-restore-backup').addEventListener('click',()=>{
   if(!getBackup()) { restoreArmed=false; refreshContinueButton(); return; }
@@ -793,7 +830,7 @@ function updateFloorVisibility() {
 }
 function applySettings() {
   quality = settings.quality;
-  const scale = Math.max(.5, Math.min(1.25, Number(settings.renderScale) || .85));
+  const scale = adaptiveScale.configure(settings.renderScale,settings.adaptiveScale,settings.fpsCap);
   if (Math.abs(renderer.getPixelRatio() - scale) > .001) renderer.setPixelRatio(scale);
   const shadowsEnabled = settings.shadows !== 'off';
   const shadowsChanged = renderer.shadowMap.enabled !== shadowsEnabled;
@@ -924,6 +961,8 @@ function openJournal() {
   });
   if (!pagesTaken) list.textContent = 'Пока не найдено ни одной страницы.';
   $('run-stats').textContent=formatRunStats(stats);
+  $('secret-journal').textContent=secret.open?'Люк старого хода открыт в подвале. Можно уйти через него.':secret.clue?SECRET_TEXT:'Во дворе может находиться схема старого хода.';
+  $('trap-journal').textContent=`Сигнальные ловушки: взведено ${traps.armed.length}, сработало ${traps.spent.length} из 3. Они задерживают Хранителя один раз; искать их можно в подвале, на чердаке и во дворе.`;
   $('pump-journal').textContent=pump.drained?'Подвал осушен: вода больше не замедляет движение.':pump.valve?'Впускной клапан закрыт. Включи питание в доме и запусти насос в мастерской.':'В затопленной части подвала есть впускной клапан. Перекрой его, затем запусти насос в мастерской после восстановления питания.';
   $('attic-journal').textContent=attic.solved?'Мелодия сестры восстановлена: дыхание в укрытии увеличено до 30 секунд.':attic.clue?`${ATTIC_CLUE} Диски: ${attic.discs.map((n,i)=>`${i+1}: ${ATTIC_SYMBOLS[n]}`).join(', ')}.`:'На чердаке можно найти письмо сестры и настроить три диска музыкальной шкатулки.';
   $('garage-journal').textContent=garage.repaired ? 'Машина готова. Вернись к щиту гаража, чтобы уехать.' : (garage.inspected || garage.parts.length) ? `Детали: ${garage.parts.length} / 3. ` + (missingGarageParts(garage).length ? 'Нужно найти: '+missingGarageParts(garage).map(part=>`${part.name} — ${part.hint}`).join('; ')+'.' : 'Все детали собраны. Проверь гараж.') : 'Во дворе есть гараж: возможно, автомобиль можно починить.';
@@ -986,10 +1025,16 @@ function renderMap() {
   else marker = player.floor === 0 ? [0,7.2] : [1.1,1.3];
   if (player.floor >= 2) { const exit=PORTALS.find(p=>p.from===player.floor); marker=[exit.x,exit.z]; }
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret});
   $('map-goal-status').textContent=optional ? optional.label : 'Основная цель: '+$('objective-text').textContent;
   if(optional && !optional.complete) marker=[optional.x,optional.z];
   if(optional?.complete) marker=null;
+  if(selected==='personal') {
+    const pin=mapPins[player.floor]; marker=pin?[pin.x,pin.z]:null;
+    $('map-goal-status').textContent=pin?'Личная отметка на текущем этаже.':'На этом этаже отметки нет. Нажми на карту или поставь отметку у себя.';
+  }
+  const pin=mapPins[player.floor];
+  $('map-pin-status').textContent=pin?`Отметка: X ${pin.x.toFixed(2)}, Z ${pin.z.toFixed(2)}. Сохрани игру, чтобы не потерять её.`:'Отметки на текущем этаже нет.';
   // Route treats doors that the player can unlock as passable and points to
   // the first objective; the player still has to interact with each door.
   const doorsByCollider = new Map(world.doors.map(d => [d.collider,d]));
@@ -1018,10 +1063,27 @@ function renderMap() {
     g.beginPath(); g.moveTo(x(portal.x),z(portal.z)-7); g.lineTo(x(portal.x)+7,z(portal.z));
     g.lineTo(x(portal.x),z(portal.z)+7); g.lineTo(x(portal.x)-7,z(portal.z)); g.closePath(); g.stroke();
   }
+  if(pin) { g.strokeStyle='#ff90cb'; g.lineWidth=3; g.strokeRect(x(pin.x)-8,z(pin.z)-8,16,16); }
   if(marker) { g.fillStyle = '#f5c74e'; g.beginPath(); g.arc(x(marker[0]), z(marker[1]), 8, 0, Math.PI*2); g.fill(); }
   g.fillStyle = '#fff'; g.beginPath(); g.arc(x(player.pos.x), z(player.pos.z), 7, 0, Math.PI*2); g.fill();
   g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(x(player.pos.x), z(player.pos.z)); g.lineTo(x(player.pos.x-Math.sin(player.yaw)*.65), z(player.pos.z-Math.cos(player.yaw)*.65)); g.stroke();
 }
+function placePersonalPin(point) {
+  const pins=setMapPin(mapPins,player.floor,point,navigationFor(player.floor));
+  if(!pins) { $('map-pin-status').textContent='Точка вне карты или недоступна.'; return; }
+  mapPins=pins; $('map-goal').value='personal'; renderMap();
+}
+$('map-canvas').addEventListener('click',event=>{
+  const canvas=$('map-canvas'), bounds=canvas.getBoundingClientRect();
+  const point=mapPixelToWorld((event.clientX-bounds.left)*canvas.width/bounds.width,(event.clientY-bounds.top)*canvas.height/bounds.height);
+  placePersonalPin(point);
+});
+$('btn-pin-here').addEventListener('click',()=>placePersonalPin(player.pos));
+$('btn-pin-coordinates').addEventListener('click',()=>{
+  const xs=$('pin-x').value, zs=$('pin-z').value;
+  placePersonalPin(xs!=='' && zs!==''?{x:Number(xs),z:Number(zs)}:null);
+});
+$('btn-pin-clear').addEventListener('click',()=>{ mapPins[player.floor]=null; renderMap(); });
 $('map-goal').addEventListener('change',renderMap);
 $('map-overlay').addEventListener('change',renderMap);
 $('btn-map-back').addEventListener('click', () => { hide('map-screen'); resumeGame(); });
@@ -1059,12 +1121,7 @@ function updatePlayer(dt) {
   const wantsMove = keys['KeyW'] || keys['KeyA'] || keys['KeyS'] || keys['KeyD'] || keys['ArrowUp'] || keys['ArrowDown'] || keys['ArrowLeft'] || keys['ArrowRight'];
   player.running = Boolean(wantRun && wantsMove && player.stamina > 1 && !player.crouch && !player.hidden);
   let speed = speedBase;
-  if (player.running) {
-    speed = 5.6;
-    player.stamina = Math.max(0, player.stamina - 22 * dt);
-  } else {
-    player.stamina = Math.min(100, player.stamina + 14 * dt);
-  }
+  if (player.running) speed = 5.6;
 
   speed *= movementWaterMultiplier(player.floor,player.pos,pump);
 
@@ -1082,15 +1139,20 @@ function updatePlayer(dt) {
     const previousX=player.pos.x, previousZ=player.pos.z;
     player.pos.add(move);
     collide(player.pos, player.radius);
-    stats.distance+=Math.hypot(player.pos.x-previousX,player.pos.z-previousZ);
+    const travelled=Math.hypot(player.pos.x-previousX,player.pos.z-previousZ);
+    stats.distance+=travelled;
+    if(travelled < speed*dt*.05) { player.moving=false; player.running=false; }
     // шаги
     player.bobPhase += dt * (player.running ? 11 : 7);
     player.stepTimer -= dt;
-    if (player.stepTimer <= 0) {
+    if (player.moving && player.stepTimer <= 0) {
       audio.footstep(player.running);
       player.stepTimer = player.running ? 0.32 : 0.5;
     }
   }
+
+  if(player.running && player.moving) player.stamina=Math.max(0,player.stamina-22*dt);
+  else player.stamina=Math.min(100,player.stamina+14*dt);
 
   const bobY = settings.bob && player.moving ? Math.sin(player.bobPhase) * 0.035 : 0;
   const eyeH = player.crouch ? 1.15 : player.eyeH;
@@ -1197,12 +1259,23 @@ function updateMonster(dt) {
       const clear = new NavigationGrid(world.colliders, player.floor, 1.2);
       const spawn = navigationFor(player.floor).spawnAwayFrom(player.pos, 6, clear);
       if (!spawn) { upperTimer = 5; return; }
-      upperTimer = -1; monster.floor = player.floor; monster.pos.set(spawn.x,0,spawn.z); monster.mode = 'patrol'; resetAwareness(monster); monster.pathTimer = 0; monster.graceTimer = 2;
+      upperTimer = -1; monster.floor = player.floor; monster.pos.set(spawn.x,0,spawn.z); monster.mode = 'patrol'; resetAwareness(monster); monster.pathTimer = 0; monster.graceTimer = 2; monster.stunTimer=0;
       audio.monsterGrowl(); showToast('Он перешёл на твой этаж!', 4000);
     }
   }
   world.monster.visible = monster.floor === player.floor;
-  if (monster.floor !== player.floor) return;
+  if (monster.floor !== player.floor) { footsteps={cue:null,cooldown:0}; return; }
+  if(monster.stunTimer>0) {
+    monster.stunTimer=Math.max(0,monster.stunTimer-dt);
+    world.monster.position.set(monster.pos.x,monster.floor*3.4,monster.pos.z);
+    if(monster.stunTimer===0) monster.pathTimer=0;
+    return;
+  }
+  const sprung=tripTrap(traps,{floor:monster.floor,x:monster.pos.x,z:monster.pos.z});
+  if(sprung.trap) {
+    traps=sprung.state; extras.updateTraps(traps); monster.stunTimer=SNARE_STUN_SECONDS; monster.pathTimer=0;
+    audio.snare(); showToast('Ловушка сработала! Хранитель задержан на несколько секунд.',4000); return;
+  }
   for (const it of world.interactables) {
     if (it.id !== 'door' || (it.floor || 0) !== monster.floor || it.door.open || it.door.lock) continue;
     if (Math.hypot(monster.pos.x-it.pos.x, monster.pos.z-it.pos.z) < 1.15) {
@@ -1215,11 +1288,13 @@ function updateMonster(dt) {
   const dist = toPlayer.length();
   const difficulty = difficultyConfig(settings.difficulty);
   const seesPlayer = !player.hidden && dist < difficulty.sight && hasLOS(monster.pos, player.pos) && (player.flashlightOn && player.battery > 0 || dist < 4.5);
-  const hearsPlayer = !player.hidden && player.running && player.moving && dist < difficulty.hearing && hasLOS(monster.pos, player.pos);
+  const sightLine=hasLOS(monster.pos,player.pos);
+  const hearsPlayer=hearsRunning({active:monster.active,sameFloor:true,hidden:player.hidden,running:player.running,moving:player.moving,distance:dist,range:difficulty.hearing,occluded:!sightLine});
+  footsteps=stepFootstepMemory(footsteps,{audible:hearsPlayer && !seesPlayer && monster.graceTimer<=0,position:player.pos,floor:player.floor,dt});
   monster.graceTimer = Math.max(0, (monster.graceTimer || 0) - dt);
   const previousMode=monster.mode;
   const awareness=awarenessStep(monster,{
-    perceived:(seesPlayer || hearsPlayer) && monster.graceTimer<=0,
+    perceived:(seesPlayer || (hearsPlayer && monster.mode==='hunt')) && monster.graceTimer<=0,
     playerPosition:player.pos,dt,difficulty:settings.difficulty,
   });
   monster.mode=awareness.next.mode; monster.lastKnown=awareness.next.lastKnown;
@@ -1238,14 +1313,19 @@ function updateMonster(dt) {
     }
     if(patrolCache.points.length) patrolTarget=patrolCache.points[monster.waypointIdx%patrolCache.points.length];
   }
-  const investigating = noise && canInvestigateNoise({mode:monster.mode, monsterFloor:monster.floor, noiseFloor:noise.floor,
-    distance:Math.hypot(noise.x-monster.pos.x, noise.z-monster.pos.z)});
-  if (investigating && monster.mode !== 'investigate') { monster.mode = 'investigate'; monster.pathTimer = 0; }
-  if (!investigating && monster.mode === 'investigate') { monster.mode = 'patrol'; monster.pathTimer = 0; }
-  const target = (monster.mode === 'hunt' || monster.mode === 'search') && monster.lastKnown ? new THREE.Vector3(monster.lastKnown.x,0,monster.lastKnown.z) : investigating ? new THREE.Vector3(noise.x,0,noise.z) :
+  const eligible=signal=>signal && canInvestigateNoise({mode:monster.mode, monsterFloor:monster.floor, noiseFloor:signal.floor,
+    distance:Math.hypot(signal.x-monster.pos.x, signal.z-monster.pos.z)});
+  // Intentional distractions take precedence over the last audible footsteps.
+  const signal=eligible(noise)?noise:eligible(footsteps.cue)?footsteps.cue:null;
+  if (signal && monster.mode !== 'investigate') { monster.mode = 'investigate'; monster.pathTimer = 0; }
+  if (!signal && monster.mode === 'investigate') { monster.mode = 'patrol'; monster.pathTimer = 0; }
+  if(monster.mode==='patrol' && patrolTarget===monster.pos && patrolCache?.points.length) patrolTarget=patrolCache.points[monster.waypointIdx%patrolCache.points.length];
+  const target = (monster.mode === 'hunt' || monster.mode === 'search') && monster.lastKnown ? new THREE.Vector3(monster.lastKnown.x,0,monster.lastKnown.z) : signal ? new THREE.Vector3(signal.x,0,signal.z) :
     new THREE.Vector3(patrolTarget.x,0,patrolTarget.z);
-  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && noise?.kind !== 'radio') { noise = null; monster.mode = 'patrol'; monster.pathTimer = 0; }
-  else if (monster.mode === 'patrol' && monster.pos.distanceTo(target) < .9) { monster.waypointIdx++; monster.pathTimer = 0; }
+  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && signal?.kind !== 'radio') {
+    if(signal===noise) noise=null; else footsteps.cue=null;
+    monster.mode = 'patrol'; monster.pathTimer = 0;
+  } else if (monster.mode === 'patrol' && monster.pos.distanceTo(target) < .9) { monster.waypointIdx++; monster.pathTimer = 0; }
   monster.pathTimer = (monster.pathTimer || 0) - dt;
   if (monster.pathTimer <= 0) {
     const result = navigationFor(monster.floor).search(monster.pos, target);
@@ -1304,7 +1384,12 @@ function loop(now = performance.now()) {
   if (!framePacer.shouldRender(now, Number(settings.fpsCap))) return;
   fpsFrames++;
   if (now - fpsStart >= 1000) {
-    if (settings.showFPS) $('fps-counter').textContent = 'FPS: ' + Math.round(fpsFrames * 1000 / (now - fpsStart));
+    const fps=fpsFrames * 1000 / (now-fpsStart);
+    if(state===GameState.PLAYING && settings.adaptiveScale) {
+      const scale=adaptiveScale.sample(fps);
+      if(Math.abs(renderer.getPixelRatio()-scale)>.001) renderer.setPixelRatio(scale);
+    } else adaptiveScale.clearSamples();
+    if (settings.showFPS) $('fps-counter').textContent = 'FPS: ' + Math.round(fps) + (settings.adaptiveScale?` · ${Math.round(adaptiveScale.scale*100)}%`:'');
     fpsFrames = 0; fpsStart = now;
   }
   const dt = Math.min(clock.getDelta(), 0.05);

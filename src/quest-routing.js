@@ -1,3 +1,4 @@
+import { SECRET_CLUE, SECRET_HATCH } from './secret-exit.js';
 import { PUMP_VALVE, PUMP_PANEL } from './pump-quest.js';
 import { ATTIC_OBJECTS, ATTIC_SOLUTION } from './attic-puzzle.js';
 import { PORTALS } from './extra-areas.js';
@@ -25,7 +26,8 @@ function nextTransition(from,to) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic,pump}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump,secret}) {
+  if(kind==='secret' && secret) return secret.clue?{...SECRET_HATCH,label:secret.open?'Уйти через старый ход':SECRET_HATCH.label}:SECRET_CLUE;
   if(kind==='pump' && pump) {
     if(pump.drained) return {complete:true,label:'Подвал уже осушен.'};
     return pump.valve?PUMP_PANEL:PUMP_VALVE;
@@ -51,6 +53,10 @@ export function optionalGoal(kind,{garage,workshop,attic,pump}) {
   return null;
 }
 export function routeForOptional(kind,context) {
+  if(kind==='secret' && context.secret?.clue && !context.secret.open) {
+    if(!context.pump?.drained) { const route=routeForOptional('pump',context); return route?{...route,label:'Для старого хода: '+route.label}:null; }
+    if(!context.attic?.solved) { const route=routeForOptional('attic',context); return route?{...route,label:'Для старого хода: '+route.label}:null; }
+  }
   const goal=optionalGoal(kind,context);
   if(!goal || goal.complete) return goal;
   const {floor,powerOn,mainMarker}=context;

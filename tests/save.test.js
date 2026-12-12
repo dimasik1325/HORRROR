@@ -100,3 +100,19 @@ test('pump and run statistics validate while old saves remain compatible',()=>{
  d.inventory=['blueKey','fuse']; d.powerOn=true; assert.deepEqual(parse(d),d);
  d.stats.visited=[0,0]; assert.equal(parse(d),null);
 });
+
+test('personal map pins are optional and validated',()=>{
+ const d=sample(); assert.ok(parse(d)); d.mapPins=[null,null,{x:2,z:-4},null,null]; assert.deepEqual(parse(d),d);
+ d.mapPins[2]={x:999,z:0}; assert.equal(parse(d),null);
+ d.mapPins=[null]; assert.equal(parse(d),null);
+});
+
+test('trap states are optional, unique and mutually exclusive',()=>{
+ const d=sample(); assert.ok(parse(d)); d.traps={armed:['snare-basement'],spent:['snare-yard']}; assert.deepEqual(parse(d),d);
+ d.traps.spent.push('snare-basement'); assert.equal(parse(d),null);
+});
+
+test('secret hatch is rejected when its prerequisites are inconsistent',()=>{
+ const d=sample(); assert.ok(parse(d)); d.secret={clue:true,open:true}; assert.equal(parse(d),null);
+ d.inventory=['blueKey','fuse']; d.powerOn=true; d.pump={valve:true,drained:true}; d.attic={clue:true,discs:[1,2,3],solved:true}; assert.deepEqual(parse(d),d);
+});
