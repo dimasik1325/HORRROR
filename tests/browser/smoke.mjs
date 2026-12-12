@@ -154,6 +154,7 @@ try {
   await page.locator('#map-discovery').uncheck();
   await page.locator('#map-overlay').selectOption('resources');
   await page.locator('#map-overlay-count').filter({hasText:'Доступно на этом этаже:'}).waitFor();
+  await page.locator('#map-overlay-legend').filter({hasText:'батарейки'}).waitFor();
   await page.locator('#map-overlay').selectOption('none');
   await page.locator('#map-goal').selectOption('main');
   await page.locator('#btn-map-back').click();
@@ -163,7 +164,7 @@ try {
   await page.locator('#pages-count').filter({hasText:'Подвал и мастерская'}).waitFor();
   // Charge at the real hand generator, verify its noise blocks saving, then
   // confirm the spent generator and charge survive an ordinary checkpoint.
-  await interactWith(-9,0,'Завести ручной генератор',{battery:20});
+  await interactWith(-9,0,'Завести ручной генератор',{battery:20,flashlightOn:false});
   await page.locator('#dynamo-status:not(.hidden)').waitFor();
   await page.evaluate(() => document.exitPointerLock());
   await page.locator('#pause:not(.hidden)').waitFor();

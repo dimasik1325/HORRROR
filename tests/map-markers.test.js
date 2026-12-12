@@ -21,3 +21,12 @@ test('resource overlay marks only unused generators',()=>{
  const items=[{id:'a',kind:'dynamo',floor:2,pos:{x:1,z:2},taken:false},{id:'b',kind:'dynamo',floor:2,pos:{x:3,z:4},taken:true}];
  assert.deepEqual(mapMarkers(items,{floor:2,category:'resources',seenMemories:new Set(),usedRadios:new Set()}).map(m=>m.id),['a']);
 });
+
+test('map overlay legend uses readable symbols and counts without relying on color',async()=>{
+ const {mapMarkerLegend}=await import('../src/map-markers.js');
+ const items=[{id:'a',kind:'battery',floor:2,pos:{x:1,z:1}},{id:'b',kind:'battery',floor:2,pos:{x:2,z:1}},{id:'c',kind:'dynamo',floor:2,pos:{x:3,z:1}},{id:'d',kind:'memory',floor:2,pos:{x:4,z:1}}];
+ const ctx={floor:2,category:'resources',seenMemories:new Set(),usedRadios:new Set()};
+ const markers=mapMarkers(items,ctx);
+ assert.equal(mapMarkerLegend(markers),'Б — батарейки: 2 · Г — генераторы: 1');
+ assert.equal(mapMarkerLegend([]),'');assert.ok(markers.every(m=>m.symbol&&m.label));
+});

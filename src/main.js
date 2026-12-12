@@ -40,7 +40,7 @@ import { trackedGoalLabel } from './goal-tracker.js';
 import { SECRET_TEXT, TUNNEL_ENTRY, newSecretState, readSecretClue, useSecretHatch, openTunnelGate } from './secret-exit.js';
 import { newTrapState, armTrap, tripTrap, SNARE_STUN_SECONDS } from './traps.js';
 import { newMapPins, normalizeMapPins, mapPixelToWorld, setMapPin } from './map-pins.js';
-import { mapMarkers } from './map-markers.js';
+import { mapMarkers, mapMarkerLegend } from './map-markers.js';
 import { newRunStats, visitFloor, formatRunStats } from './run-stats.js';
 import { newPumpState, closePumpValve, operatePump, movementWaterMultiplier } from './pump-quest.js';
 import { ATTIC_CLUE, ATTIC_SYMBOLS, newAtticState, readAtticClue, turnAtticDisc, atticBreathDuration } from './attic-puzzle.js';
@@ -1261,8 +1261,9 @@ function renderMap() {
     g.fillRect(x(place.pos.x)-4,z(place.pos.z)-4,8,8);
   }
   const overlay=mapMarkers(world.interactables,{floor:player.floor,category:$('map-overlay').value,seenMemories,usedRadios});
-  for(const item of overlay){g.fillStyle=item.color; g.beginPath(); g.arc(x(item.x),z(item.z),5,0,Math.PI*2); g.fill();}
+  for(const item of overlay){g.fillStyle=item.color; g.beginPath(); g.arc(x(item.x),z(item.z),6,0,Math.PI*2); g.fill(); g.fillStyle='#fff';g.font='bold 12px sans-serif';g.fillText(item.symbol,x(item.x),z(item.z)-9);}
   $('map-overlay-count').textContent=overlay.length ? `Доступно на этом этаже: ${overlay.length}` : 'На этом этаже отметок выбранного типа нет.';
+  $('map-overlay-legend').textContent=mapMarkerLegend(overlay);
   // Portal markers distinguish floor transfers from the main objective.
   g.strokeStyle = '#7fbdd5'; g.lineWidth = 2;
   for (const portal of PORTALS.filter(p=>p.from===player.floor)) {
