@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MEMENTOS } from './mementos.js';
 import { SUPPLIES } from './supplies.js';
+import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
 
 // Additional spaces use separate collision/render layers. Transfers are
 // explicit interactions, like the existing staircase, not physical slopes.
@@ -133,6 +134,40 @@ export function buildExtraAreas(scene, world) {
     const item={id:spec.id,kind:spec.kind,label:spec.kind==='stoneSupply'?'Подобрать камень':'Взглянуть на семейное фото',pos:new THREE.Vector3(spec.x,0,spec.z),radius:1,floor:spec.floor,group,taken:false};
     world.interactables.push(item); pickups.push(item);
   }
+  // Workshop switches and cache are non-solid: they do not obstruct navigation.
+  const switchColors={amber:0xd59f3e,blue:0x4c9acb,red:0xb85449};
+  const puzzleItems=[];
+  for (const spec of WORKSHOP_OBJECTS) {
+    const group=new THREE.Group(); group.position.set(spec.x,0,spec.z); basement.add(group);
+    const base=new THREE.Mesh(new THREE.BoxGeometry(.65,.65,.4),materials.timber); base.position.y=.4; group.add(base);
+    let indicator=null;
+    if(spec.kind==='workshopSwitch') {
+      const lever=new THREE.Mesh(new THREE.CylinderGeometry(.05,.07,.5,8),materials.metal); lever.position.y=.85; lever.rotation.z=.35; group.add(lever);
+      indicator=new THREE.Mesh(new THREE.SphereGeometry(.12,10,8),new THREE.MeshStandardMaterial({color:switchColors[spec.color],emissive:switchColors[spec.color],emissiveIntensity:.25}));
+      indicator.position.set(.1,1.15,0); group.add(indicator);
+    } else if(spec.kind==='workshopClue') {
+      const paper=new THREE.Mesh(new THREE.BoxGeometry(.43,.025,.3),materials.glow); paper.position.y=.74; group.add(paper);
+    } else {
+      base.material=materials.metal;
+      indicator=new THREE.Mesh(new THREE.BoxGeometry(.13,.13,.06),new THREE.MeshStandardMaterial({color:0xb35f3e,emissive:0x732000}));
+      indicator.position.set(0,.45,.21); group.add(indicator);
+    }
+    const item={...spec,pos:new THREE.Vector3(spec.x,0,spec.z),floor:2,radius:1.15,group,indicator};
+    puzzleItems.push(item); world.interactables.push(item);
+  }
+  function updateWorkshop(state) {
+    for (const item of puzzleItems) {
+      if(item.kind==='workshopSwitch') {
+        const activated=WORKSHOP_ORDER.indexOf(item.color)<state.progress;
+        item.indicator.material.emissiveIntensity=activated?1:.25;
+      }
+      if(item.kind==='workshopCache') {
+        item.indicator.material.color.setHex(state.claimed?0x77776a:state.progress===3?0x72cc8e:0xb35f3e);
+        item.indicator.material.emissive.setHex(state.claimed?0x111111:state.progress===3?0x226a39:0x732000);
+        item.label=state.claimed?'Осмотреть открытый тайник':'Открыть тайник мастерской';
+      }
+    }
+  }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop};
 }

@@ -97,7 +97,23 @@ try {
   // Visit the new optional spaces using their actual transition interactions.
   await interactWith(3.6,2.1,'Спуститься в подвал');
   await page.locator('#pages-count').filter({hasText:'Подвал и мастерская'}).waitFor();
+  // Follow the side quest through the real interactions; checkpointAt also
+  // exercises reloading partial and completed progress between actions.
+  await interactWith(7,-14,'Прочитать записку отца');
+  await page.getByText(/Сначала рассвет, потом вода/).waitFor();
+  await interactWith(7,-6,'Красный рычаг');
+  await page.getByText(/Неверный порядок/).waitFor();
+  await interactWith(9,-12,'Жёлтый рычаг');
+  await page.getByText(/Включено: 1 \/ 3/).waitFor();
+  await interactWith(9,-8,'Синий рычаг');
+  await page.getByText(/Включено: 2 \/ 3/).waitFor();
+  await interactWith(7,-6,'Красный рычаг');
+  await page.getByText(/Тайник мастерской открыт/).waitFor();
+  await interactWith(5,0,'Открыть тайник мастерской');
+  await page.getByText(/заряд расходуется на 30% медленнее/).waitFor();
   await interactWith(-7,-14,'Осмотреть: Сломанный манометр');
+  const puzzleSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.deepEqual(puzzleSave.workshop,{clue:true,progress:3,claimed:true});
   await page.getByText(/Стрелка застыла за красной чертой/).waitFor();
   await page.keyboard.press('KeyJ');
   await page.locator('#journal:not(.hidden)').waitFor();

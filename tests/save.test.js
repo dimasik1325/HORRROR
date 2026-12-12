@@ -48,3 +48,11 @@ test('three independent slots preserve the legacy key and validate dates',()=>{
   d.savedAt=-1; assert.equal(parse(d),null);
   d.savedAt=8640000000000001; assert.equal(parse(d),null);
 });
+
+test('workshop puzzle saves only consistent states, while old saves still load',()=>{
+  const d=sample(); assert.ok(parse(d));
+  d.workshop={clue:true,progress:2,claimed:false}; assert.deepEqual(parse(d),d);
+  d.workshop={clue:true,progress:3,claimed:true}; assert.deepEqual(parse(d),d);
+  d.workshop={clue:false,progress:3,claimed:true}; assert.equal(parse(d),null);
+  d.workshop={clue:true,progress:2,claimed:true}; assert.equal(parse(d),null);
+});

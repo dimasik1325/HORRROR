@@ -76,3 +76,15 @@ test('optional supplies are reachable from the entrance to each extra area',()=>
     }
   }
 });
+
+test('workshop clues, levers and reward are reachable without blocking other interactions',()=>{
+  const {world,extras}=makeWorld();
+  const entry=PORTALS.find(p=>p.to===2),start={x:entry.destX,z:entry.destZ};
+  const grid=new NavigationGrid(world.colliders,2), reachable=new Set(grid.search(start,start,true).cells);
+  assert.equal(extras.puzzleItems.length,5);
+  for(const item of extras.puzzleItems){
+    const [x,z]=grid.toCell(item.pos); assert.ok(reachable.has(grid.id(x,z)),item.id);
+    for(const other of world.interactables.filter(v=>v.floor===2 && v!==item))
+      assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+  }
+});

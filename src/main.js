@@ -12,6 +12,7 @@ import { MAX_DISTRACTIONS, DISTRACTION_DURATION, DISTRACTION_COOLDOWN, distracti
 import { AREA_NAMES, PORTALS, RECORDINGS, buildExtraAreas } from './extra-areas.js';
 import { MEMENTOS } from './mementos.js';
 import { applySupply } from './supplies.js';
+import { WORKSHOP_CLUE, newWorkshopState, readWorkshopClue, pullWorkshopSwitch, claimWorkshopReward, flashlightDrainRate } from './workshop-puzzle.js';
 import { INVENTORY_CAPACITY, difficultyConfig, addBattery, useBattery } from './gameplay.js';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 
@@ -33,6 +34,7 @@ let batteries = 0;
 let backDoorOpen = false;
 let collectedExtras = new Set();
 let seenMemories = new Set();
+let workshop = newWorkshopState();
 let upperTimer = -1;
 let distractions = MAX_DISTRACTIONS, distractionCooldown = 0, noise = null, projectile = null;
 const triggeredScares = new Set();
@@ -300,6 +302,20 @@ function tryInteract() {
   if (player.hidden) { setHiding(false); return; }
   const it = nearestInteractable();
   if (!it) return;
+  if (it.kind === 'workshopClue') {
+    workshop=readWorkshopClue(workshop); showToast(WORKSHOP_CLUE+' Подсказка сохранена в дневнике.',7000); return;
+  }
+  if (it.kind === 'workshopSwitch') {
+    const result=pullWorkshopSwitch(workshop,it.color); workshop=result.state; extras.updateWorkshop(workshop);
+    const messages={'need-clue':'Найди записку отца в мастерской, чтобы понять порядок.',wrong:'Неверный порядок. Механизм сброшен: начни с первого рычага.',correct:`Рычаг зафиксирован. Включено: ${workshop.progress} / 3.`,unlocked:'Механизм щёлкнул. Тайник мастерской открыт!',solved:'Все рычаги включены. Проверь тайник.',invalid:'Этот рычаг неисправен.'};
+    audio.doorCreak(); showToast(messages[result.event],4500); return;
+  }
+  if (it.kind === 'workshopCache') {
+    const result=claimWorkshopReward(workshop); workshop=result.state; extras.updateWorkshop(workshop);
+    const messages={locked:'Тайник заперт. Найди записку отца и включи три рычага.',claimed:'Тайник пуст. Улучшение фонаря уже установлено.',reward:'Найден регулятор фонаря: теперь заряд расходуется на 30% медленнее.'};
+    if(result.event==='reward') audio.pickup(); else audio.doorCreak();
+    showToast(messages[result.event],5500); return;
+  }
   if (it.kind === 'memory') {
     seenMemories.add(it.id); extras.markMemories(seenMemories);
     showToast(`${it.spec.title}: ${it.spec.text} (${seenMemories.size}/${MEMENTOS.length})`,6500); return;
@@ -446,7 +462,7 @@ function startGame() {
   player.flashlightOn = true; player.crouch = false; player.hidden = false; player.breath = HIDE_DURATION; player.hideCooldown = 0;
   $('hiding-mask').classList.add('hidden'); $('hiding-status').classList.add('hidden'); $('crosshair').classList.remove('hidden');
   Object.keys(keys).forEach(k => { keys[k] = false; });
-  awakenTimer = difficultyConfig(settings.difficulty).awaken; upperTimer = -1; backDoorOpen=false; resetBackDoor(); batteries=0; collectedExtras=new Set(); seenMemories=new Set(); extras.markMemories(seenMemories); $('battery-count').textContent='0'; extras.pickups.forEach(item=>{item.taken=false;item.group.visible=true;}); distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; projectile = null; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
+  awakenTimer = difficultyConfig(settings.difficulty).awaken; upperTimer = -1; backDoorOpen=false; resetBackDoor(); batteries=0; collectedExtras=new Set(); workshop=newWorkshopState(); extras.updateWorkshop(workshop); seenMemories=new Set(); extras.markMemories(seenMemories); $('battery-count').textContent='0'; extras.pickups.forEach(item=>{item.taken=false;item.group.visible=true;}); distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; projectile = null; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
   world.questItems.forEach(item => { item.taken = false; item.group.visible = true; });
   world.doors.forEach(d => { d.open = false; d.collider.disabled = false; d.hinge.rotation.y = d.baseAngle; });
   pagesTaken = 0; doorUnlocked = false;
@@ -548,7 +564,7 @@ function saveCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
   try {
     if (!parseCheckpoint(JSON.stringify(snapshot),world.doors.length,world.pages.length)) throw new Error('invalid checkpoint');
@@ -567,6 +583,7 @@ function continueCheckpoint() {
   player.flashlightOn=p.flashlightOn; player.crouch=p.crouch;
   inventory=new Set(saved.inventory); powerOn=saved.powerOn;
   backDoorOpen=saved.backDoorOpen ?? false; resetBackDoor();
+  workshop=saved.workshop ?? newWorkshopState(); extras.updateWorkshop(workshop);
   seenMemories=new Set(saved.seenMemories ?? []); extras.markMemories(seenMemories);
   batteries=saved.batteries ?? 0; collectedExtras=new Set(saved.collectedExtras ?? []);
   extras.pickups.forEach(item=>{item.taken=collectedExtras.has(item.id); item.group.visible=!item.taken;});
@@ -676,7 +693,7 @@ $('btn-exit').addEventListener('click', () => {
 const inventoryLabels={blueKey:'Синий ключ',fuse:'Предохранитель',redKey:'Красный ключ',exitKey:'Ключ выхода'};
 function refreshInventory() {
   const keyNames=[...inventory].map(id=>inventoryLabels[id] || id);
-  $('inventory-content').textContent=`Ячейки: ${batteries} / ${INVENTORY_CAPACITY} — батарейки. Связка: ${keyNames.length ? keyNames.join(', ') : 'пуста'}. Камни: ${distractions}.`;
+  $('inventory-content').textContent=`Ячейки: ${batteries} / ${INVENTORY_CAPACITY} — батарейки. Связка: ${keyNames.length ? keyNames.join(', ') : 'пуста'}. Камни: ${distractions}. Фонарь: ${workshop.claimed ? "регулятор установлен (расход −30%)" : "обычный"}.`;
   $('battery-count').textContent=String(batteries);
 }
 function consumeBattery() {
@@ -719,6 +736,7 @@ function openJournal() {
     const entry = document.createElement('p'); entry.textContent = story[i]; list.appendChild(entry);
   });
   if (!pagesTaken) list.textContent = 'Пока не найдено ни одной страницы.';
+  $('workshop-journal').textContent=workshop.claimed ? 'Тайник открыт. Регулятор снижает расход заряда фонаря на 30%.' : workshop.progress===3 ? 'Рычаги включены. Проверь тайник мастерской.' : workshop.clue ? `${WORKSHOP_CLUE} Включено рычагов: ${workshop.progress} / 3.` : 'В мастерской можно найти запертый тайник и подсказку отца.';
   const records=$('recordings-list'); records.replaceChildren(); $('recording-status').textContent='';
   for (const record of RECORDINGS.filter(r=>collectedExtras.has(r.id))) {
     const section=document.createElement('section'); const heading=document.createElement('h3'); heading.textContent=record.title;
@@ -871,7 +889,7 @@ function updatePlayer(dt) {
   const dir = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation);
   flashlight.target.position.copy(camera.position).add(dir.multiplyScalar(10));
   if (player.flashlightOn) {
-    player.battery = Math.max(0, player.battery - 3.2 * dt);
+    player.battery = Math.max(0, player.battery - flashlightDrainRate(workshop) * dt);
     let intensity = 60;
     if (player.battery < 20) intensity = settings.scareLevel === 'off' ? 40 : 60 * (0.55 + Math.random() * 0.45); // мерцание
     if (player.battery <= 0) intensity = 0;
