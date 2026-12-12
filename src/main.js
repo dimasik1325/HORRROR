@@ -15,6 +15,9 @@ import { applySupply } from './supplies.js';
 import { routeForOptional } from './quest-routing.js';
 import { awarenessStep, resetAwareness } from './monster-awareness.js';
 import { monsterStepAcoustics } from './acoustics.js';
+import { buildPatrolRoute, patrolCacheValid } from './patrol.js';
+import { AUTO_SAVE_KEY, autosaveSafe } from './autosave.js';
+import { ambientLampIntensity } from './lighting.js';
 import { activateRadio } from './radios.js';
 import { newGarageState, collectGaragePart, missingGarageParts, inspectGarage } from './garage-quest.js';
 import { WORKSHOP_CLUE, newWorkshopState, readWorkshopClue, pullWorkshopSwitch, claimWorkshopReward, flashlightDrainRate } from './workshop-puzzle.js';
@@ -42,6 +45,7 @@ let seenMemories = new Set();
 let workshop = newWorkshopState();
 let garage = newGarageState();
 let usedRadios = new Set();
+let autosavePending=false;
 let upperTimer = -1;
 let distractions = MAX_DISTRACTIONS, distractionCooldown = 0, noise = null, projectile = null;
 const triggeredScares = new Set();
@@ -317,13 +321,13 @@ function tryInteract() {
     showToast('Радио шумит до 12 секунд. Оно отвлечёт монстра, если он не преследует тебя.',5000); return;
   }
   if (it.kind === 'garagePart') {
-    garage=collectGaragePart(garage,it.id); extras.updateGarage(garage); audio.pickup();
+    garage=collectGaragePart(garage,it.id); extras.updateGarage(garage); audio.pickup(); queueAutosave();
     showToast(`${it.name} найден: детали для машины ${garage.parts.length} / 3. Проверь гараж; сведения — в дневнике J.`,5500); return;
   }
   if (it.kind === 'garageControl') {
     const result=inspectGarage(garage); garage=result.state; extras.updateGarage(garage);
     if(result.event==='escape') { winGame('garage'); return; }
-    if(result.event==='repaired') { audio.pickup(); showToast('Машина подготовлена. Нажми E ещё раз, чтобы уехать.',6000); return; }
+    if(result.event==='repaired') { audio.pickup(); queueAutosave(); showToast('Машина подготовлена. Нажми E ещё раз, чтобы уехать.',6000); return; }
     const missing=missingGarageParts(garage).map(part=>`${part.name} (${part.hint})`).join(', ');
     showToast(`Для побега через гараж нужны: ${missing}. Подсказки записаны в дневник.`,7000); return;
   }
@@ -338,7 +342,7 @@ function tryInteract() {
   if (it.kind === 'workshopCache') {
     const result=claimWorkshopReward(workshop); workshop=result.state; extras.updateWorkshop(workshop);
     const messages={locked:'Тайник заперт. Найди записку отца и включи три рычага.',claimed:'Тайник пуст. Улучшение фонаря уже установлено.',reward:'Найден регулятор фонаря: теперь заряд расходуется на 30% медленнее.'};
-    if(result.event==='reward') audio.pickup(); else audio.doorCreak();
+    if(result.event==='reward') { audio.pickup(); queueAutosave(); } else audio.doorCreak();
     showToast(messages[result.event],5500); return;
   }
   if (it.kind === 'memory') {
@@ -401,12 +405,12 @@ function tryInteract() {
     if (it.id === 'fuse') { showToast('Предохранитель найден. Вернись к щиту в прихожей.', 5500); scare('static'); }
     if (it.id === 'redKey') showToast('Красный ключ найден. Открой северный кабинет на этом этаже.', 5500);
     if (it.id === 'exitKey') { doorUnlocked = true; monster.enraged = true; showToast('Ключ от выхода найден! Вернись вниз к входной двери.', 5500); scare('face'); }
-    updateObjective(); return;
+    updateObjective(); queueAutosave(); return;
   }
   if (it.id === 'breaker') {
     if (powerOn) { showToast('Электричество уже восстановлено. Иди к лестнице.'); return; }
     if (!inventory.has('fuse')) { showToast('Щиту нужен предохранитель. Он в библиотеке северного крыла.', 5000); return; }
-    powerOn = true; audio.pickup(); showToast('Питание восстановлено. Поднимись по лестнице в прихожей.', 5500); scare('static'); updateObjective(); return;
+    powerOn = true; audio.pickup(); showToast('Питание восстановлено. Поднимись по лестнице в прихожей.', 5500); scare('static'); updateObjective(); queueAutosave(); return;
   }
   if (it.id === 'stairs') {
     if (player.floor === 0 && !powerOn) { showToast('Лестница перекрыта решёткой. Восстанови питание в щите.', 5000); return; }
@@ -482,6 +486,7 @@ function showOnly(id) {
 }
 
 function startGame() {
+  autosavePending=false; $('autosave-status').textContent='';
   restoreArmed=false; clearTimeout(restoreTimer); $('restore-status').textContent=''; refreshContinueButton();
   audio.init();
   audio.resume();
@@ -570,6 +575,9 @@ function getCheckpoint(slot=activeSlot) {
   try { return parseCheckpoint(localStorage.getItem(slotKey(slot)), world.doors.length, world.pages.length); }
   catch { return null; }
 }
+function getAutosave() {
+  try { return parseCheckpoint(localStorage.getItem(AUTO_SAVE_KEY),world.doors.length,world.pages.length); } catch { return null; }
+}
 function getBackup() {
   try { return parseCheckpoint(localStorage.getItem(backupKey(activeSlot)),world.doors.length,world.pages.length); } catch { return null; }
 }
@@ -578,6 +586,7 @@ function refreshContinueButton() {
   const restore=$('btn-restore-backup'); restore.classList.toggle('hidden',!getBackup());
   restore.textContent=restoreArmed?'Подтвердить восстановление':'Восстановить предыдущую версию';
   $('btn-continue').classList.toggle('hidden', !saved);
+  $('btn-autosave').classList.toggle('hidden',!getAutosave());
   const detail=saved ? `${AREA_NAMES[saved.player.floor]} · ${saved.pages.filter(Boolean).length} страниц` + (saved.savedAt ? ` · ${new Date(saved.savedAt).toLocaleString('ru-RU')}` : '') : 'Нет доступного сохранения';
   $('slot-summary').textContent=detail;
   $('pause-slot-summary').textContent=saved ? `В слоте уже есть сохранение: ${detail}. Кнопка «Сохранить» перезапишет его.` : 'Слот пуст. Сохранение будет создано здесь.';
@@ -590,12 +599,8 @@ function setSlot(slot) {
   $('save-status').textContent=''; refreshContinueButton();
 }
 for (const id of ['menu-slot','pause-slot']) $(id).addEventListener('change',e=>setSlot(Number(e.target.value)));
-function saveCheckpoint() {
-  if (state !== GameState.PAUSED) return;
-  if (player.hidden) { $('save-status').textContent = 'Перед сохранением выйди из укрытия.'; return; }
-  if (projectile) { $('save-status').textContent = 'Подожди, пока камень упадёт.'; return; }
-  if (noise?.kind==='radio') { $('save-status').textContent = 'Подожди, пока радио перестанет звучать.'; return; }
-  const snapshot = {
+function createCheckpoint() {
+  return {
     version:1, savedAt:Date.now(),
     player:{x:player.pos.x,z:player.pos.z,floor:player.floor,yaw:player.yaw,pitch:player.pitch,
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
@@ -603,6 +608,26 @@ function saveCheckpoint() {
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
     scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, garage, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
+}
+function queueAutosave() { autosavePending=true; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
+function attemptAutosave() {
+  if(!autosavePending || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
+    radio:noise?.kind==='radio',monsterActive:monster.active,sameFloor:monster.floor===player.floor,
+    monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) return;
+  autosavePending=false;
+  try {
+    const raw=JSON.stringify(createCheckpoint());
+    if(!parseCheckpoint(raw,world.doors.length,world.pages.length)) throw Error('invalid');
+    localStorage.setItem(AUTO_SAVE_KEY,raw);
+    $('autosave-status').textContent='Автосохранение выполнено'; refreshContinueButton();
+  } catch { $('autosave-status').textContent='Автосохранение недоступно'; }
+}
+function saveCheckpoint() {
+  if (state !== GameState.PAUSED) return;
+  if (player.hidden) { $('save-status').textContent = 'Перед сохранением выйди из укрытия.'; return; }
+  if (projectile) { $('save-status').textContent = 'Подожди, пока камень упадёт.'; return; }
+  if (noise?.kind==='radio') { $('save-status').textContent = 'Подожди, пока радио перестанет звучать.'; return; }
+  const snapshot=createCheckpoint();
   try {
     if (!parseCheckpoint(JSON.stringify(snapshot),world.doors.length,world.pages.length)) throw new Error('invalid checkpoint');
     writeWithBackup(localStorage,activeSlot,JSON.stringify(snapshot), raw=>parseCheckpoint(raw,world.doors.length,world.pages.length));
@@ -611,8 +636,7 @@ function saveCheckpoint() {
     refreshContinueButton();
   } catch { $('save-status').textContent = 'Не удалось сохранить: локальное хранилище недоступно.'; }
 }
-function continueCheckpoint() {
-  const saved = getCheckpoint();
+function continueCheckpoint(saved) {
   if (!saved) { refreshContinueButton(); return; }
   startGame();
   const p=saved.player, m=saved.monster;
@@ -659,7 +683,8 @@ $('btn-restore-backup').addEventListener('click',()=>{
   restoreArmed=false; refreshContinueButton();
 });
 $('btn-save').addEventListener('click', saveCheckpoint);
-$('btn-continue').addEventListener('click', continueCheckpoint);
+$('btn-continue').addEventListener('click', ()=>continueCheckpoint(getCheckpoint()));
+$('btn-autosave').addEventListener('click',()=>continueCheckpoint(getAutosave()));
 refreshContinueButton();
 $('btn-play').addEventListener('click', startGame);
 $('btn-help').addEventListener('click', () => { showOnly('help'); });
@@ -707,6 +732,7 @@ function applySettings() {
   $('grain').style.display = settings.grain ? '' : 'none';
   $('fps-counter').style.display = settings.showFPS ? '' : 'none';
   if(!settings.soundCaptions) $('sound-caption').classList.add('hidden');
+  if(settings.scareLevel==='off') $('event-scare').classList.add('hidden');
   for (const key of Object.keys(defaults)) {
     const input = $('setting-' + key);
     if (input.type === 'checkbox') input.checked = Boolean(settings[key]); else input.value = settings[key];
@@ -1022,6 +1048,7 @@ function updatePlayer(dt) {
 // Rebuild walkability only when a door opens or closes.
 let navigationVersion = 0;
 const navigationCache = new Map();
+let patrolCache=null;
 function navigationFor(floor) {
   const cached = navigationCache.get(floor);
   if (cached && cached.version === navigationVersion) return cached.grid;
@@ -1087,13 +1114,20 @@ function updateMonster(dt) {
   else if(awareness.event==='lost') showToast('Шаги удаляются. Похоже, он прекратил поиски.',3000);
   if (monster.mode === 'hunt') monster.chaseTime += dt;
   if (!player.hidden && monster.mode === 'hunt' && monster.chaseTime > 2 && dist < 1.05 && hasLOS(monster.pos, player.pos)) { jumpscare(); return; }
-  const patrol = [[0,-12],[-7,-11], [0,-4.5], [0,3.5], [7,3.5], [7,-4.5], [0,-4.5],[-7,-4.5],[-7,3.5]];
+  let patrolTarget=monster.pos;
+  if(monster.mode==='patrol') {
+    const grid=navigationFor(monster.floor);
+    if(!patrolCacheValid(patrolCache,grid,monster.pos)) {
+      patrolCache={grid,...buildPatrolRoute(grid,monster.pos)}; monster.waypointIdx=0; monster.pathTimer=0;
+    }
+    if(patrolCache.points.length) patrolTarget=patrolCache.points[monster.waypointIdx%patrolCache.points.length];
+  }
   const investigating = noise && canInvestigateNoise({mode:monster.mode, monsterFloor:monster.floor, noiseFloor:noise.floor,
     distance:Math.hypot(noise.x-monster.pos.x, noise.z-monster.pos.z)});
   if (investigating && monster.mode !== 'investigate') { monster.mode = 'investigate'; monster.pathTimer = 0; }
   if (!investigating && monster.mode === 'investigate') { monster.mode = 'patrol'; monster.pathTimer = 0; }
   const target = (monster.mode === 'hunt' || monster.mode === 'search') && monster.lastKnown ? new THREE.Vector3(monster.lastKnown.x,0,monster.lastKnown.z) : investigating ? new THREE.Vector3(noise.x,0,noise.z) :
-    new THREE.Vector3(patrol[monster.waypointIdx % patrol.length][0], 0, patrol[monster.waypointIdx % patrol.length][1]);
+    new THREE.Vector3(patrolTarget.x,0,patrolTarget.z);
   if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && noise?.kind !== 'radio') { noise = null; monster.mode = 'patrol'; monster.pathTimer = 0; }
   else if (monster.mode === 'patrol' && monster.pos.distanceTo(target) < .9) { monster.waypointIdx++; monster.pathTimer = 0; }
   monster.pathTimer = (monster.pathTimer || 0) - dt;
@@ -1138,10 +1172,7 @@ function updateMonster(dt) {
 // ---------- мерцание ламп ----------
 function updateFlicker(t) {
   for (const f of world.flickerLights) {
-    const n = Math.sin(t * 13 + f.seed) * Math.sin(t * 7.3 + f.seed * 2);
-    if (n > 0.92) f.light.intensity = 0.5;
-    else if (n > 0.75) f.light.intensity = f.base * 0.4;
-    else f.light.intensity = f.base;
+    f.light.intensity=ambientLampIntensity(f.base,f.seed,t,settings.scareLevel==='off');
     f.bulb.material.color.setHex(f.light.intensity < 1 ? 0x332211 : 0xffe8b0);
   }
 }
@@ -1166,6 +1197,7 @@ function loop(now = performance.now()) {
   if (state === GameState.PLAYING) {
     updatePlayer(dt);
     if (state === GameState.PLAYING) updateMonster(dt);
+    if (state === GameState.PLAYING) attemptAutosave();
   } else if (state === GameState.MENU) {
     // медленный обход камеры в меню — дом виден за меню
     const t = elapsed * 0.08;

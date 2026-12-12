@@ -110,3 +110,14 @@ test('each diversion radio is reachable and does not overlap other interactions'
     for(const other of world.interactables.filter(v=>v.floor===item.floor && v!==item)) assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
   }
 });
+
+test('patrol routes adapt to all three added layouts',async()=>{
+  const {buildPatrolRoute}=await import('../src/patrol.js');
+  const {world}=makeWorld();
+  for(const floor of [2,3,4]) {
+    const entry=PORTALS.find(p=>p.to===floor),start={x:entry.destX,z:entry.destZ};
+    const grid=new NavigationGrid(world.colliders,floor),route=buildPatrolRoute(grid,start);
+    assert.ok(route.points.length>=3,`floor ${floor}`);
+    for(const target of route.points) assert.ok(grid.search(start,target).reached,`floor ${floor} unreachable`);
+  }
+});

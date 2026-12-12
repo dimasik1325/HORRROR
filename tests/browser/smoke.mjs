@@ -143,6 +143,8 @@ try {
   await page.locator('#btn-journal-back').click();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await interactWith(-5,-4,'Взять: Свеча зажигания');
+  await page.waitForFunction(()=>{try{return JSON.parse(localStorage.getItem('horrror-autosave-v1')).garage.parts.includes('garage-spark');}catch{return false;}},{timeout:15000});
+  assert.ok(JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1'))));
   await interactWith(-3,-6,'Включить радио');
   await page.getByText(/Радио шумит до 12 секунд/).waitFor();
   await page.evaluate(()=>document.exitPointerLock());
@@ -234,6 +236,12 @@ try {
   await page.locator('#win:not(.hidden)').waitFor();
   await page.locator('#win-text').filter({hasText:'выехал через гараж'}).waitFor();
   await page.locator('#btn-win-menu').click();
+  await page.locator('#btn-autosave:not(.hidden)').click();
+  await page.locator('#hud:not(.hidden)').waitFor();
+  await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await page.evaluate(()=>document.exitPointerLock());
+  await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-quit').click();
   const oldBackup=await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1-previous'));
   assert.ok(oldBackup);
   await page.locator('#btn-restore-backup').click();
