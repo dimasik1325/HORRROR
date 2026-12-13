@@ -34,6 +34,7 @@ import { encodeTransfer, decodeTransfer, TRANSFER_MAX_BYTES } from './save-trans
 import { DEFAULT_BINDINGS, ACTION_LABELS, ALLOWED_CODES, normalizeBindings, bindAction, keyLabel } from './controls.js';
 import { DETECTOR_PARTS, DETECTOR_COST, newDetector, collectDetectorPart, assembleDetector, activateDetector, tickDetector, detectorReading } from './detector.js';
 import { LOCKET_PIECES, newLocket, collectLocketPiece, assembleLocket, locketSanityDrain } from './locket.js';
+import { newPlayerNotes, setPlayerNote, NOTE_LIMIT } from './player-notes.js';
 import { DYNAMO_NOISE_SECONDS, newDynamos, useDynamo } from './dynamos.js';
 import { newWires, disarmWire, tripWire, WIRE_DURATION } from './tripwires.js';
 import { TUNNEL_NOTES, collectTunnelNote } from './tunnel-notes.js';
@@ -92,6 +93,7 @@ let wires=newWires();
 let detector=newDetector();
 let dynamos=newDynamos();
 let locket=newLocket();
+let playerNotes=newPlayerNotes();
 let exploration = newExploration();
 let lastExplorationCell = '';
 let trackerTimer=0;
@@ -729,6 +731,7 @@ function startGame() {
   cancelActiveBenchmark('Измерение отменено: начато другое прохождение.');
   endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
+  playerNotes=newPlayerNotes();
   detector=newDetector();extras.updateDetector(detector);updateDetectorStatus();dynamos=newDynamos();extras.updateDynamos(dynamos);locket=newLocket();extras.updateLocket(locket);
   tunnelDripTimer=2; tunnelNotes=[];extras.updateTunnelNotes(tunnelNotes); wires=newWires();extras.updateWires(wires);$('alarm-status').classList.add('hidden');$('dynamo-status').classList.add('hidden');
   nursery=newNursery();extras.updateNursery(nursery);$('battery-capacity').textContent=String(batteryCapacity(nursery));
@@ -924,7 +927,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, dynamos, locket, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, dynamos, locket, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -977,6 +980,7 @@ function continueCheckpoint(saved) {
   flashDevice=saved.flashDevice ?? newFlashDevice(); updateFlashDevice();
   detector=saved.detector ?? newDetector();extras.updateDetector(detector);updateDetectorStatus();
   locket=saved.locket ?? newLocket();extras.updateLocket(locket);
+  playerNotes=saved.playerNotes ?? newPlayerNotes();
   dynamos=saved.dynamos ?? newDynamos();extras.updateDynamos(dynamos);$('dynamo-status').classList.add('hidden');
   nursery=saved.nursery ?? newNursery(); extras.updateNursery(nursery); $('battery-capacity').textContent=String(batteryCapacity(nursery));
   exploration=normalizeExploration(saved.exploration); lastExplorationCell='';
@@ -1243,6 +1247,7 @@ function openJournal() {
   state = GameState.PAUSED;
   document.exitPointerLock?.();
   audio.stopHeartbeat();
+  $('note-area').value=String(player.floor); renderPlayerNote();
   const list = $('journal-list'); list.replaceChildren();
   world.pages.forEach((p, i) => {
     if (!p.taken) return;
@@ -1290,6 +1295,15 @@ function renderMemories() {
 }
 $('memory-search').addEventListener('input',renderMemories);
 $('memory-area').addEventListener('change',renderMemories);
+function renderPlayerNote(){
+  const area=Number($('note-area').value), text=playerNotes[area];
+  $('player-note').value=text; $('note-count').textContent=`${text.length} / ${NOTE_LIMIT}`;
+}
+$('note-area').addEventListener('change',renderPlayerNote);
+$('player-note').addEventListener('input',()=>{
+  playerNotes=setPlayerNote(playerNotes,Number($('note-area').value),$('player-note').value);
+  $('note-count').textContent=`${$('player-note').value.length} / ${NOTE_LIMIT}`;
+});
 $('btn-journal-back').addEventListener('click', () => { stopRecording(); hide('journal'); resumeGame(); });
 function mainObjectiveMarker() {
   let marker;

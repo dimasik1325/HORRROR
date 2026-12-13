@@ -13,6 +13,7 @@ import { MEMENTOS } from './mementos.js';
 import { SUPPLIES } from './supplies.js';
 import { validWorkshopState } from './workshop-puzzle.js';
 import { validLocket } from './locket.js';
+import { validPlayerNotes } from './player-notes.js';
 import { validDynamos } from './dynamos.js';
 import { validDetector } from './detector.js';
 import { validWires } from './tripwires.js';
@@ -57,6 +58,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.collectedExtras !== undefined && !list(data.collectedExtras,new Set([...RECORDINGS,...BATTERIES,...SUPPLIES].map(v=>v.id)))) return null;
     if (data.usedRadios !== undefined && !validUsedRadios(data.usedRadios)) return null;
     if (data.locket !== undefined && !validLocket(data.locket)) return null;
+    if (data.playerNotes !== undefined && !validPlayerNotes(data.playerNotes)) return null;
     if (data.dynamos !== undefined && !validDynamos(data.dynamos)) return null;
     if (data.detector !== undefined && (!validDetector(data.detector) || (data.detector.built && !data.workshop?.claimed))) return null;
     if (data.wires !== undefined && (!validWires(data.wires) || ((data.wires.disabled.length || data.wires.tripped.length) && !data.secret?.open))) return null;

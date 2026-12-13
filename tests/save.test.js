@@ -183,3 +183,11 @@ test('family keepsake is optional in old saves and validates progress',()=>{
  d.locket.assembled=true;assert.equal(parse(d),null);d.locket.pieces.push('locket-photo');assert.deepEqual(parse(d),d);
  d.locket.pieces=['locket-photo','locket-photo'];assert.equal(parse(d),null);
 });
+
+test('player notes round-trip, are optional in older saves, and reject malformed input',()=>{
+ const d=sample(); assert.ok(parse(d));
+ d.playerNotes=['<b>код</b>','','чердак','','',''];assert.deepEqual(parse(d),d);
+ d.playerNotes=['x'.repeat(1001),'','','','',''];assert.equal(parse(d),null);
+ d.playerNotes=['','','','',''];assert.equal(parse(d),null);
+ d.playerNotes=['','','','','',null];assert.equal(parse(d),null);
+});

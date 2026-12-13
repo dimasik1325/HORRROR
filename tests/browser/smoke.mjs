@@ -61,6 +61,13 @@ try {
   await page.locator('#distraction-count').filter({hasText:'2'}).waitFor();
   await page.getByText('Камень упал. Монстр может проверить звук.').waitFor({timeout:20000});
   await page.keyboard.down('KeyW'); await page.waitForTimeout(750); await page.keyboard.up('KeyW');
+  await page.keyboard.press('KeyJ'); await page.locator('#journal:not(.hidden)').waitFor();
+  await page.locator('#player-note').fill('Синяя дверь: ванная <b>не разметка</b>');
+  await page.locator('#note-area').selectOption('3'); await page.locator('#player-note').fill('Мелодия на чердаке');
+  await page.locator('#note-area').selectOption('0');
+  assert.equal(await page.locator('#player-note').inputValue(),'Синяя дверь: ванная <b>не разметка</b>');
+  await page.locator('#btn-journal-back').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   await page.evaluate(() => document.exitPointerLock());
   await page.locator('#pause:not(.hidden)').waitFor();
   await page.locator('#btn-benchmark').click();
@@ -75,6 +82,8 @@ try {
   await page.getByText('Игра сохранена на этом устройстве.').waitFor();
   const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('horrror-checkpoint-v1')));
   assert.equal(saved.distractions, 2);
+  assert.equal(saved.playerNotes[0],'Синяя дверь: ванная <b>не разметка</b>');
+  assert.equal(saved.playerNotes[3],'Мелодия на чердаке');
   assert.ok(saved.player.z < 6.0, `W did not move the player: ${saved.player.z}`);
   // A second slot must not overwrite the legacy first slot.
   await page.locator('#pause-slot').selectOption('2');
@@ -95,6 +104,12 @@ try {
   await page.locator('#btn-continue:not(.hidden)').click();
   await page.locator('#hud:not(.hidden)').waitFor();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await page.keyboard.press('KeyJ'); await page.locator('#journal:not(.hidden)').waitFor();
+  assert.equal(await page.locator('#player-note').inputValue(),'Синяя дверь: ванная <b>не разметка</b>');
+  await page.locator('#note-area').selectOption('3');
+  assert.equal(await page.locator('#player-note').inputValue(),'Мелодия на чердаке');
+  await page.locator('#btn-journal-back').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   await page.evaluate(() => document.exitPointerLock());
   await page.locator('#pause:not(.hidden)').waitFor();
   await page.locator('#btn-save').click();
