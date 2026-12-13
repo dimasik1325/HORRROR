@@ -21,3 +21,10 @@ test('accessible footstep descriptions use coarse distance and identify muffling
  assert.equal(monsterStepAcoustics({x:0,z:6},p,0,true).occluded,true);
  assert.equal(monsterStepAcoustics({x:0,z:6},p,0,false).occluded,false);
 });
+
+test('clock bell has stereo direction, distance falloff and wall damping',async()=>{
+ const {clockAcoustics,CLOCK_SOUND_RANGE}=await import('../src/acoustics.js');const player={x:0,z:0};
+ const near=clockAcoustics({x:4,z:0},player,0);assert.ok(near.pan>.9);assert.ok(near.gain>0);
+ assert.ok(clockAcoustics({x:4,z:0},player,0,true).gain<near.gain);
+ assert.equal(clockAcoustics({x:CLOCK_SOUND_RANGE,z:0},player,0).gain,0);
+});

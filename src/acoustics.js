@@ -12,3 +12,10 @@ export function monsterStepAcoustics(source,listener,yaw,occluded=false) {
   const proximity=distance<5?'рядом':distance<10?'невдалеке':'далеко';
   return {pan,gain,direction,proximity,occluded:!!occluded};
 }
+
+// The clock is audible from farther away than footsteps, but walls muffle it.
+export const CLOCK_SOUND_RANGE=18;
+export function clockAcoustics(source,listener,yaw,occluded=false){
+ const distance=Math.hypot(source.x-listener.x,source.z-listener.z);
+ return {pan:stereoPan(source,listener,yaw),gain:Math.max(0,1-distance/CLOCK_SOUND_RANGE)*(occluded?.45:1)};
+}

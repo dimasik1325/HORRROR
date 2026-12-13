@@ -161,6 +161,21 @@ export class HorrorAudio {
     else gain.connect(this.effectsGain);
     src.start(t); src.stop(t+.18);
   }
+  // A short synthetic double bell, routed through effects volume. Distance and
+  // wall attenuation are determined by the game's spatial acoustics.
+  clockRing(pan=0,distanceGain=1) {
+    if(!this.ctx || !this.effectsGain || distanceGain<=0)return;
+    const t=this.ctx.currentTime, gain=this.ctx.createGain();
+    gain.gain.setValueAtTime(.0001,t);
+    gain.gain.exponentialRampToValueAtTime(Math.max(.00011,.085*distanceGain),t+.01);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+.55);
+    if(this.ctx.createStereoPanner){const p=this.ctx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,pan));gain.connect(p);p.connect(this.effectsGain);}
+    else gain.connect(this.effectsGain);
+    for(const [frequency,offset] of [[880,0],[1320,.12]]){
+      const osc=this.ctx.createOscillator();osc.type='sine';osc.frequency.setValueAtTime(frequency,t+offset);
+      osc.connect(gain);osc.start(t+offset);osc.stop(t+.56);
+    }
+  }
   radioPulse(pan=0) {
     if (!this.ctx) return;
     const t=this.ctx.currentTime,src=this.ctx.createBufferSource(); src.buffer=this._noiseBuffer(.4);

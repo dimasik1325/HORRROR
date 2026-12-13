@@ -33,3 +33,13 @@ test('heartbeat adapts to danger instead of keeping the first intensity',()=>{
   audio.stopHeartbeat();assert.equal(cleared,2);assert.equal(audio.heartbeatTimer,null);
  }finally{globalThis.setTimeout=oldSet;globalThis.clearTimeout=oldClear;}
 });
+
+test('clock ring uses the effects bus, creates two finite tones and respects distance silence',()=>{
+ const events=[],param={setValueAtTime:(...v)=>events.push(['set',...v]),exponentialRampToValueAtTime:(...v)=>events.push(['ramp',...v])};
+ const bus={},gain={gain:param,connect:t=>events.push(['connect',t])};
+ const audio=new HorrorAudio();audio.effectsGain=bus;
+ audio.ctx={currentTime:3,createGain:()=>gain,createOscillator:()=>({frequency:param,connect(){},start:t=>events.push(['start',t]),stop:t=>events.push(['stop',t])})};
+ audio.clockRing(0,0);assert.equal(events.length,0);audio.clockRing(0,.5);
+ assert.equal(events.filter(e=>e[0]==='start').length,2);assert.equal(events.filter(e=>e[0]==='stop').length,2);
+ assert.ok(events.some(e=>e[0]==='connect'&&e[1]===bus));
+});

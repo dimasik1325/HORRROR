@@ -28,7 +28,7 @@ import { awarenessStep, resetAwareness } from './monster-awareness.js';
 import { repairPoint, safeRestoreMonster } from './restore-safety.js';
 import { NoiseField, sameNoiseTarget } from './noise-field.js';
 import { hearsRunning, stepFootstepMemory } from './hearing.js';
-import { monsterStepAcoustics } from './acoustics.js';
+import { monsterStepAcoustics, clockAcoustics } from './acoustics.js';
 import { buildPatrolRoute, patrolCacheValid } from './patrol.js';
 import { autoSaveKey, autosaveSafe, tickAutosaveInterval } from './autosave.js';
 import { encodeTransfer, decodeTransfer, TRANSFER_MAX_BYTES } from './save-transfer.js';
@@ -1569,11 +1569,14 @@ function updatePlayer(dt) {
     const clockTick=tickClock(clockDecoy,activeClock,dt);clockDecoy=clockTick.state;activeClock=clockTick.active;
     if(clockTick.event==='ring'){
       noiseField.add({kind:'clock',x:activeClock.x,z:activeClock.z,floor:activeClock.floor,life:CLOCK_RING});
-      monster.pathTimer=0;if(activeClock.floor===player.floor){audio.snare();showToast('Будильник зазвонил. Хранитель может проверить звук, если не преследует тебя.',5000);}
+      monster.pathTimer=0;if(activeClock.floor===player.floor)showToast('Будильник зазвонил. Хранитель может проверить звук, если не преследует тебя.',5000);
     }
     if(activeClock?.phase==='ringing'){
       activeClock.pulse-=dt;
-      if(activeClock.pulse<=0){activeClock.pulse=3;if(activeClock.floor===player.floor)audio.radioPulse(stereoPan(activeClock,player.pos,player.yaw));}
+      if(activeClock.pulse<=0){
+        activeClock.pulse=1.6;
+        if(activeClock.floor===player.floor){const sound=clockAcoustics(activeClock,player.pos,player.yaw,!hasLOS(activeClock,player.pos));audio.clockRing(sound.pan,sound.gain);}
+      }
     }
     updateClockStatus();
   }
