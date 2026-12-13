@@ -175,7 +175,8 @@ try {
     await page.evaluate(() => document.exitPointerLock());
     await page.locator('#pause:not(.hidden)').waitFor();
     await page.locator('#btn-save').click();
-    await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+    try { await page.getByText('Игра сохранена на этом устройстве.').waitFor(); }
+    catch(error){ console.error('Checkpoint save failed:',await page.locator('#save-status').textContent(),'target:',x,z,'browser errors:',errors);throw error; }
     const snapshot=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
     snapshot.player.x=x; snapshot.player.z=z; Object.assign(snapshot.player,overrides);
     await page.evaluate(data=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(data)),snapshot);
