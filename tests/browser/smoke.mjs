@@ -273,9 +273,18 @@ try {
   await page.getByText('Подожди, пока радио перестанет звучать.').waitFor();
   await page.locator('#btn-resume').click();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  // A new sound must not cancel a radio already in progress.
+  await page.keyboard.press('KeyR');
+  await page.getByText('Камень упал. Монстр может проверить звук.').waitFor({timeout:30000});
+  await page.evaluate(()=>document.exitPointerLock());
+  await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();
+  await page.getByText('Подожди, пока радио перестанет звучать.').waitFor();
+  await page.locator('#btn-resume').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   await page.getByText('Радио смолкло.').waitFor({timeout:60000});
   await interactWith(3,-10,'Подобрать камень');
-  await page.locator('#distraction-count').filter({hasText:'3'}).waitFor();
+  await page.locator('#distraction-count').filter({hasText:'2'}).waitFor();
   await interactWith(5,-4,'Взглянуть на семейное фото',{sanity:55});
   await page.getByText('Семейное фото помогло собраться: рассудок +25.').waitFor();
   await interactWith(-6,-9.3,'Взять запись');

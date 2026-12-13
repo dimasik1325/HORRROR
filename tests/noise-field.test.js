@@ -1,0 +1,23 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {NoiseField,sameNoiseTarget} from '../src/noise-field.js';
+import {canInvestigateNoise} from '../src/distraction.js';
+const cue=(kind,floor=2,life=10)=>({kind,floor,life,x:2,z:1});
+test('radio, alarms and thrown stones coexist and expire independently',()=>{
+ const field=new NoiseField(),radio=field.add(cue('radio',2,12)),stone=field.add(cue('stone',2,5)),wire=field.add(cue('wire',5,8));
+ assert.ok(radio&&stone&&wire);assert.ok(field.has('radio','dynamo'));assert.ok(field.onFloor('wire',5));
+ field.tick(5);assert.equal(field.sources.includes(stone),false);assert.ok(field.sources.includes(radio));assert.ok(field.sources.includes(wire));
+ field.tick(3);assert.equal(field.has('wire'),false);assert.ok(field.has('radio'));field.tick(4);assert.equal(field.sources.length,0);
+});
+test('monster selects highest-priority eligible sound on the same floor, never during pursuit or search',()=>{
+ const field=new NoiseField();const stone=field.add(cue('stone',2)),radio=field.add(cue('radio',2)),wire=field.add(cue('wire',5));
+ const eligible=(mode,floor)=>s=>canInvestigateNoise({mode,monsterFloor:floor,noiseFloor:s.floor,distance:4});
+ assert.equal(field.choose(eligible('patrol',2)),radio);assert.equal(field.choose(eligible('patrol',5)),wire);
+ assert.equal(field.choose(eligible('hunt',2)),null);assert.equal(field.choose(eligible('search',2)),null);
+ field.remove(radio);assert.equal(field.choose(eligible('patrol',2)),stone);
+ const next=field.add(cue('stone',2));assert.equal(field.choose(eligible('investigate',2)),next);
+});
+test('invalid sounds are rejected; source comparison does not reset paths for copied footsteps',()=>{
+ const f=new NoiseField();for(const x of [{...cue('stone'),life:0},{...cue('stone'),x:NaN},{...cue('stone'),floor:'2'},cue('invalid')])assert.equal(f.add(x),null);
+ const step={kind:'footsteps',x:1,z:2,floor:0,life:4};assert.ok(sameNoiseTarget(step,{...step,life:3}));assert.equal(sameNoiseTarget(step,{...step,x:2}),false);
+ const a=f.add(cue('stone')),b=f.add(cue('stone'));assert.equal(sameNoiseTarget(a,b),false);f.clear();assert.equal(f.sources.length,0);
+});

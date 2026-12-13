@@ -23,6 +23,7 @@ import { applySupply } from './supplies.js';
 import { routeForOptional } from './quest-routing.js';
 import { awarenessStep, resetAwareness } from './monster-awareness.js';
 import { repairPoint, safeRestoreMonster } from './restore-safety.js';
+import { NoiseField, sameNoiseTarget } from './noise-field.js';
 import { hearsRunning, stepFootstepMemory } from './hearing.js';
 import { monsterStepAcoustics } from './acoustics.js';
 import { buildPatrolRoute, patrolCacheValid } from './patrol.js';
@@ -100,8 +101,9 @@ let garage = newGarageState();
 let usedRadios = new Set();
 let autosavePending=0, autosaveElapsed=0;
 let upperTimer = -1;
-let distractions = MAX_DISTRACTIONS, distractionCooldown = 0, noise = null, projectile = null;
-let footsteps={cue:null,cooldown:0};
+let distractions = MAX_DISTRACTIONS, distractionCooldown = 0, projectile = null;
+const noiseField=new NoiseField();
+let footsteps={cue:null,cooldown:0}, investigatedSignal=null;
 const triggeredScares = new Set();
 const story = [
   'Запись 1. Мама заколотила окна северного крыла. Говорит, папа вернётся, когда дом забудет его голос.',
@@ -353,7 +355,6 @@ function segmentHitsAABB(a, b, c) {
 // ---------- distractions ----------
 function throwDistraction() {
   if (player.hidden) { showToast('Сначала выйди из укрытия.'); return; }
-  if (noise?.kind==='dynamo') { showToast('Дождись, пока генератор затихнет.'); return; }
   if (distractions <= 0) { showToast('Камней больше нет.'); return; }
   if (distractionCooldown > 0) return;
   const target = distractionTarget(player.pos, player.yaw, (x,z) =>
@@ -425,17 +426,17 @@ function tryInteract() {
   const it = nearestInteractable();
   if (!it) return;
   if (it.kind === 'radio') {
-    if(['radio','dynamo','wire'].includes(noise?.kind)) { showToast('Дождись, пока другой источник шума затихнет.'); return; }
+    if(noiseField.has('radio','dynamo','wire')) { showToast('Дождись, пока другой источник шума затихнет.'); return; }
     const signal=activateRadio(usedRadios,it.id);
     if(!signal) { showToast('Батарея этого радио разряжена.'); return; }
-    usedRadios.add(it.id); extras.updateRadios(usedRadios); noise=signal; monster.pathTimer=0;
+    usedRadios.add(it.id); extras.updateRadios(usedRadios); noiseField.add(signal); monster.pathTimer=0;
     showToast('Радио шумит до 12 секунд. Оно отвлечёт монстра, если он не преследует тебя.',5000); return;
   }
   if(it.kind==='dynamo') {
-    const result=useDynamo(dynamos,it.id,player.battery,!!projectile || ['radio','wire','dynamo'].includes(noise?.kind));
+    const result=useDynamo(dynamos,it.id,player.battery,!!projectile || noiseField.has('radio','wire','dynamo'));
     if(result.event==='charged'){
       dynamos=result.used;player.battery=result.battery;extras.updateDynamos(dynamos);
-      noise={kind:'dynamo',x:it.pos.x,z:it.pos.z,floor:player.floor,life:DYNAMO_NOISE_SECONDS};
+      noiseField.add({kind:'dynamo',x:it.pos.x,z:it.pos.z,floor:player.floor,life:DYNAMO_NOISE_SECONDS});
       monster.pathTimer=0;audio.pump();queueAutosave();
       showToast('Генератор дал 35% заряда, но шум может привлечь Хранителя.',6000);
     } else showToast({spent:'Этот генератор разряжен.',full:'В фонаре достаточно заряда: генератор полезен при 65% или меньше.',busy:'Дождись, пока утихнет другой шум или упадёт камень.',invalid:'Генератор недоступен.'}[result.event],4500);
@@ -730,7 +731,7 @@ function startGame() {
   $('snare-status').classList.add('hidden'); $('barricade-status').classList.add('hidden');
   $('hiding-mask').classList.add('hidden'); $('hiding-status').classList.add('hidden'); $('crosshair').classList.remove('hidden');
   Object.keys(keys).forEach(k => { keys[k] = false; });
-  awakenTimer = difficultyConfig(settings.difficulty).awaken; upperTimer = -1; backDoorOpen=false; resetBackDoor(); batteries=0; collectedExtras=new Set(); workshop=newWorkshopState(); extras.updateWorkshop(workshop); attic=newAtticState(); extras.updateAttic(attic); pump=newPumpState(); extras.updatePump(pump); garage=newGarageState(); extras.updateGarage(garage); usedRadios=new Set(); extras.updateRadios(usedRadios); seenMemories=new Set(); extras.markMemories(seenMemories); $('battery-count').textContent='0'; extras.pickups.forEach(item=>{item.taken=false;item.group.visible=true;}); distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noise = null; projectile = null; footsteps={cue:null,cooldown:0}; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
+  awakenTimer = difficultyConfig(settings.difficulty).awaken; upperTimer = -1; backDoorOpen=false; resetBackDoor(); batteries=0; collectedExtras=new Set(); workshop=newWorkshopState(); extras.updateWorkshop(workshop); attic=newAtticState(); extras.updateAttic(attic); pump=newPumpState(); extras.updatePump(pump); garage=newGarageState(); extras.updateGarage(garage); usedRadios=new Set(); extras.updateRadios(usedRadios); seenMemories=new Set(); extras.markMemories(seenMemories); $('battery-count').textContent='0'; extras.pickups.forEach(item=>{item.taken=false;item.group.visible=true;}); distractions = MAX_DISTRACTIONS; distractionCooldown = 0; noiseField.clear(); projectile = null; footsteps={cue:null,cooldown:0}; investigatedSignal=null; stone.visible = false; $('distraction-count').textContent = String(distractions); inventory = new Set(); powerOn = false; triggeredScares.clear();
   world.questItems.forEach(item => { item.taken = false; item.group.visible = true; });
   world.doors.forEach(d => { d.open = false; d.collider.disabled = false; d.hinge.rotation.y = d.baseAngle; });
   pagesTaken = 0; doorUnlocked = false;
@@ -912,7 +913,7 @@ function createCheckpoint() {
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
 function attemptAutosave() {
   if(!autosavePending || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
-    radio:noise?.kind==='radio'||noise?.kind==='wire'||noise?.kind==='dynamo',monsterActive:monster.active,sameFloor:monster.floor===player.floor,
+    radio:noiseField.has('radio','wire','dynamo'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
     monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) return;
   const slot=autosavePending; autosavePending=0; autosaveElapsed=0;
   try {
@@ -928,9 +929,9 @@ function saveCheckpoint() {
   if (projectile) { $('save-status').textContent = 'Подожди, пока камень упадёт.'; return; }
   if (doorAttack) { $('save-status').textContent = 'Подожди, пока Хранитель закончит ломать баррикаду.'; return; }
   if (monster.stunTimer>0) { $('save-status').textContent = 'Подожди, пока ловушка перестанет действовать.'; return; }
-  if (noise?.kind==='radio') { $('save-status').textContent = 'Подожди, пока радио перестанет звучать.'; return; }
-  if (noise?.kind==='wire') { $('save-status').textContent = 'Подожди, пока звонок растяжки не затихнет.'; return; }
-  if (noise?.kind==='dynamo') { $('save-status').textContent = 'Подожди, пока генератор не затихнет.'; return; }
+  if (noiseField.has('radio')) { $('save-status').textContent = 'Подожди, пока радио перестанет звучать.'; return; }
+  if (noiseField.has('wire')) { $('save-status').textContent = 'Подожди, пока звонок растяжки не затихнет.'; return; }
+  if (noiseField.has('dynamo')) { $('save-status').textContent = 'Подожди, пока генератор не затихнет.'; return; }
   const snapshot=createCheckpoint();
   try {
     if(settings.confirmSave && !saveGuard.confirm(activeSlot,localStorage.getItem(slotKey(activeSlot)))) {
@@ -976,7 +977,7 @@ function continueCheckpoint(saved) {
   extras.pickups.forEach(item=>{item.taken=collectedExtras.has(item.id); item.group.visible=!item.taken;});
   $('battery-count').textContent=String(batteries);
   if (saved.difficulty) { settings.difficulty=saved.difficulty; applySettings(); }
-  distractions=saved.distractions ?? MAX_DISTRACTIONS; distractionCooldown=0; noise=null; projectile=null; footsteps={cue:null,cooldown:0}; stone.visible=false; $('distraction-count').textContent=String(distractions);
+  distractions=saved.distractions ?? MAX_DISTRACTIONS; distractionCooldown=0; noiseField.clear(); projectile=null; footsteps={cue:null,cooldown:0}; investigatedSignal=null; stone.visible=false; $('distraction-count').textContent=String(distractions);
   doorUnlocked=inventory.has('exitKey');
   awakenTimer=saved.awakenTimer; upperTimer=saved.upperTimer;
   triggeredScares.clear(); saved.scared.forEach(type=>triggeredScares.add(type));
@@ -1386,26 +1387,24 @@ function updatePlayer(dt) {
   if(key && key!==lastExplorationCell){revealArea(exploration,player.floor,player.pos);lastExplorationCell=key;}
   trackerTimer-=dt; if(trackerTimer<=0){trackerTimer=.5;updateTrackedGoal(); if(settings.compass) $('compass').textContent=`НАПРАВЛЕНИЕ: ${compassDirection(player.yaw)}`;}
   distractionCooldown = Math.max(0, distractionCooldown - dt);
-  if (noise) {
-    noise.life -= dt;
-    if(noise.life<=0) { if(noise.kind==='radio' && noise.floor===player.floor) showToast('Радио смолкло.',2000); noise=null; }
-    else if(noise.kind==='radio') {
-      noise.pulse-=dt;
-      if(noise.pulse<=0) { noise.pulse=3; if(noise.floor===player.floor) audio.radioPulse(stereoPan(noise,player.pos,player.yaw)); }
-    }
+  for(const expired of noiseField.tick(dt))
+    if(expired.kind==='radio' && expired.floor===player.floor) showToast('Радио смолкло.',2000);
+  for(const sound of noiseField.sources) if(sound.kind==='radio'){
+    sound.pulse-=dt;
+    if(sound.pulse<=0){sound.pulse=3;if(sound.floor===player.floor)audio.radioPulse(stereoPan(sound,player.pos,player.yaw));}
   }
-  $('alarm-status').classList.toggle('hidden',noise?.kind!=='wire' || noise.floor!==player.floor);
-  $('dynamo-status').classList.toggle('hidden',noise?.kind!=='dynamo' || noise.floor!==player.floor);
+  $('alarm-status').classList.toggle('hidden',!noiseField.onFloor('wire',player.floor));
+  $('dynamo-status').classList.toggle('hidden',!noiseField.onFloor('dynamo',player.floor));
   if (projectile) {
     projectile.time += dt;
     const p=projectilePosition(projectile.start,projectile.end,projectile.time/FLIGHT_DURATION);
     stone.position.set(p.x,p.y,p.z); stone.rotation.x += dt*10; stone.rotation.z += dt*7;
     stone.visible = projectile.floor === player.floor;
     if (projectile.time >= FLIGHT_DURATION) {
-      noise = {x:projectile.end.x,z:projectile.end.z,floor:projectile.floor,life:DISTRACTION_DURATION};
+      const impact=noiseField.add({kind:'stone',x:projectile.end.x,z:projectile.end.z,floor:projectile.floor,life:DISTRACTION_DURATION});
       if (monster.mode !== 'hunt') monster.pathTimer = 0;
       if (projectile.floor === player.floor) {
-        audio.stoneImpact(stereoPan(noise, player.pos, player.yaw));
+        audio.stoneImpact(stereoPan(impact, player.pos, player.yaw));
         showToast('Камень упал. Монстр может проверить звук.', 2200);
       }
       projectile=null; stone.visible=false;
@@ -1448,7 +1447,7 @@ function updatePlayer(dt) {
 
   const sprungWire=tripWire(wires,{floor:player.floor,position:player.pos,moving:player.moving});
   if(sprungWire.wire){
-    wires=sprungWire.state;extras.updateWires(wires);noise={kind:'wire',x:sprungWire.wire.x,z:sprungWire.wire.z,floor:player.floor,life:WIRE_DURATION};
+    wires=sprungWire.state;extras.updateWires(wires);noiseField.add({kind:'wire',x:sprungWire.wire.x,z:sprungWire.wire.z,floor:player.floor,life:WIRE_DURATION});
     monster.pathTimer=0;audio.snare();queueAutosave();$('alarm-status').classList.remove('hidden');
     showToast('Растяжка сработала! Звонок может привлечь Хранителя. Следующую можно обезвредить заранее.',6000);
   }
@@ -1636,14 +1635,18 @@ function updateMonster(dt) {
   const eligible=signal=>signal && canInvestigateNoise({mode:monster.mode, monsterFloor:monster.floor, noiseFloor:signal.floor,
     distance:Math.hypot(signal.x-monster.pos.x, signal.z-monster.pos.z)});
   // Intentional distractions take precedence over the last audible footsteps.
-  const signal=eligible(noise)?noise:eligible(footsteps.cue)?footsteps.cue:null;
+  const signal=noiseField.choose(eligible) || (eligible(footsteps.cue)?footsteps.cue:null);
+  if(!sameNoiseTarget(signal,investigatedSignal)){
+    investigatedSignal=signal ? {kind:signal.kind,floor:signal.floor,x:signal.x,z:signal.z,sequence:signal.sequence}:null;
+    monster.pathTimer=0;
+  }
   if (signal && monster.mode !== 'investigate') { monster.mode = 'investigate'; monster.pathTimer = 0; }
   if (!signal && monster.mode === 'investigate') { monster.mode = 'patrol'; monster.pathTimer = 0; }
   if(monster.mode==='patrol' && patrolTarget===monster.pos && patrolCache?.points.length) patrolTarget=patrolCache.points[monster.waypointIdx%patrolCache.points.length];
   const chosenTarget = (monster.mode === 'hunt' || monster.mode === 'search') && monster.lastKnown ? monster.lastKnown : signal || patrolTarget;
   const target=frameMonsterTarget.set(chosenTarget.x,0,chosenTarget.z);
-  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && signal?.kind !== 'radio' && signal?.kind !== 'dynamo') {
-    if(signal===noise) noise=null; else footsteps.cue=null;
+  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && !['radio','dynamo','wire'].includes(signal?.kind)) {
+    if(signal?.kind==='footsteps') footsteps.cue=null; else noiseField.remove(signal);
     monster.mode = 'patrol'; monster.pathTimer = 0;
   } else if (monster.mode === 'patrol' && monster.pos.distanceTo(target) < .9) { monster.waypointIdx++; monster.pathTimer = 0; }
   monster.pathTimer = (monster.pathTimer || 0) - dt;
