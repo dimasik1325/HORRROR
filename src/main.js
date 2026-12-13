@@ -1350,7 +1350,7 @@ function renderChronicle(){
   container.replaceChildren();
   if(!entries.length){container.textContent='Пока нет записанных событий в этом разделе.';return;}
   const list=document.createElement('ol');
-  for(const event of entries){const item=document.createElement('li');item.textContent=chronicleText(event);list.appendChild(item);}
+  for(const event of entries){const item=document.createElement('li');item.textContent=`${chronicleText(event)} · ${AREA_NAMES[event.floor]}`;list.appendChild(item);}
   container.appendChild(list);
 }
 $('chronicle-filter').addEventListener('change',renderChronicle);

@@ -30,7 +30,7 @@ export function validChronicle(entries){
  if(!Array.isArray(entries)||entries.length>CHRONICLE_LIMIT)return false;
  const ids=new Set();let last=-1;
  return entries.every(e=>{
-  if(!e||typeof e!=='object'||Array.isArray(e)||!Object.hasOwn(CHRONICLE_EVENTS,e.id)||ids.has(e.id)||
+  if(!e||typeof e!=='object'||Array.isArray(e)||Object.keys(e).length!==3||!Object.hasOwn(CHRONICLE_EVENTS,e.id)||ids.has(e.id)||
     !Number.isSafeInteger(e.time)||e.time<0||e.time<last||e.time>100000000||!Number.isInteger(e.floor)||e.floor<0||e.floor>5)return false;
   ids.add(e.id);last=e.time;return true;
  });
