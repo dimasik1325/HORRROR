@@ -455,6 +455,19 @@ try {
   await interactWith(1.1,1.3,'Спуститься по лестнице');
   await page.locator('#pages-count').filter({hasText:'Этаж 1'}).waitFor();
   await interactWith(3.6,2.1,'Спуститься в подвал');
+  // An incorrect setting creates a real, temporary noise and prevents saving.
+  await interactWith(-6,5,'Реле 1: звезда');
+  await page.locator('#prompt').filter({hasText:'Реле 1: круг'}).waitFor();
+  await interactWith(-9,5,'Проверить приёмник сестры');
+  await page.locator('#toast').filter({hasText:'Неверная настройка!'}).waitFor();
+  await page.locator('#dynamo-status:not(.hidden)').waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'пока генератор не затихнет'}).waitFor();
+  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#dynamo-status').waitFor({state:'hidden',timeout:60000});
+  await interactWith(-6,5,'Реле 1: круг');
+  await page.locator('#prompt').filter({hasText:'Реле 1: волна'}).waitFor();
+  await page.keyboard.press('KeyE');await page.locator('#prompt').filter({hasText:'Реле 1: звезда'}).waitFor();
   await interactWith(-9,5,'Проверить приёмник сестры');
   await page.locator('#toast').filter({hasText:'Сигнал сестры восстановлен'}).waitFor();
   await page.keyboard.press('KeyJ'); await page.locator('#signal-journal').filter({hasText:'восстановление выносливости +15%'}).waitFor();
