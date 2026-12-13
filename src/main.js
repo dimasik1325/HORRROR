@@ -15,7 +15,7 @@ import { mapRouteColliders, doorMapMark } from './map-route.js';
 import { AdaptiveScale } from './adaptive-scale.js';
 import { ENDING_ARCHIVE, ENDING_ARCHIVE_KEY, parseEndingArchive, recordEnding, clearEndingArchive } from './ending-archive.js';
 import { endingFrame } from './ending-scene.js';
-import { PerformanceTrial, formatPerformanceTrial } from './performance-trial.js';
+import { PerformanceTrial, formatPerformanceTrial, formatPerformanceComparison } from './performance-trial.js';
 import { FramePacer } from './frame-pacer.js';
 import { slotKey, backupKey, writeWithBackup, restoreBackup, parseCheckpoint } from './save.js';
 import { HIDE_DURATION, HIDE_COOLDOWN, canEnterHiding, tickHiding, canSpotPeek } from './hiding.js';
@@ -170,6 +170,7 @@ let heartbeatLevel = 0;
 let endingScene=null;
 const performanceTrial=new PerformanceTrial(20);
 let benchmarkDisplay='';
+let lastBenchmark=null,referenceBenchmark=null;
 
 // ---------- three ----------
 const adaptiveScale=new AdaptiveScale();
@@ -1113,6 +1114,21 @@ $('btn-credits').addEventListener('click', () => showOnly('credits'));
 $('btn-credits-back').addEventListener('click', () => showOnly('menu'));
 $('btn-help-back').addEventListener('click', () => { showOnly('menu'); });
 $('btn-resume').addEventListener('click', resumeGame);
+function describeBenchmark(sample){
+  const floors=sample.result.floors.length?sample.result.floors.map(f=>AREA_NAMES[f]).join(', '):'неизвестны';
+  const scales=sample.result.scaleRange.length?sample.result.scaleRange.map(v=>`${Math.round(v*100)}%`).join('–'):'неизвестен';
+  return `${floors}; при завершении: лимит ${sample.context.fpsCap||'выкл.'}, буфер ${sample.context.width}×${sample.context.height}, тени ${sample.context.shadows}, сглаживание ${sample.context.antialias?'вкл.':'выкл.'}; масштаб ${scales}${sample.context.adaptive?' (адаптивный)':''}`;
+}
+function renderBenchmarkComparison(){
+  $('btn-benchmark-reference').disabled=!lastBenchmark;
+  $('btn-benchmark-clear-reference').disabled=!referenceBenchmark;
+  if(!referenceBenchmark){$('benchmark-comparison').textContent='Эталон не выбран. Результаты хранятся только до закрытия игры.';return;}
+  const description=`Эталон: ${describeBenchmark(referenceBenchmark)}. `;
+  $('benchmark-comparison').textContent=lastBenchmark===referenceBenchmark?description+'Запусти ещё одно измерение для сравнения.':
+    description+`Последний замер: ${describeBenchmark(lastBenchmark)}. `+formatPerformanceComparison(lastBenchmark.result,referenceBenchmark.result);
+}
+$('btn-benchmark-reference').addEventListener('click',()=>{if(lastBenchmark){referenceBenchmark=lastBenchmark;renderBenchmarkComparison();}});
+$('btn-benchmark-clear-reference').addEventListener('click',()=>{referenceBenchmark=null;renderBenchmarkComparison();});
 $('btn-benchmark').addEventListener('click',()=>{
   if(state!==GameState.PAUSED)return;
   performanceTrial.start();benchmarkDisplay='';$('benchmark-result').textContent='Идёт измерение: 20 секунд активной игры. Пауза и сворачивание не учитываются.';
@@ -1893,11 +1909,13 @@ function loop(now = performance.now()) {
 
   if (state !== GameState.MENU) renderer.render(scene, camera);
   if(performanceTrial.running){
-    const measured=performanceTrial.frame(now,state===GameState.PLAYING&&!document.hidden&&document.hasFocus(),renderer.getPixelRatio());
+    const measured=performanceTrial.frame(now,state===GameState.PLAYING&&!document.hidden&&document.hasFocus(),renderer.getPixelRatio(),player.floor);
     const label=`Измерение FPS: ${Math.min(20,Math.floor(performanceTrial.elapsed/1000))} / 20 с`;
     if(benchmarkDisplay!==label){benchmarkDisplay=label;$('benchmark-live').textContent=label;}
     if(measured){
-      $('benchmark-result').textContent=formatPerformanceTrial(measured,{fpsCap:settings.fpsCap,width:canvas.width,height:canvas.height,adaptive:settings.adaptiveScale});
+      const context={fpsCap:settings.fpsCap,width:canvas.width,height:canvas.height,adaptive:settings.adaptiveScale,shadows:settings.shadows,antialias:startupAntialias};
+      lastBenchmark={result:measured,context};renderBenchmarkComparison();
+      $('benchmark-result').textContent=formatPerformanceTrial(measured,context);
       $('benchmark-live').classList.add('hidden');$('btn-benchmark-cancel').classList.add('hidden');showToast('Измерение FPS завершено. Результат находится в меню паузы.',6000);
     }
   }

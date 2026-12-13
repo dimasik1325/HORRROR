@@ -15,3 +15,16 @@ test('pause and hidden intervals are excluded, but genuine long frames remain me
  t.start();t.frame(0,true,1);const freeze=t.frame(3000,true,1);assert.equal(freeze.seconds,3);assert.ok(freeze.onePercentLow<1);
  t.start();t.frame(0,true,1);t.cancel();assert.equal(t.frame(9000,true,1),null);assert.equal(t.running,false);
 });
+
+test('measurement collects active floors only and resets them between runs',()=>{
+ const t=new PerformanceTrial(.2);t.start();t.frame(0,true,1,0);t.frame(100,true,1,1);
+ t.frame(200,false,1,5);t.frame(1000,true,1,2);const result=t.frame(1100,true,1,2);
+ assert.deepEqual(result.floors,[0,1,2]);
+ t.start();t.frame(0,true,1,4);assert.deepEqual(t.frame(200,true,1,4).floors,[4]);
+});
+test('comparison shows signed differences and warns about scene dependence',async()=>{
+ const {formatPerformanceComparison}=await import('../src/performance-trial.js');
+ const result=formatPerformanceComparison({averageFps:60,onePercentLow:24,p95Ms:22},{averageFps:40,onePercentLow:30,p95Ms:30});
+ assert.match(result,/среднее \+20\.0 FPS \(\+50\.0%\)/);assert.match(result,/1% низких -6\.0 FPS/);assert.match(result,/p95 -8\.0 мс/);assert.match(result,/не контролируемый тест/);
+ assert.match(formatPerformanceComparison({averageFps:20},{averageFps:0}),/—/);
+});
