@@ -78,3 +78,14 @@ test('signal route follows missing fragments, tuning and receiver across floors'
  signalPuzzle.relays=[2,0,1];c.floor=2;assert.match(routeForOptional('signal',c).label,/приёмник/i);
  signalPuzzle.solved=true;assert.ok(routeForOptional('signal',c).complete);
 });
+
+test('mechanical clock route points to missing parts then bench across areas',async()=>{
+ const {newClockDecoy,CLOCK_PARTS}=await import('../src/clock-decoy.js');
+ const clockDecoy=newClockDecoy(),c=context(2,{clockDecoy});
+ assert.match(routeForOptional('clock',c).label,/Пружина/);
+ clockDecoy.parts.push(CLOCK_PARTS[0].id);c.floor=0;c.powerOn=false;assert.match(routeForOptional('clock',c).label,/питание/);
+ c.floor=3;c.powerOn=true;assert.match(routeForOptional('clock',c).label,/Колокольчик/);
+ clockDecoy.parts.push(CLOCK_PARTS[1].id);c.floor=4;assert.match(routeForOptional('clock',c).label,/Шестерни/);
+ clockDecoy.parts.push(CLOCK_PARTS[2].id);c.floor=2;assert.match(routeForOptional('clock',c).label,/Собрать/);
+ clockDecoy.crafted=true;assert.ok(routeForOptional('clock',c).complete);
+});

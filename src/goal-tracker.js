@@ -1,4 +1,4 @@
-export const GOALS=['main','workshop','garage','attic','pump','personal','secret','flash','nursery','detector','locket','signal'];
+export const GOALS=['main','workshop','garage','attic','pump','personal','secret','flash','nursery','detector','locket','signal','clock'];
 export function validGoal(value){return typeof value==='string'&&GOALS.includes(value);}
 export function trackedGoalLabel(selected,optional,pin){
  if(!validGoal(selected)||selected==='main') return null;

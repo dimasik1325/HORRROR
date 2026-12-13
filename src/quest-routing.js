@@ -1,5 +1,6 @@
 import { LOCKET_PIECES, LOCKET_TABLE } from './locket.js';
 import { SIGNAL_CLUES, SIGNAL_RELAYS, SIGNAL_RECEIVER, SIGNAL_ANSWER } from './signal-puzzle.js';
+import { CLOCK_PARTS, CLOCK_BENCH } from './clock-decoy.js';
 import { DETECTOR_PARTS } from './detector.js';
 import { NURSERY_NOTES, NURSERY_CHEST } from './nursery.js';
 import { FLASH_PARTS, FLASH_BENCH } from './flash-device.js';
@@ -31,7 +32,12 @@ function nextTransition(from,to) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy}) {
+  if(kind==='clock' && clockDecoy) {
+    if(clockDecoy.crafted)return {complete:true,label:'Механический будильник собран.'};
+    const part=CLOCK_PARTS.find(p=>!clockDecoy.parts.includes(p.id));
+    return part?{...part,label:`Найти деталь будильника: ${part.name}`}:CLOCK_BENCH;
+  }
   if(kind==='signal' && signalPuzzle) {
     if(signalPuzzle.solved)return {complete:true,label:'Сигнал сестры восстановлен.'};
     const clue=SIGNAL_CLUES.find(c=>!signalPuzzle.clues.includes(c.id));

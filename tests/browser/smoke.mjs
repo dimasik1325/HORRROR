@@ -216,6 +216,7 @@ try {
   // Visit the new optional spaces using their actual transition interactions.
   await interactWith(3.6,2.1,'Спуститься в подвал');
   await page.locator('#pages-count').filter({hasText:'Подвал и мастерская'}).waitFor();
+  await interactWith(-2,-14,'Взять деталь будильника: Пружина');
   await interactWith(-4,-8,'Включить рабочую лампу');
   await page.locator('#toast').filter({hasText:'Рабочие лампы требуют питания'}).waitFor();
   await interactWith(-9,-11,'Прочитать фрагмент сигнала: Подвал');
@@ -410,6 +411,7 @@ try {
   await page.locator('#prompt').filter({hasText:'Выйти во двор'}).waitFor();
   await page.keyboard.press('KeyE');
   await page.locator('#pages-count').filter({hasText:'Двор и гараж'}).waitFor();
+  await interactWith(7,-14,'Взять деталь будильника: Шестерни');
   await interactWith(-1,1,'Прочитать фрагмент сигнала: Двор');
   await interactWith(-4,5,'Реле 3: круг');
   await page.locator('#prompt').filter({hasText:'Реле 3: волна'}).waitFor();
@@ -456,6 +458,7 @@ try {
   await page.locator('#pages-count').filter({hasText:'Этаж 2'}).waitFor();
   await interactWith(0,6.5,'Подняться на чердак');
   await page.locator('#pages-count').filter({hasText:'Чердак'}).waitFor();
+  await interactWith(4,-14,'Взять деталь будильника: Колокольчик');
   await interactWith(9,-2,'Прочитать фрагмент сигнала: Чердак');
   await interactWith(-9,5,'Реле 2: круг');
   await page.locator('#prompt').filter({hasText:'Реле 2: волна'}).waitFor();
@@ -494,6 +497,25 @@ try {
   await interactWith(1.1,1.3,'Спуститься по лестнице');
   await page.locator('#pages-count').filter({hasText:'Этаж 1'}).waitFor();
   await interactWith(3.6,2.1,'Спуститься в подвал');
+  // The real crafted clock can be recovered while waiting, and active clocks
+  // block saves both before and during their delayed alarm.
+  await interactWith(4,-8,'Собрать механический будильник');
+  await page.locator('#clock-status').filter({hasText:'готов'}).waitFor();
+  await page.keyboard.press('KeyU');await page.locator('#clock-status').filter({hasText:'звонок через'}).waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'пока будильник не закончит'}).waitFor();
+  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.keyboard.press('KeyU');await page.locator('#clock-status').filter({hasText:'готов'}).waitFor();
+  await page.keyboard.press('KeyU');await page.locator('#clock-status').filter({hasText:'звонит ещё'}).waitFor({timeout:90000});
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'пока будильник не закончит'}).waitFor();
+  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#clock-status').filter({hasText:'подготовка'}).waitFor({timeout:120000});
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+  const clockSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.equal(clockSave.clockDecoy.crafted,true);assert.equal(clockSave.clockDecoy.parts.length,3);assert.ok(clockSave.clockDecoy.cooldown>0);
+  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   // An incorrect setting creates a real, temporary noise and prevents saving.
   await interactWith(-6,5,'Реле 1: звезда');
   await page.locator('#prompt').filter({hasText:'Реле 1: круг'}).waitFor();

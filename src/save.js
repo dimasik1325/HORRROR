@@ -18,6 +18,7 @@ import { validPlayerNotes } from './player-notes.js';
 import { validChalkMarks } from './chalk.js';
 import { validDynamos } from './dynamos.js';
 import { validWorkLights } from './work-lights.js';
+import { validClockDecoy } from './clock-decoy.js';
 import { validDetector } from './detector.js';
 import { validWires } from './tripwires.js';
 import { validTunnelNotes } from './tunnel-notes.js';
@@ -65,6 +66,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.playerNotes !== undefined && !validPlayerNotes(data.playerNotes)) return null;
     if (data.dynamos !== undefined && !validDynamos(data.dynamos)) return null;
     if (data.workLights !== undefined && (!validWorkLights(data.workLights) || (data.workLights.length && !data.powerOn))) return null;
+    if (data.clockDecoy !== undefined && !validClockDecoy(data.clockDecoy)) return null;
     if (data.detector !== undefined && (!validDetector(data.detector) || (data.detector.built && !data.workshop?.claimed))) return null;
     if (data.wires !== undefined && (!validWires(data.wires) || ((data.wires.disabled.length || data.wires.tripped.length) && !data.secret?.open))) return null;
     if (data.tunnelNotes !== undefined && (!validTunnelNotes(data.tunnelNotes) || (data.tunnelNotes.length && !data.secret?.open))) return null;

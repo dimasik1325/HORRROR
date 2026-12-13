@@ -215,3 +215,10 @@ test('powered work lights round-trip while legacy and unpowered states are valid
  d.workLights.push('light-basement');assert.equal(parse(d),null);
  d.workLights=['unknown'];assert.equal(parse(d),null);
 });
+
+test('clock crafting and cooldown survive saves; incomplete or forged states are rejected',()=>{
+ const d=sample();assert.ok(parse(d));d.clockDecoy={parts:['clock-spring','clock-bell','clock-gears'],crafted:true,cooldown:13};assert.deepEqual(parse(d),d);
+ d.clockDecoy.parts.pop();assert.equal(parse(d),null);
+ d.clockDecoy={parts:[],crafted:false,cooldown:1};assert.equal(parse(d),null);
+ d.clockDecoy={parts:['clock-spring','clock-spring'],crafted:false,cooldown:0};assert.equal(parse(d),null);
+});

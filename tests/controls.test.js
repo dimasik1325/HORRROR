@@ -51,3 +51,8 @@ test('marker type binding preserves existing key assignments on migration',()=>{
  const {chalkType,...old}=DEFAULT_BINDINGS;old.map='KeyZ';
  const migrated=normalizeBindings(old);assert.equal(migrated.map,'KeyZ');assert.notEqual(migrated.chalkType,'KeyZ');assert.ok(validBindings(migrated));
 });
+
+test('clock binding migrates old settings when its default is already taken',()=>{
+ const {clock,...old}=DEFAULT_BINDINGS;old.map='KeyU';
+ const migrated=normalizeBindings(old);assert.equal(migrated.map,'KeyU');assert.notEqual(migrated.clock,'KeyU');assert.ok(validBindings(migrated));
+});

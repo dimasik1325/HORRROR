@@ -39,6 +39,7 @@ import { newPlayerNotes, setPlayerNote, NOTE_LIMIT } from './player-notes.js';
 import { SIGNAL_CLUES, SIGNAL_SYMBOLS, newSignalPuzzle, collectSignalClue, tuneSignalRelay, checkSignalPuzzle, signalStaminaRecovery } from './signal-puzzle.js';
 import { DYNAMO_NOISE_SECONDS, newDynamos, useDynamo } from './dynamos.js';
 import { WORK_LIGHT_NOISE, newWorkLights, toggleWorkLight, playerInWorkLight } from './work-lights.js';
+import { CLOCK_PARTS, CLOCK_RING, newClockDecoy, collectClockPart, craftClock, useClock, tickClock } from './clock-decoy.js';
 import { newWires, disarmWire, tripWire, WIRE_DURATION } from './tripwires.js';
 import { TUNNEL_NOTES, collectTunnelNote } from './tunnel-notes.js';
 import { NURSERY_NOTES, newNursery, readNurseryNote, unlockNursery, batteryCapacity } from './nursery.js';
@@ -99,6 +100,7 @@ let wires=newWires();
 let detector=newDetector();
 let dynamos=newDynamos();
 let workLights=newWorkLights(),areaLit=false;
+let clockDecoy=newClockDecoy(),activeClock=null;
 let locket=newLocket();
 let playerNotes=newPlayerNotes();
 let signalPuzzle=newSignalPuzzle();
@@ -219,6 +221,31 @@ function cyclePlayerChalk(){
   showToast(messages[result.event],4000);
 }
 
+// A single pooled world object follows the planted decoy and never casts a shadow.
+const decoyMesh=new THREE.Group();
+const decoyBody=new THREE.Mesh(new THREE.CylinderGeometry(.23,.23,.12,16),new THREE.MeshStandardMaterial({color:0x94866d,metalness:.35,roughness:.7}));
+decoyBody.rotation.x=Math.PI/2;decoyMesh.add(decoyBody);
+const decoyFace=new THREE.Mesh(new THREE.CircleGeometry(.16,16),new THREE.MeshBasicMaterial({color:0xe1ce9a}));decoyFace.position.z=.065;decoyMesh.add(decoyFace);
+decoyMesh.visible=false;scene.add(decoyMesh);
+function updateClockStatus(){
+  const element=$('clock-status'),key=keyLabel(bindings.clock);
+  element.classList.toggle('hidden',!clockDecoy.crafted);
+  if(!clockDecoy.crafted){decoyMesh.visible=false;return;}
+  let text;
+  if(activeClock){
+    const stage=activeClock.phase==='waiting'?'звонок через':'звонит ещё';
+    text=`БУДИЛЬНИК [${key}]: ${stage} ${Math.ceil(activeClock.remaining)} с${activeClock.floor!==player.floor?' (на другом этаже)':''}`;
+    decoyMesh.position.set(activeClock.x,activeClock.floor*3.4+.28,activeClock.z);decoyMesh.visible=activeClock.floor===player.floor;
+  } else {decoyMesh.visible=false;text=clockDecoy.cooldown>0?`БУДИЛЬНИК [${key}]: подготовка ${Math.ceil(clockDecoy.cooldown)} с`:`БУДИЛЬНИК [${key}]: готов`;}
+  if(element.textContent!==text)element.textContent=text;
+}
+function triggerClockDecoy(){
+  const result=useClock(clockDecoy,activeClock,{hidden:player.hidden,floor:player.floor,x:player.pos.x,z:player.pos.z});
+  clockDecoy=result.state;activeClock=result.active;updateClockStatus();
+  const messages={missing:'Будильник не собран. Ищи детали в подвале, на чердаке и во дворе.',hidden:'В укрытии нельзя ставить будильник.',invalid:'Здесь нельзя поставить будильник.',busy:'Будильник уже установлен или звонит. До звонка его можно забрать рядом на том же этаже.',cooldown:`Будильник готовится ещё ${Math.ceil(clockDecoy.cooldown)} с.`,placed:'Будильник поставлен: звонок через 5 игровых секунд. Отойди; пока он не зазвонил, можно забрать рядом той же клавишей.',cancelled:'Будильник забран до звонка.'};
+  showToast(messages[result.event],5500);
+}
+
 // фонарь
 const flashlight = new THREE.SpotLight(0xfff2d0, 60, 26, 0.42, 0.45, 1.6);
 flashlight.castShadow = false;
@@ -303,6 +330,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === bindings.detector && state === GameState.PLAYING) triggerDetector();
   if (e.code === bindings.chalk && state === GameState.PLAYING) togglePlayerChalk();
   if (e.code === bindings.chalkType && state === GameState.PLAYING) cyclePlayerChalk();
+  if (e.code === bindings.clock && state === GameState.PLAYING) triggerClockDecoy();
   if (e.code === bindings.crouch && state === GameState.PLAYING && !player.hidden) player.crouch = !player.crouch;
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -457,6 +485,16 @@ function tryInteract() {
       showToast('Генератор дал 35% заряда, но шум может привлечь Хранителя.',6000);
     } else showToast({spent:'Этот генератор разряжен.',full:'В фонаре достаточно заряда: генератор полезен при 65% или меньше.',busy:'Дождись, пока утихнет другой шум или упадёт камень.',invalid:'Генератор недоступен.'}[result.event],4500);
     return;
+  }
+  if(it.kind==='clockPart'){
+    clockDecoy=collectClockPart(clockDecoy,it.id);extras.updateClockDecoy(clockDecoy);audio.pickup();queueAutosave();
+    showToast(`Деталь будильника: ${it.name}. Найдено ${clockDecoy.parts.length}/3; сборка в подвале.`,5500);return;
+  }
+  if(it.kind==='clockBench'){
+    const result=craftClock(clockDecoy);clockDecoy=result.state;extras.updateClockDecoy(clockDecoy);updateClockStatus();
+    if(result.event==='crafted'){audio.pickup();queueAutosave();}
+    const missing=CLOCK_PARTS.filter(p=>!clockDecoy.parts.includes(p.id)).map(p=>p.name).join(', ');
+    showToast({missing:`Для будильника нужны детали: ${missing}. Ищи в подвале, на чердаке и во дворе.`,crafted:`Будильник собран. ${keyLabel(bindings.clock)} — поставить; через 5 секунд он отвлечёт Хранителя на этом этаже, если тот не преследует тебя.`,ready:'Будильник уже собран; его можно использовать повторно после подготовки.'}[result.event],6500);return;
   }
   if(it.kind==='workLight'){
     const result=toggleWorkLight(workLights,it.id,{powerOn,noiseBusy:noiseField.has('lamp')});
@@ -765,6 +803,7 @@ function startGame() {
   endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
   playerNotes=newPlayerNotes();signalPuzzle=newSignalPuzzle();extras.updateSignal(signalPuzzle);
+  clockDecoy=newClockDecoy();activeClock=null;extras.updateClockDecoy(clockDecoy);updateClockStatus();
   workLights=newWorkLights();areaLit=false;extras.updateWorkLights(workLights);$('work-light-status').classList.add('hidden');$('lamp-noise-status').classList.add('hidden');
   chalkMarks=newChalkMarks();
   detector=newDetector();extras.updateDetector(detector);updateDetectorStatus();dynamos=newDynamos();extras.updateDynamos(dynamos);locket=newLocket();extras.updateLocket(locket);
@@ -962,13 +1001,13 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, dynamos, workLights, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
 function attemptAutosave() {
-  if(!autosavePending || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
-    radio:noiseField.has('radio','wire','dynamo','signal','lamp'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
+  if(!autosavePending || activeClock || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
+    radio:noiseField.has('radio','wire','dynamo','signal','lamp','clock'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
     monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) return;
   const slot=autosavePending; autosavePending=0; autosaveElapsed=0;
   try {
@@ -982,6 +1021,7 @@ function saveCheckpoint() {
   if (state !== GameState.PAUSED) return;
   if (player.hidden) { $('save-status').textContent = 'Перед сохранением выйди из укрытия.'; return; }
   if (projectile) { $('save-status').textContent = 'Подожди, пока камень упадёт.'; return; }
+  if (activeClock || noiseField.has('clock')) { $('save-status').textContent = 'Подожди, пока будильник не закончит звонить, или забери его до звонка.'; return; }
   if (doorAttack) { $('save-status').textContent = 'Подожди, пока Хранитель закончит ломать баррикаду.'; return; }
   if (monster.stunTimer>0) { $('save-status').textContent = 'Подожди, пока ловушка перестанет действовать.'; return; }
   if (noiseField.has('radio')) { $('save-status').textContent = 'Подожди, пока радио перестанет звучать.'; return; }
@@ -1020,6 +1060,7 @@ function continueCheckpoint(saved) {
   playerNotes=saved.playerNotes ?? newPlayerNotes();
   chalkMarks=saved.chalkMarks ?? newChalkMarks();
   signalPuzzle=saved.signalPuzzle ?? newSignalPuzzle();extras.updateSignal(signalPuzzle);
+  clockDecoy=saved.clockDecoy ?? newClockDecoy();activeClock=null;extras.updateClockDecoy(clockDecoy);updateClockStatus();
   workLights=saved.workLights ?? newWorkLights();areaLit=false;extras.updateWorkLights(workLights);$('work-light-status').classList.add('hidden');$('lamp-noise-status').classList.add('hidden');
   dynamos=saved.dynamos ?? newDynamos();extras.updateDynamos(dynamos);$('dynamo-status').classList.add('hidden');
   nursery=saved.nursery ?? newNursery(); extras.updateNursery(nursery); $('battery-capacity').textContent=String(batteryCapacity(nursery));
@@ -1228,7 +1269,7 @@ function refreshControls() {
   for(const element of document.querySelectorAll('[data-control]')) {
     element.textContent=element.dataset.control.split(' ').map(action=>keyLabel(bindings[action])).join(' / ');
   }
-  updateObjective();
+  updateObjective();updateClockStatus();
   try { localStorage.setItem('horrror-controls',JSON.stringify(bindings)); } catch { /* optional */ }
 }
 function buildControls() {
@@ -1256,6 +1297,7 @@ const inventoryLabels={blueKey:'Синий ключ',fuse:'Предохрани�
 function refreshInventory() {
   const keyNames=[...inventory].map(id=>inventoryLabels[id] || id);
   $('inventory-content').textContent=`Вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'):`детали ${flashDevice.parts.length}/3`}. Доски: ${barricades.boards} / ${MAX_BOARDS}. Ячейки: ${batteries} / ${batteryCapacity(nursery)} — батарейки. Связка: ${keyNames.length ? keyNames.join(', ') : 'пуста'}. Камни: ${distractions}. Фонарь: ${workshop.claimed ? "регулятор установлен (расход −30%)" : "обычный"}.`;
+  if(clockDecoy.crafted) $('inventory-content').textContent+=' Будильник: готовит отвлечение на 5 секунд.';
   if(locket.assembled) $('inventory-content').textContent+=' Медальон: потеря рассудка −25%.';
   if(signalPuzzle.solved) $('inventory-content').textContent+=' Сигнал сестры: восстановление выносливости +15%.';
   $('battery-count').textContent=String(batteries);
@@ -1318,6 +1360,7 @@ function openJournal() {
   $('barricade-journal').textContent=`Доски: ${barricades.boards} / ${MAX_BOARDS}. Баррикад на дверях: ${barricades.doors.length}. Доски можно найти в подвале, на чердаке и во дворе. У закрытой обычной двери используй ${keyLabel(bindings.barricade)}.`;
   $('signal-journal').textContent=(signalPuzzle.solved?'Сигнал восстановлен: восстановление выносливости +15%. ':`Фрагменты сигнала: ${signalPuzzle.clues.length}/3. Найди их в подвале, на чердаке и во дворе; настрой реле в подвале, на чердаке и во дворе; затем проверь приёмник в подвале. Ошибка вызовет шум. Реле: ${signalPuzzle.relays.map((n,i)=>`${i+1}: ${SIGNAL_SYMBOLS[n]}`).join(', ')}. `)+SIGNAL_CLUES.filter(c=>signalPuzzle.clues.includes(c.id)).map(c=>c.text).join(' ');
   $('locket-journal').textContent=(locket.assembled?'Медальон восстановлен. Потеря рассудка снижена на 25%; Хранитель видит и слышит тебя как прежде. ':`Найдено частей ${locket.pieces.length}/2. Восстановить медальон можно на садовом столике во дворе. `)+LOCKET_PIECES.filter(p=>locket.pieces.includes(p.id)).map(p=>`${p.name}: ${p.text}`).join(' ');
+  $('clock-journal').textContent=clockDecoy.crafted?`Механический будильник собран. ${keyLabel(bindings.clock)} — поставить: звонок начнётся через 5 игровых секунд и продлится 12. Забрать до звонка можно рядом той же клавишей; после звонка требуется подготовка. Не прерывает погоню.`:`Будильник: деталей ${clockDecoy.parts.length}/3. Осталось найти: ${CLOCK_PARTS.filter(p=>!clockDecoy.parts.includes(p.id)).map(p=>p.name).join(', ')}. Сборка в подвале.`;
   $('work-light-journal').textContent=`Рабочие лампы: включено ${workLights.length}/3. После восстановления питания их можно переключать в подвале, на чердаке и во дворе. В зоне света темнота не снижает рассудок, но Хранитель лучше видит игрока; щелчок реле слышен четыре игровых секунды.`;
   $('dynamo-journal').textContent=`Ручные генераторы: использовано ${dynamos.length}/3. Дают 35% заряда, но шум привлекает Хранителя. Ищи в подвале, на чердаке и во дворе.`;
   $('wire-journal').textContent=`Растяжки в старом ходе: обезврежено ${wires.disabled.length}, сработало ${wires.tripped.length} из 2. Подойди к видимому проводу и используй ${keyLabel(bindings.interact)}, не наступая на него.`;
@@ -1377,7 +1420,7 @@ function mainObjectiveMarker() {
 }
 function updateTrackedGoal() {
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy});
   const label=trackedGoalLabel(selected,optional,mapPins[player.floor]);
   const element=$('side-objective'); element.classList.toggle('hidden',!label);
   if(label) element.textContent=`ВЫБРАННЫЙ МАРШРУТ: ${label}`;
@@ -1409,7 +1452,7 @@ function renderMap() {
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
   let marker=mainObjectiveMarker();
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy});
   $('map-goal-status').textContent=optional ? optional.label : 'Основная цель: '+$('objective-text').textContent;
   if(optional && !optional.complete) marker=[optional.x,optional.z];
   if(optional?.complete) marker=null;
@@ -1521,6 +1564,18 @@ function updatePlayer(dt) {
   for(const sound of noiseField.sources) if(sound.kind==='radio'){
     sound.pulse-=dt;
     if(sound.pulse<=0){sound.pulse=3;if(sound.floor===player.floor)audio.radioPulse(stereoPan(sound,player.pos,player.yaw));}
+  }
+  if(activeClock || clockDecoy.cooldown>0){
+    const clockTick=tickClock(clockDecoy,activeClock,dt);clockDecoy=clockTick.state;activeClock=clockTick.active;
+    if(clockTick.event==='ring'){
+      noiseField.add({kind:'clock',x:activeClock.x,z:activeClock.z,floor:activeClock.floor,life:CLOCK_RING});
+      monster.pathTimer=0;if(activeClock.floor===player.floor){audio.snare();showToast('Будильник зазвонил. Хранитель может проверить звук, если не преследует тебя.',5000);}
+    }
+    if(activeClock?.phase==='ringing'){
+      activeClock.pulse-=dt;
+      if(activeClock.pulse<=0){activeClock.pulse=3;if(activeClock.floor===player.floor)audio.radioPulse(stereoPan(activeClock,player.pos,player.yaw));}
+    }
+    updateClockStatus();
   }
   $('alarm-status').classList.toggle('hidden',!noiseField.onFloor('wire',player.floor));
   $('lamp-noise-status').classList.toggle('hidden',!noiseField.onFloor('lamp',player.floor));
@@ -1785,7 +1840,7 @@ function updateMonster(dt) {
   if(monster.mode==='patrol' && patrolTarget===monster.pos && patrolCache?.points.length) patrolTarget=patrolCache.points[monster.waypointIdx%patrolCache.points.length];
   const chosenTarget = (monster.mode === 'hunt' || monster.mode === 'search') && monster.lastKnown ? monster.lastKnown : signal || patrolTarget;
   const target=frameMonsterTarget.set(chosenTarget.x,0,chosenTarget.z);
-  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && !['radio','dynamo','wire','signal','lamp'].includes(signal?.kind)) {
+  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && !['radio','dynamo','wire','signal','lamp','clock'].includes(signal?.kind)) {
     if(signal?.kind==='footsteps') footsteps.cue=null; else noiseField.remove(signal);
     monster.mode = 'patrol'; monster.pathTimer = 0;
   } else if (monster.mode === 'patrol' && monster.pos.distanceTo(target) < .9) { monster.waypointIdx++; monster.pathTimer = 0; }

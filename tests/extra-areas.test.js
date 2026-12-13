@@ -282,3 +282,16 @@ test('powered work lights are accessible, separately switched and have no dynami
  const item=extras.workLightObjects[0];extras.updateWorkLights([item.id]);assert.equal(item.lamp.visible,true);assert.match(item.label,/Выключить/);
  extras.updateWorkLights([]);assert.equal(item.lamp.visible,false);assert.match(item.label,/Включить/);
 });
+
+test('clock parts and bench are reachable and do not mask other interactions',()=>{
+ const {world,extras}=makeWorld();assert.equal(extras.clockObjects.length,4);
+ for(const item of extras.clockObjects){
+  const entry=PORTALS.find(p=>p.to===item.floor),grid=new NavigationGrid(world.colliders,item.floor);
+  const cells=new Set(grid.search({x:entry.destX,z:entry.destZ},item.pos,true).cells),[x,z]=grid.toCell(item.pos);
+  assert.ok(cells.has(grid.id(x,z)),`${item.id} unreachable`);
+  for(const other of world.interactables.filter(i=>i!==item&&(i.floor||0)===item.floor))
+   assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+ const part=extras.clockObjects[0];extras.updateClockDecoy({parts:[part.id],crafted:false});assert.equal(part.group.visible,false);
+ extras.updateClockDecoy({parts:[],crafted:true});assert.match(extras.clockObjects.at(-1).label,/собранный/);
+});

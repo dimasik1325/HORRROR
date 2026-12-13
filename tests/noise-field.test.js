@@ -34,3 +34,9 @@ test('lamp relay noise persists independently and is eligible only on the same f
  assert.equal(field.choose(s=>canInvestigateNoise({mode:'patrol',monsterFloor:3,noiseFloor:s.floor,distance:5})),null);
  field.tick(1);assert.ok(field.has('lamp'));field.tick(3);assert.equal(field.has('lamp'),false);
 });
+test('clock alarm coexists with other sounds, never replaces a chase and expires independently',()=>{
+ const field=new NoiseField(),clock=field.add(cue('clock',2,12)),stone=field.add(cue('stone',2,2));
+ const eligible=mode=>s=>canInvestigateNoise({mode,monsterFloor:2,noiseFloor:s.floor,distance:5});
+ assert.equal(field.choose(eligible('patrol')),clock);assert.equal(field.choose(eligible('hunt')),null);assert.equal(field.choose(eligible('search')),null);
+ field.tick(2);assert.equal(field.sources.includes(stone),false);assert.ok(field.has('clock'));field.tick(10);assert.equal(field.has('clock'),false);
+});

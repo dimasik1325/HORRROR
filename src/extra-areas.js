@@ -5,6 +5,7 @@ import { LOCKET_PIECES, LOCKET_TABLE } from './locket.js';
 import { SIGNAL_CLUES, SIGNAL_RELAYS, SIGNAL_RECEIVER, SIGNAL_SYMBOLS } from './signal-puzzle.js';
 import { DYNAMOS } from './dynamos.js';
 import { WORK_LIGHTS } from './work-lights.js';
+import { CLOCK_PARTS, CLOCK_BENCH } from './clock-decoy.js';
 import { MEMENTOS } from './mementos.js';
 import { SUPPLIES } from './supplies.js';
 import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
@@ -372,6 +373,20 @@ export function buildExtraAreas(scene, world) {
     const on=active.includes(item.id);item.lamp.visible=on;item.bulb.material.color.setHex(on?0xffe3a5:0x49463b);
     item.label=on?'Выключить рабочую лампу':'Включить рабочую лампу';
   }}
+  // Clock parts use different silhouettes; the workbench is an interaction,
+  // not a solid obstacle that could block paths or overlap other stations.
+  const clockObjects=[...CLOCK_PARTS,CLOCK_BENCH].map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
+    const bench=spec.kind==='clockBench';
+    const body=new THREE.Mesh(bench?new THREE.BoxGeometry(.7,.7,.5):new THREE.TorusGeometry(.15,.04,8,16),bench?materials.timber:materials.metal);
+    body.position.y=bench?.35:.45;if(!bench)body.rotation.x=Math.PI/2;group.add(body);
+    const item={...spec,label:spec.label||`Взять деталь будильника: ${spec.name}`,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.1,group,taken:false};
+    world.interactables.push(item);return item;
+  });
+  function updateClockDecoy(state){for(const item of clockObjects){
+    if(item.kind==='clockPart'){item.taken=state.parts.includes(item.id);item.group.visible=!item.taken;}
+    else item.label=state.crafted?'Осмотреть собранный будильник':CLOCK_BENCH.label;
+  }}
   // Small objects have different silhouettes; the work surface remains visible.
   const locketObjects=[...LOCKET_PIECES,LOCKET_TABLE].map(spec=>{
     const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
@@ -436,5 +451,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,garageCar,carReady};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,garageCar,carReady};
 }
