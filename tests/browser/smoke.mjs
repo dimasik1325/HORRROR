@@ -178,6 +178,10 @@ try {
   await page.locator('#map-screen:not(.hidden)').waitFor();
   await page.locator('#map-chalk-count').filter({hasText:'Метки на этом этаже: 1'}).waitFor();
   await page.locator('#map-chalk').uncheck();await page.locator('#map-chalk').check();
+  await page.locator('#btn-clear-chalk-floor').click();await page.locator('#map-chalk-status').filter({hasText:'нажми ещё раз'}).waitFor();
+  await page.locator('#map-chalk-count').filter({hasText:'Метки на этом этаже: 1'}).waitFor();
+  await page.locator('#btn-clear-chalk-floor').click();await page.locator('#map-chalk-count').filter({hasText:'Метки на этом этаже: 0'}).waitFor();
+  await page.locator('#map-chalk-status').filter({hasText:'Метки этого этажа убраны'}).waitFor();
   await page.locator('#btn-pin-here').click();
   await page.locator('#map-pin-status').filter({hasText:'Отметка: X'}).waitFor();
   assert.equal(await page.locator('#map-goal').inputValue(),'personal');

@@ -50,7 +50,7 @@ import { trackedGoalLabel } from './goal-tracker.js';
 import { SECRET_TEXT, TUNNEL_ENTRY, newSecretState, readSecretClue, useSecretHatch, openTunnelGate } from './secret-exit.js';
 import { newTrapState, armTrap, tripTrap, SNARE_STUN_SECONDS } from './traps.js';
 import { newMapPins, normalizeMapPins, mapPixelToWorld, setMapPin } from './map-pins.js';
-import { MAX_CHALK_MARKS, CHALK_LABELS, newChalkMarks, toggleChalkMark, cycleChalkMark } from './chalk.js';
+import { MAX_CHALK_MARKS, CHALK_LABELS, newChalkMarks, toggleChalkMark, cycleChalkMark, clearChalkFloor } from './chalk.js';
 import { createChalkMeshes, updateChalkMeshes } from './chalk-mesh.js';
 import { mapMarkers, mapMarkerLegend } from './map-markers.js';
 import { newRunStats, visitFloor, formatRunStats } from './run-stats.js';
@@ -1351,7 +1351,9 @@ function updateTrackedGoal() {
   const element=$('side-objective'); element.classList.toggle('hidden',!label);
   if(label) element.textContent=`ВЫБРАННЫЙ МАРШРУТ: ${label}`;
 }
+let clearChalkRequest=null;
 function openMap() {
+  clearChalkRequest=null; $('map-chalk-status').textContent='';
   state = GameState.PAUSED; document.exitPointerLock?.(); audio.stopHeartbeat();
   renderMap(); showOnly('map-screen');
 }
@@ -1454,6 +1456,16 @@ $('btn-pin-clear').addEventListener('click',()=>{ mapPins[player.floor]=null; re
 $('map-goal').addEventListener('change',()=>{renderMap();updateTrackedGoal();});
 $('map-overlay').addEventListener('change',renderMap);
 $('map-chalk').addEventListener('change',renderMap);
+$('btn-clear-chalk-floor').addEventListener('click',()=>{
+  const floor=player.floor, signature=JSON.stringify(chalkMarks), count=chalkMarks.filter(m=>m.floor===floor).length;
+  if(!count){clearChalkRequest=null;$('map-chalk-status').textContent='На этом этаже нет меток.';return;}
+  if(!clearChalkRequest||clearChalkRequest.floor!==floor||clearChalkRequest.signature!==signature||performance.now()>clearChalkRequest.expires){
+    clearChalkRequest={floor,signature,expires:performance.now()+10000};
+    $('map-chalk-status').textContent=`Чтобы убрать ${count} меток этого этажа, нажми ещё раз в течение 10 секунд. Остальные этажи не изменятся.`;return;
+  }
+  chalkMarks=clearChalkFloor(chalkMarks,floor);clearChalkRequest=null;updateChalkMarks();renderMap();
+  $('map-chalk-status').textContent='Метки этого этажа убраны. Сохрани игру, чтобы сохранить изменения.';
+});
 $('map-discovery').addEventListener('change',e=>{settings.mapFog=e.target.checked;applySettings();renderMap();});
 $('btn-map-back').addEventListener('click', () => { hide('map-screen'); resumeGame(); });
 

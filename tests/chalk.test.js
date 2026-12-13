@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {MAX_CHALK_MARKS,newChalkMarks,validChalkMarks,toggleChalkMark,cycleChalkMark} from '../src/chalk.js';
+import {MAX_CHALK_MARKS,newChalkMarks,validChalkMarks,toggleChalkMark,cycleChalkMark,clearChalkFloor} from '../src/chalk.js';
 const at=(x,z,floor=0,yaw=0)=>({x,z,floor,yaw});
 test('directional marks can be placed, retrieved nearby and isolated per floor',()=>{
  let marks=newChalkMarks(),r=toggleChalkMark(marks,at(0,0,0,Math.PI*2));
@@ -31,4 +31,12 @@ test('marker types cycle without deleting marks or implying actual safety',()=>{
  assert.equal(validChalkMarks([{...marks[0],type:'bad'}]),false);
  const legacy=marks.map(({type,...rest})=>rest);assert.equal(validChalkMarks(legacy),true);
  assert.equal(cycleChalkMark(legacy,at(0,0)).type,'danger');
+});
+
+
+test('clearing one floor leaves marks on other floors unchanged',()=>{
+ let marks=toggleChalkMark([],at(0,0,0)).marks;
+ marks=toggleChalkMark(marks,at(0,0,1)).marks;
+ const result=clearChalkFloor(marks,0);assert.equal(marks.length,2);assert.equal(result.length,1);assert.equal(result[0].floor,1);
+ assert.equal(clearChalkFloor(marks,6),marks);
 });

@@ -38,3 +38,9 @@ export function cycleChalkMark(marks,{floor,x,z,hidden=false}){
  const type=CHALK_TYPES[(index+1)%CHALK_TYPES.length];result[nearest]={...current,type};
  return {marks:result,event:'changed',type};
 }
+
+// Removal is scoped to one collision layer; other floors are untouched.
+export function clearChalkFloor(marks,floor){
+ if(!validChalkMarks(marks)||!Number.isInteger(floor)||floor<0||floor>5)return marks;
+ return marks.filter(mark=>mark.floor!==floor);
+}
