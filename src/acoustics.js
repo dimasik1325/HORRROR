@@ -19,3 +19,13 @@ export function clockAcoustics(source,listener,yaw,occluded=false){
  const distance=Math.hypot(source.x-listener.x,source.z-listener.z);
  return {pan:stereoPan(source,listener,yaw),gain:Math.max(0,1-distance/CLOCK_SOUND_RANGE)*(occluded?.45:1)};
 }
+
+export const ENVIRONMENT_RANGES=Object.freeze({radio:18,clock:CLOCK_SOUND_RANGE,stone:14});
+const ENVIRONMENT_LABELS=Object.freeze({radio:'Радио шумит',clock:'Звонит будильник',stone:'Падение камня'});
+// Captions describe an actual in-range sound; they do not locate the Guardian.
+export function environmentAcoustics(kind,source,listener,yaw,occluded=false){
+ if(!Object.hasOwn(ENVIRONMENT_RANGES,kind))return null;
+ const base=monsterStepAcoustics(source,listener,yaw,occluded),distance=Math.hypot(source.x-listener.x,source.z-listener.z);
+ const gain=Math.max(0,1-distance/ENVIRONMENT_RANGES[kind])*(occluded?.45:1);
+ return {...base,gain,text:`${ENVIRONMENT_LABELS[kind]} ${base.direction} · ${base.proximity}${occluded?' · приглушено препятствием':''}`};
+}

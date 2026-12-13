@@ -160,7 +160,13 @@
     #snare-status { position:absolute; top:80px; right:22px; color:#d8c6aa; background:#000b; font-size:12px; padding:6px; }
     #autosave-status { position:absolute; top:54px; right:22px; color:#d8c6aa; background:#0009; font-size:11px; padding:4px; }
     #autosave-status:empty { display:none; }
+    #environment-caption { position:absolute; bottom:80px; left:50%; transform:translateX(-50%); background:#0a0b0ce8; border:1px solid #bd9d77; padding:8px 12px; color:#f6e9d7; white-space:pre-line; }
     #sound-caption { position:absolute; bottom:25px; left:50%; transform:translateX(-50%); background:#0a0b0ce8; border:1px solid #bd9d77; padding:9px 14px; color:#f6e9d7; font-size:13px; }
+    /* Text scaling applies to readable gameplay text, not the 3D viewport. */
+    #objective { font-size:calc(15px * var(--hud-text-scale,1)); max-width:min(420px,45vw); }
+    #prompt { font-size:calc(13px * var(--hud-text-scale,1)); max-width:90vw; text-align:center; }
+    #toast { font-size:calc(15px * var(--hud-text-scale,1)); }
+    #sound-caption, #environment-caption { font-size:calc(13px * var(--hud-text-scale,1)); max-width:90vw; text-align:center; }
     #fps-counter { position:absolute; right:22px; top:22px; color:#d3d7ca; font:12px monospace; background:#0009; padding:5px 8px; }
     #settings { justify-content:flex-start; overflow-y:auto; padding:35px 20px; }
     .settings-grid { grid-template-columns:minmax(150px,240px) minmax(170px,300px); gap:12px 20px; margin:20px; font-size:14px; }
@@ -187,6 +193,10 @@
     #menu .case-note { position:absolute; right:clamp(38px,6vw,100px); bottom:clamp(95px,15vh,160px); width:220px; padding:22px; color:#c8bba6; background:#0a0c0bd9; border-left:2px solid #b66850; font-size:12px; line-height:1.7; letter-spacing:.03em; }
     #menu .case-note b { display:block; color:#d98d70; font-size:10px; letter-spacing:.2em; margin-bottom:10px; }
     #menu .case-note span { color:#eee5d6; }
+    #checkpoint-overview { width:min(460px,100%); margin:10px 0; color:#d5c7b2; font-size:12px; line-height:1.5; }
+    #checkpoint-overview summary { cursor:pointer; color:#ead9bf; padding:8px 0; }
+    #checkpoint-overview p { margin:4px 0; } #checkpoint-overview dl { display:grid; grid-template-columns:125px 1fr; gap:4px 8px; }
+    #checkpoint-overview dd { color:#efe5d6; overflow-wrap:anywhere; }
     .slot-picker { display:flex; flex-wrap:wrap; align-items:center; gap:8px; color:#d1c2ad; font-size:12px; margin:10px 0; }
     .slot-picker select, .memory-filter input, .memory-filter select { background:#151412; color:#eee1ce; border:1px solid #826a57; padding:8px; font:inherit; }
     .slot-summary { color:#b6a892; font-size:11px; line-height:1.4; }
@@ -226,7 +236,7 @@
     <div id="hiding-mask" class="hidden"></div>
     <div id="hiding-status" class="hidden"><div>В УКРЫТИИ · <span data-control="interact">E</span> — ВЫЙТИ</div><div id="hiding-bar"><div id="hiding-fill"></div></div><div>ДЫХАНИЕ</div><div id="peek-status"><span data-control="peek">V</span> — удерживать, чтобы выглянуть. Рядом Хранитель может увидеть.</div></div>
     <div id="crosshair"></div>
-    <div id="lamp-noise-status" class="hidden" role="status" style="position:absolute;top:200px;right:22px;color:#eed8a7;background:#000b;padding:6px">Реле лампы шумит</div><div id="dynamo-status" class="hidden" role="status" style="position:absolute;top:170px;right:22px;color:#b5e3b7;background:#000b;padding:6px">Генератор шумит</div><div id="alarm-status" class="hidden" role="status" style="position:absolute;top:140px;right:22px;color:#eec591;background:#000b;padding:6px">Звонок растяжки звучит</div><div id="barricade-status" class="hidden" role="status"></div><div id="snare-status" class="hidden" role="status">Ловушка задерживает Хранителя</div><div id="fps-counter">FPS: —</div><div id="benchmark-live" class="hidden" role="status" style="position:absolute;top:80px;right:22px;background:#000b;padding:6px;color:#dfd4bd"></div><div id="autosave-status" role="status"></div><div id="sound-caption" class="hidden" role="status" aria-live="polite"></div>
+    <div id="lamp-noise-status" class="hidden" role="status" style="position:absolute;top:200px;right:22px;color:#eed8a7;background:#000b;padding:6px">Реле лампы шумит</div><div id="dynamo-status" class="hidden" role="status" style="position:absolute;top:170px;right:22px;color:#b5e3b7;background:#000b;padding:6px">Генератор шумит</div><div id="alarm-status" class="hidden" role="status" style="position:absolute;top:140px;right:22px;color:#eec591;background:#000b;padding:6px">Звонок растяжки звучит</div><div id="barricade-status" class="hidden" role="status"></div><div id="snare-status" class="hidden" role="status">Ловушка задерживает Хранителя</div><div id="fps-counter">FPS: —</div><div id="benchmark-live" class="hidden" role="status" style="position:absolute;top:80px;right:22px;background:#000b;padding:6px;color:#dfd4bd"></div><div id="autosave-status" role="status"></div><div id="sound-caption" class="hidden" role="status" aria-live="polite"></div><div id="environment-caption" class="hidden" role="status" aria-live="polite"></div>
     <div id="objective">
       <div id="objective-text">Найди синий ключ на кухне</div><div id="exposure-status" class="pages hidden" role="status"></div><div id="compass" class="pages">НАПРАВЛЕНИЕ: С</div><div id="side-objective" class="pages hidden"></div>
       <div class="pages" id="pages-count">Страницы: 0 / 8</div>
@@ -264,6 +274,7 @@
       <h1>HORRROR</h1><h2>ДОМ НА ХОЛМЕ</h2>
       <p class="story">Сестра исчезла. В доме остались её записи, запертые двери и кто-то, кто слышит каждый шаг. Найди путь к выходу, прежде чем дом найдёт тебя.</p>
       <div class="slot-picker"><label for="menu-slot">Сохранение</label><select id="menu-slot"><option value="1">Слот 1</option><option value="2">Слот 2</option><option value="3">Слот 3</option></select><span id="slot-summary" class="slot-summary" role="status"></span></div>
+      <details id="checkpoint-overview"><summary>Сравнить сохранения выбранного слота</summary><p>Только просмотр: ручное, автоматическое и предыдущая версия могут отличаться.</p><dl><dt>Ручное</dt><dd id="overview-manual"></dd><dt>Автоматическое</dt><dd id="overview-auto"></dd><dt>Предыдущая версия</dt><dd id="overview-backup"></dd></dl></details>
       <div class="menu-actions">
         <button class="btn" id="btn-play">Начать историю</button>
         <button class="btn hidden" id="btn-autosave">Продолжить автосохранение</button>
@@ -358,7 +369,8 @@
       <label for="setting-stressEffects">Стресс влияет на восстановление выносливости</label><input type="checkbox" id="setting-stressEffects">
       <label for="setting-mapFog">Скрывать неисследованные области карты</label><input type="checkbox" id="setting-mapFog">
       <label for="setting-exposureHints">Объяснять шум и заметность фонаря</label><input type="checkbox" id="setting-exposureHints">
-      <label for="setting-soundCaptions">Подсказки о шагах монстра</label><input type="checkbox" id="setting-soundCaptions">
+      <label for="setting-hudTextScale">Размер игрового текста</label><select id="setting-hudTextScale"><option value="1">Обычный</option><option value="1.25">Крупный · 125%</option><option value="1.5">Очень крупный · 150%</option></select>
+      <label for="setting-soundCaptions">Текстовые подсказки о шагах и звуках</label><input type="checkbox" id="setting-soundCaptions">
       <label for="setting-compass">Показывать направление взгляда</label><input type="checkbox" id="setting-compass">
       <label for="setting-showFPS">Показывать FPS</label><input type="checkbox" id="setting-showFPS">
       <label for="setting-grain">Зерно и эффекты</label><input type="checkbox" id="setting-grain">

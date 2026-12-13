@@ -135,12 +135,12 @@ export class HorrorAudio {
     osc.stop(t + 1.2);
   }
 
-  stoneImpact(pan = 0) {
-    if (!this.ctx) return;
+  stoneImpact(pan = 0, distanceGain = 1) {
+    if (!this.ctx || distanceGain<=0) return;
     const t=this.ctx.currentTime;
     const src=this.ctx.createBufferSource(); src.buffer=this._noiseBuffer(.12);
     const filter=this.ctx.createBiquadFilter(); filter.type='bandpass'; filter.frequency.value=1800; filter.Q.value=1.4;
-    const gain=this.ctx.createGain(); gain.gain.setValueAtTime(.12,t); gain.gain.exponentialRampToValueAtTime(.0001,t+.14);
+    const gain=this.ctx.createGain(); gain.gain.setValueAtTime(Math.max(.0001,.12*distanceGain),t); gain.gain.exponentialRampToValueAtTime(.0001,t+.14);
     src.connect(filter); filter.connect(gain);
     if (this.ctx.createStereoPanner) {
       const stereo=this.ctx.createStereoPanner(); stereo.pan.value=Math.max(-1,Math.min(1,pan));
@@ -176,11 +176,11 @@ export class HorrorAudio {
       osc.connect(gain);osc.start(t+offset);osc.stop(t+.56);
     }
   }
-  radioPulse(pan=0) {
-    if (!this.ctx) return;
+  radioPulse(pan=0,distanceGain=1) {
+    if (!this.ctx || distanceGain<=0) return;
     const t=this.ctx.currentTime,src=this.ctx.createBufferSource(); src.buffer=this._noiseBuffer(.4);
     const filter=this.ctx.createBiquadFilter(); filter.type='bandpass'; filter.frequency.value=1250; filter.Q.value=2;
-    const gain=this.ctx.createGain(); gain.gain.setValueAtTime(.04,t); gain.gain.exponentialRampToValueAtTime(.0001,t+.4);
+    const gain=this.ctx.createGain(); gain.gain.setValueAtTime(Math.max(.0001,.04*distanceGain),t); gain.gain.exponentialRampToValueAtTime(.0001,t+.4);
     src.connect(filter); filter.connect(gain);
     if(this.ctx.createStereoPanner) { const p=this.ctx.createStereoPanner(); p.pan.value=Math.max(-1,Math.min(1,pan)); gain.connect(p); p.connect(this.effectsGain); }
     else gain.connect(this.effectsGain);

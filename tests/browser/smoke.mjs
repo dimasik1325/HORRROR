@@ -42,6 +42,9 @@ try {
   await page.locator('#setting-adaptiveScale').check();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-settings')).adaptiveScale),true);
   await page.locator('#setting-adaptiveScale').uncheck();
+  await page.locator('#setting-hudTextScale').selectOption('1.5');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-settings')).hudTextScale),1.5);
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('#prompt')).fontSize),'19.5px');
   await page.locator('#setting-soundCaptions').check();
   await page.locator('#setting-exposureHints').check();
   await page.locator('#setting-toggleSprint').check();
@@ -53,6 +56,7 @@ try {
   await page.locator('#btn-settings-back').click();
   await page.locator('#btn-play').click();
   await page.locator('#hud:not(.hidden)').waitFor();
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('#prompt')).fontSize),'19.5px');
   await page.locator('#exposure-status:not(.hidden)').filter({hasText:'прямой видимости'}).waitFor();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await page.keyboard.press('KeyX');await page.locator('#chalk-count').filter({hasText:'11'}).waitFor();
@@ -64,6 +68,7 @@ try {
   await page.keyboard.press('KeyR');
   await page.locator('#distraction-count').filter({hasText:'2'}).waitFor();
   await page.getByText('Камень упал. Монстр может проверить звук.').waitFor({timeout:20000});
+  await page.locator('#environment-caption:not(.hidden)').filter({hasText:'Падение камня'}).waitFor();
   await page.keyboard.down('KeyW'); await page.waitForTimeout(750); await page.keyboard.up('KeyW');
   await page.keyboard.press('KeyJ'); await page.locator('#journal:not(.hidden)').waitFor();
   await page.locator('#player-note').fill('Синяя дверь: ванная <b>не разметка</b>');
@@ -507,6 +512,7 @@ try {
   await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   await page.keyboard.press('KeyU');await page.locator('#clock-status').filter({hasText:'готов'}).waitFor();
   await page.keyboard.press('KeyU');await page.locator('#clock-status').filter({hasText:'звонит ещё'}).waitFor({timeout:90000});
+  await page.locator('#environment-caption:not(.hidden)').filter({hasText:'Звонит будильник'}).waitFor();
   await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
   await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'пока будильник не закончит'}).waitFor();
   await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
@@ -666,10 +672,20 @@ try {
   await page.evaluate(()=>document.exitPointerLock());
   await page.locator('#pause:not(.hidden)').waitFor();
   await page.locator('#btn-quit').click();
+  await page.locator('#checkpoint-overview summary').click();
+  await page.locator('#overview-manual').filter({hasText:'страниц'}).waitFor();
+  await page.locator('#overview-auto').filter({hasText:'страниц'}).waitFor();
+  await page.locator('#overview-backup').filter({hasText:'страниц'}).waitFor();
   const oldBackup=await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1-previous'));
   assert.ok(oldBackup);
   await page.locator('#btn-restore-backup').click();
   await page.locator('#restore-status').filter({hasText:'Нажми ещё раз'}).waitFor();
+  await page.evaluate(()=>{const key='horrror-checkpoint-v1-previous',v=JSON.parse(localStorage.getItem(key));v.savedAt=1;localStorage.setItem(key,JSON.stringify(v));});
+  await page.locator('#btn-restore-backup').click();
+  await page.locator('#restore-status').filter({hasText:'Сохранение изменилось'}).waitFor();
+  await page.evaluate(value=>localStorage.setItem('horrror-checkpoint-v1-previous',value),oldBackup);
+  await page.locator('#btn-restore-backup').click();
+  await page.locator('#restore-status').filter({hasText:'Сохранение изменилось'}).waitFor();
   await page.locator('#btn-restore-backup').click();
   await page.locator('#restore-status').filter({hasText:'Предыдущая версия восстановлена'}).waitFor();
   assert.equal(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')),oldBackup);

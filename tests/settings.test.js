@@ -25,3 +25,9 @@ test('timed autosaves are opt-in, use validated intervals, and preserve legacy s
  for(const value of [0,180,300,600]) assert.equal(normalizeSettings({autosaveInterval:value}).autosaveInterval,value);
  for(const value of [-1,1,NaN,'180',null]) assert.equal(normalizeSettings({autosaveInterval:value}).autosaveInterval,0);
 });
+
+test('gameplay text scale has safe presets and migrates old settings',()=>{
+ assert.equal(normalizeSettings({}).hudTextScale,1);
+ for(const size of [1,1.25,1.5])assert.equal(normalizeSettings({hudTextScale:size}).hudTextScale,size);
+ for(const bad of [-2,100,NaN,'1.5',null])assert.equal(normalizeSettings({hudTextScale:bad}).hudTextScale,1);
+});

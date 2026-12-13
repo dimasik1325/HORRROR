@@ -28,3 +28,13 @@ test('clock bell has stereo direction, distance falloff and wall damping',async(
  assert.ok(clockAcoustics({x:4,z:0},player,0,true).gain<near.gain);
  assert.equal(clockAcoustics({x:CLOCK_SOUND_RANGE,z:0},player,0).gain,0);
 });
+
+test('environment captions describe actual same-floor sound direction and attenuation, not monsters',async()=>{
+ const {environmentAcoustics,ENVIRONMENT_RANGES}=await import('../src/acoustics.js');const player={x:0,z:0};
+ for(const kind of ['clock','radio','stone']){
+  const clear=environmentAcoustics(kind,{x:3,z:0},player,0,false),blocked=environmentAcoustics(kind,{x:3,z:0},player,0,true);
+  assert.ok(clear.gain>blocked.gain);assert.match(clear.text,/справа · рядом/);assert.match(blocked.text,/приглушено/);
+  assert.equal(environmentAcoustics(kind,{x:ENVIRONMENT_RANGES[kind],z:0},player,0).gain,0);
+ }
+ assert.equal(environmentAcoustics('fake',{x:0,z:0},player,0),null);
+});

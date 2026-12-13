@@ -9,6 +9,7 @@ import { HorrorAudio } from './audio.js';
 import { NavigationGrid } from './navigation.js';
 import { sprintRequested, toggleSprint } from './sprint.js';
 import { OverwriteGuard } from './overwrite-guard.js';
+import { checkpointOverview } from './checkpoint-overview.js';
 import { compassDirection } from './compass.js';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings.js';
 import { mapRouteColliders, doorMapMark } from './map-route.js';
@@ -19,7 +20,7 @@ import { PerformanceTrial, formatPerformanceTrial, formatPerformanceComparison }
 import { FramePacer } from './frame-pacer.js';
 import { slotKey, backupKey, writeWithBackup, restoreBackup, parseCheckpoint } from './save.js';
 import { HIDE_DURATION, HIDE_COOLDOWN, canEnterHiding, tickHiding, canSpotPeek } from './hiding.js';
-import { MAX_DISTRACTIONS, DISTRACTION_DURATION, DISTRACTION_COOLDOWN, distractionTarget, canInvestigateNoise, FLIGHT_DURATION, projectilePosition, stereoPan } from './distraction.js';
+import { MAX_DISTRACTIONS, DISTRACTION_DURATION, DISTRACTION_COOLDOWN, distractionTarget, canInvestigateNoise, FLIGHT_DURATION, projectilePosition } from './distraction.js';
 import { AREA_NAMES, PORTALS, RECORDINGS, buildExtraAreas } from './extra-areas.js';
 import { MEMENTOS } from './mementos.js';
 import { applySupply } from './supplies.js';
@@ -28,7 +29,7 @@ import { awarenessStep, resetAwareness } from './monster-awareness.js';
 import { repairPoint, safeRestoreMonster } from './restore-safety.js';
 import { NoiseField, sameNoiseTarget } from './noise-field.js';
 import { hearsRunning, stepFootstepMemory } from './hearing.js';
-import { monsterStepAcoustics, clockAcoustics } from './acoustics.js';
+import { monsterStepAcoustics, environmentAcoustics } from './acoustics.js';
 import { buildPatrolRoute, patrolCacheValid } from './patrol.js';
 import { autoSaveKey, autosaveSafe, tickAutosaveInterval } from './autosave.js';
 import { encodeTransfer, decodeTransfer, TRANSFER_MAX_BYTES } from './save-transfer.js';
@@ -767,6 +768,25 @@ function showSoundCaption(text) {
   const el=$('sound-caption'); el.textContent=text; el.classList.remove('hidden');
   clearTimeout(el._timer); el._timer=setTimeout(()=>el.classList.add('hidden'),1700);
 }
+// Environment captions have their own channel so they cannot overwrite a
+// potentially life-saving Guardian footstep caption. Concurrent sources coexist.
+const ambientCaptions=new Map();
+function clearAmbientCaptions(){
+  for(const value of ambientCaptions.values())clearTimeout(value.timer);
+  ambientCaptions.clear();$('environment-caption').textContent='';$('environment-caption').classList.add('hidden');
+}
+function showAmbientCaption(kind,text){
+  if(!settings.soundCaptions)return;
+  const old=ambientCaptions.get(kind);if(old)clearTimeout(old.timer);
+  const redraw=()=>{const el=$('environment-caption');el.textContent=[...ambientCaptions.values()].map(x=>x.text).join('\n');el.classList.toggle('hidden',ambientCaptions.size===0);};
+  const timer=setTimeout(()=>{ambientCaptions.delete(kind);redraw();},2000);
+  ambientCaptions.set(kind,{text,timer});redraw();
+}
+function environmentSound(kind,source){
+  const sound=environmentAcoustics(kind,source,player.pos,player.yaw,!hasLOS(source,player.pos));
+  if(sound?.gain>0)showAmbientCaption(kind,sound.text);
+  return sound;
+}
 function updateObjective() {
   let objective;
   if (!inventory.has('blueKey')) objective = '1. Найди синий ключ на кухонном столе.';
@@ -924,7 +944,7 @@ function jumpscare() {
 }
 
 let activeSlot = 1, restoreArmed = false, restoreTimer = null;
-const saveGuard=new OverwriteGuard();
+const saveGuard=new OverwriteGuard(), restoreGuard=new OverwriteGuard();
 try { const slot=Number(localStorage.getItem('horrror-active-slot')); if (Number.isInteger(slot) && slot>=1 && slot<=3) activeSlot=slot; } catch { /* storage optional */ }
 function getCheckpoint(slot=activeSlot) {
   try { return parseCheckpoint(localStorage.getItem(slotKey(slot)), world.doors.length, world.pages.length); }
@@ -938,6 +958,10 @@ function getBackup() {
 }
 function refreshContinueButton() {
   const saved=getCheckpoint();
+  for(const [id,key] of [['overview-manual',slotKey(activeSlot)],['overview-auto',autoSaveKey(activeSlot)],['overview-backup',backupKey(activeSlot)]]){
+    try {$(id).textContent=checkpointOverview(localStorage.getItem(key),raw=>parseCheckpoint(raw,world.doors.length,world.pages.length),AREA_NAMES);}
+    catch {$(id).textContent='Локальное хранилище недоступно';}
+  }
   const restore=$('btn-restore-backup'); restore.classList.toggle('hidden',!getBackup());
   restore.textContent=restoreArmed?'Подтвердить восстановление':'Восстановить предыдущую версию';
   $('btn-continue').classList.toggle('hidden', !saved);
@@ -1104,18 +1128,24 @@ function continueCheckpoint(saved) {
   showToast(playerRepair.moved?'Сохранение загружено: персонаж перемещён из препятствия. M — план, J — дневник.':'Сохранение загружено. M — план, J — дневник.',4000);
 }
 $('btn-restore-backup').addEventListener('click',()=>{
-  if(!getBackup()) { restoreArmed=false; refreshContinueButton(); return; }
-  if(!restoreArmed) {
-    restoreArmed=true; $('restore-status').textContent='Текущее сохранение будет заменено предыдущим. Нажми ещё раз для подтверждения.';
-    clearTimeout(restoreTimer); restoreTimer=setTimeout(()=>{restoreArmed=false; $('restore-status').textContent='Подтверждение отменено.'; refreshContinueButton();},10000);
-    refreshContinueButton(); return;
-  }
-  clearTimeout(restoreTimer);
   try {
+    const previous=localStorage.getItem(backupKey(activeSlot));
+    const current=localStorage.getItem(slotKey(activeSlot));
+    if(!previous || !parseCheckpoint(previous,world.doors.length,world.pages.length)){
+      restoreArmed=false;restoreGuard.reset();$('restore-status').textContent='Предыдущая версия недоступна.';refreshContinueButton();return;
+    }
+    if(!restoreArmed)restoreGuard.reset();
+    if(!restoreGuard.confirm(activeSlot,JSON.stringify([current,previous]))){
+      const changed=restoreArmed;restoreArmed=true;
+      $('restore-status').textContent=changed?'Сохранение изменилось. Проверь сравнение и нажми ещё раз для подтверждения.':'Текущее сохранение будет заменено предыдущим. Нажми ещё раз для подтверждения.';
+      clearTimeout(restoreTimer);restoreTimer=setTimeout(()=>{restoreArmed=false;restoreGuard.reset();$('restore-status').textContent='Подтверждение отменено.';refreshContinueButton();},10000);
+      refreshContinueButton();return;
+    }
+    clearTimeout(restoreTimer);
     const restored=restoreBackup(localStorage,activeSlot,raw=>parseCheckpoint(raw,world.doors.length,world.pages.length));
     $('restore-status').textContent=restored?'Предыдущая версия восстановлена.':'Предыдущая версия недоступна.';
   } catch { $('restore-status').textContent='Не удалось восстановить сохранение.'; }
-  restoreArmed=false; refreshContinueButton();
+  restoreArmed=false;restoreGuard.reset();refreshContinueButton();
 });
 $('btn-save').addEventListener('click', saveCheckpoint);
 $('btn-continue').addEventListener('click', ()=>continueCheckpoint(getCheckpoint()));
@@ -1198,6 +1228,7 @@ function resetBackDoor() {
   entry.sign.rotation.y=backDoorOpen ? Math.PI/2 : 0;
 }
 function updateFloorVisibility() {
+  clearAmbientCaptions();
   world.lower.visible = player.floor === 0;
   world.upper.group.visible = player.floor === 1;
   for (const [floor,group] of extras.groups) group.visible = player.floor === floor;
@@ -1224,13 +1255,14 @@ function applySettings() {
   scene.fog.far = Number(settings.distance); scene.fog.near = scene.fog.far * .55;
   camera.fov = Number(settings.fov); camera.updateProjectionMatrix();
   audio.setVolume(Number(settings.volume)); audio.setEffectsVolume(Number(settings.effects)); audio.setMusicVolume(Number(settings.music));
+  document.documentElement.style.setProperty('--hud-text-scale',String(settings.hudTextScale));
   $('grain').style.display = settings.grain ? '' : 'none';
   $('fps-counter').style.display = settings.showFPS ? '' : 'none';
   $('compass').classList.toggle('hidden',!settings.compass);
   $('exposure-status').classList.toggle('hidden',!settings.exposureHints);
   $('antialias-status').textContent=settings.antialias===startupAntialias?'':'Изменение сглаживания применится после перезапуска игры. Перед выходом сохрани прогресс.';
   $('map-discovery').checked=Boolean(settings.mapFog);
-  if(!settings.soundCaptions) $('sound-caption').classList.add('hidden');
+  if(!settings.soundCaptions) { $('sound-caption').classList.add('hidden');clearAmbientCaptions(); }
   if(settings.scareLevel==='off') $('event-scare').classList.add('hidden');
   for (const key of Object.keys(defaults)) {
     const input = $('setting-' + key);
@@ -1575,7 +1607,7 @@ function updatePlayer(dt) {
     if(expired.kind==='radio' && expired.floor===player.floor) showToast('Радио смолкло.',2000);
   for(const sound of noiseField.sources) if(sound.kind==='radio'){
     sound.pulse-=dt;
-    if(sound.pulse<=0){sound.pulse=3;if(sound.floor===player.floor)audio.radioPulse(stereoPan(sound,player.pos,player.yaw));}
+    if(sound.pulse<=0){sound.pulse=3;if(sound.floor===player.floor){const cue=environmentSound('radio',sound);audio.radioPulse(cue.pan,cue.gain);}}
   }
   if(activeClock || clockDecoy.cooldown>0){
     const clockTick=tickClock(clockDecoy,activeClock,dt);clockDecoy=clockTick.state;activeClock=clockTick.active;
@@ -1587,7 +1619,7 @@ function updatePlayer(dt) {
       activeClock.pulse-=dt;
       if(activeClock.pulse<=0){
         activeClock.pulse=1.6;
-        if(activeClock.floor===player.floor){const sound=clockAcoustics(activeClock,player.pos,player.yaw,!hasLOS(activeClock,player.pos));audio.clockRing(sound.pan,sound.gain);}
+        if(activeClock.floor===player.floor){const sound=environmentSound('clock',activeClock);audio.clockRing(sound.pan,sound.gain);}
       }
     }
     updateClockStatus();
@@ -1606,7 +1638,7 @@ function updatePlayer(dt) {
       const impact=noiseField.add({kind:'stone',x:projectile.end.x,z:projectile.end.z,floor:projectile.floor,life:DISTRACTION_DURATION});
       if (monster.mode !== 'hunt') monster.pathTimer = 0;
       if (projectile.floor === player.floor) {
-        audio.stoneImpact(stereoPan(impact, player.pos, player.yaw));
+        const sound=environmentSound('stone',impact);audio.stoneImpact(sound.pan,sound.gain);
         showToast('Камень упал. Монстр может проверить звук.', 2200);
       }
       projectile=null; stone.visible=false;
