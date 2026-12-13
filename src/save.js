@@ -31,6 +31,7 @@ import { validSecretState } from './secret-exit.js';
 import { validTrapState } from './traps.js';
 import { validMapPins } from './map-pins.js';
 import { validRunStats } from './run-stats.js';
+import { validChronicle } from './chronicle.js';
 import { validPumpState } from './pump-quest.js';
 import { validAtticState } from './attic-puzzle.js';
 import { validGarageState } from './garage-quest.js';
@@ -82,6 +83,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.mapPins !== undefined && !validMapPins(data.mapPins)) return null;
     if (data.chalkMarks !== undefined && (!validChalkMarks(data.chalkMarks) || (data.chalkMarks.some(m=>m.floor===5) && !data.secret?.open))) return null;
     if (data.stats !== undefined && !validRunStats(data.stats)) return null;
+    if (data.chronicle !== undefined && !validChronicle(data.chronicle)) return null;
     if (data.pump !== undefined && !validPumpState(data.pump)) return null;
     if (data.attic !== undefined && !validAtticState(data.attic)) return null;
     if (data.garage !== undefined && !validGarageState(data.garage)) return null;

@@ -222,3 +222,9 @@ test('clock crafting and cooldown survive saves; incomplete or forged states are
  d.clockDecoy={parts:[],crafted:false,cooldown:1};assert.equal(parse(d),null);
  d.clockDecoy={parts:['clock-spring','clock-spring'],crafted:false,cooldown:0};assert.equal(parse(d),null);
 });
+
+test('chronicle round-trips and legacy saves load; malformed events reject the checkpoint',()=>{
+ const d=sample();assert.ok(parse(d));d.chronicle=[{id:'blueKey',time:12,floor:0},{id:'floor2',time:22,floor:2}];assert.deepEqual(parse(d),d);
+ d.chronicle.push({id:'blueKey',time:23,floor:0});assert.equal(parse(d),null);
+ d.chronicle=[{id:'<script>',time:1,floor:0}];assert.equal(parse(d),null);
+});

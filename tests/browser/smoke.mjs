@@ -515,6 +515,7 @@ try {
   await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
   const clockSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
   assert.equal(clockSave.clockDecoy.crafted,true);assert.equal(clockSave.clockDecoy.parts.length,3);assert.ok(clockSave.clockDecoy.cooldown>0);
+  assert.ok(clockSave.chronicle.some(e=>e.id==='clock'));assert.ok(clockSave.chronicle.some(e=>e.id==='floor2'));
   await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   // An incorrect setting creates a real, temporary noise and prevents saving.
   await interactWith(-6,5,'Реле 1: звезда');
@@ -532,6 +533,13 @@ try {
   await interactWith(-9,5,'Проверить приёмник сестры');
   await page.locator('#toast').filter({hasText:'Сигнал сестры восстановлен'}).waitFor();
   await page.keyboard.press('KeyJ'); await page.locator('#signal-journal').filter({hasText:'восстановление выносливости +15%'}).waitFor();
+  await page.locator('#chronicle-list').filter({hasText:'Восстановил сигнал сестры'}).waitFor();
+  await page.locator('#chronicle-filter').selectOption('places');
+  await page.locator('#chronicle-list').filter({hasText:'Впервые вошёл в подвал'}).waitFor();
+  assert.equal(await page.locator('#chronicle-list').getByText('Восстановил сигнал сестры').count(),0);
+  await page.locator('#chronicle-filter').selectOption('quests');
+  await page.locator('#chronicle-list').filter({hasText:'Собрал механический будильник'}).waitFor();
+  await page.locator('#chronicle-filter').selectOption('all');
   await page.locator('#btn-journal-back').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   await interactWith(0,5.8,'Вернуться в прихожую');
   const signalSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
@@ -579,6 +587,7 @@ try {
   await page.locator('#toast').filter({hasText:'потеря рассудка снижена'}).waitFor();
   await page.keyboard.press('KeyJ');
   await page.locator('#locket-journal').filter({hasText:'Медальон восстановлен'}).waitFor();
+  await page.locator('#chronicle-list').filter({hasText:'Собрал механический будильник'}).waitFor();
   await page.locator('#btn-journal-back').click();
   await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   await interactWith(5,-4,'Осмотреть гараж и машину');
