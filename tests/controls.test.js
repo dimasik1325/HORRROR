@@ -33,3 +33,9 @@ test('detector key migrates existing ten-action bindings without overwriting use
  const migrated=normalizeBindings(old);assert.equal(migrated.map,'KeyH');assert.equal(migrated.interact,'KeyQ');
  assert.notEqual(migrated.detector,'KeyH');assert.ok(validBindings(migrated));
 });
+
+test('peek key migrates old bindings without overwriting a player remap',()=>{
+ const {peek,...old}=DEFAULT_BINDINGS;old.map='KeyV';old.interact='KeyQ';
+ const migrated=normalizeBindings(old);assert.equal(migrated.map,'KeyV');assert.equal(migrated.interact,'KeyQ');
+ assert.notEqual(migrated.peek,'KeyV');assert.ok(validBindings(migrated));
+});

@@ -15,3 +15,10 @@ test('breath drains only when hidden; exhaustion forces exit with cooldown',()=>
   assert.equal(b.breath,8); assert.equal(b.cooldown,4);
   assert.equal(tickHiding(b,100).breath,HIDE_DURATION);
 });
+
+test('peeking exposes a hiding player only to a nearby visible active Guardian',async()=>{
+ const {canSpotPeek,PEEK_SIGHT_RANGE}=await import('../src/hiding.js');
+ const danger={hidden:true,peeking:true,monsterActive:true,sameFloor:true,distance:PEEK_SIGHT_RANGE-.01,visible:true};
+ assert.equal(canSpotPeek(danger),true);
+ for(const change of [{hidden:false},{peeking:false},{monsterActive:false},{sameFloor:false},{visible:false},{distance:PEEK_SIGHT_RANGE},{distance:NaN}])assert.equal(canSpotPeek({...danger,...change}),false);
+});

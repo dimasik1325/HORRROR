@@ -17,7 +17,7 @@ import { endingFrame } from './ending-scene.js';
 import { PerformanceTrial, formatPerformanceTrial } from './performance-trial.js';
 import { FramePacer } from './frame-pacer.js';
 import { slotKey, backupKey, writeWithBackup, restoreBackup, parseCheckpoint } from './save.js';
-import { HIDE_DURATION, HIDE_COOLDOWN, canEnterHiding, tickHiding } from './hiding.js';
+import { HIDE_DURATION, HIDE_COOLDOWN, canEnterHiding, tickHiding, canSpotPeek } from './hiding.js';
 import { MAX_DISTRACTIONS, DISTRACTION_DURATION, DISTRACTION_COOLDOWN, distractionTarget, canInvestigateNoise, FLIGHT_DURATION, projectilePosition, stereoPan } from './distraction.js';
 import { AREA_NAMES, PORTALS, RECORDINGS, buildExtraAreas } from './extra-areas.js';
 import { MEMENTOS } from './mementos.js';
@@ -130,7 +130,7 @@ const player = {
   sanity: 100,
   battery: 100,
   flashlightOn: true,
-  hidden: false, breath: HIDE_DURATION, hideCooldown: 0, previousFlashlight: true,
+  hidden: false, peeking:false, breath: HIDE_DURATION, hideCooldown: 0, previousFlashlight: true,
   crouch: false,
   moving: false,
   running: false,
@@ -411,6 +411,8 @@ function setHiding(hidden, exhausted = false) {
       }
     } else showToast('Ты вышел из укрытия.', 2000);
   }
+  player.peeking=false;keys[bindings.peek]=false;
+  $('hiding-mask').classList.remove('peeking');
   $('hiding-mask').classList.toggle('hidden', !player.hidden);
   $('hiding-status').classList.toggle('hidden', !player.hidden);
   $('crosshair').classList.toggle('hidden', player.hidden);
@@ -738,7 +740,7 @@ function startGame() {
   player.pos.set(0, 0, 6.2); player.floor = 0; updateFloorVisibility();
   player.yaw = 0; player.pitch = 0;
   player.stamina = 100; player.sanity = 100; player.battery = 100;
-  player.flashlightOn = true; player.crouch = false; player.hidden = false; player.breath = HIDE_DURATION; player.hideCooldown = 0;
+  player.flashlightOn = true; player.crouch = false; player.hidden = false; player.peeking=false; $('hiding-mask').classList.remove('peeking'); player.breath = HIDE_DURATION; player.hideCooldown = 0;
   $('snare-status').classList.add('hidden'); $('barricade-status').classList.add('hidden');
   $('hiding-mask').classList.add('hidden'); $('hiding-status').classList.add('hidden'); $('crosshair').classList.remove('hidden');
   Object.keys(keys).forEach(k => { keys[k] = false; });
@@ -764,6 +766,7 @@ function startGame() {
 function pauseGame() {
   if (state !== GameState.PLAYING) return;
   performanceTrial.suspend();
+  player.peeking=false;$('hiding-mask').classList.remove('peeking');
   sprintLatched=false; $('sprint-status').classList.add('hidden');
   state = GameState.PAUSED;
   Object.keys(keys).forEach(k => { keys[k] = false; });
@@ -1470,6 +1473,8 @@ function updatePlayer(dt) {
     }
   }
 
+  player.peeking=player.hidden && Boolean(keys[bindings.peek]);
+  $('hiding-mask').classList.toggle('peeking',player.peeking);
   const sprungWire=tripWire(wires,{floor:player.floor,position:player.pos,moving:player.moving});
   if(sprungWire.wire){
     wires=sprungWire.state;extras.updateWires(wires);noiseField.add({kind:'wire',x:sprungWire.wire.x,z:sprungWire.wire.z,floor:player.floor,life:WIRE_DURATION});
@@ -1632,7 +1637,11 @@ function updateMonster(dt) {
   const dist = player.pos.distanceTo(monster.pos);
   const difficulty = difficultyConfig(settings.difficulty);
   const sightLine=hasLOS(monster.pos,player.pos);
-  const seesPlayer = !player.hidden && dist < difficulty.sight && sightLine && (player.flashlightOn && player.battery > 0 || dist < 4.5);
+  const spottedPeek=canSpotPeek({hidden:player.hidden,peeking:player.peeking,monsterActive:monster.active,sameFloor:true,distance:dist,visible:sightLine});
+  if(spottedPeek && monster.graceTimer<=0){
+    setHiding(false);showToast('Ты выглянул слишком близко — Хранитель заметил тебя!',4000);
+  }
+  const seesPlayer = spottedPeek || (!player.hidden && dist < difficulty.sight && sightLine && (player.flashlightOn && player.battery > 0 || dist < 4.5));
   const hearsPlayer=hearsRunning({active:monster.active,sameFloor:true,hidden:player.hidden,running:player.running,moving:player.moving,distance:dist,range:difficulty.hearing,occluded:!sightLine});
   footsteps=stepFootstepMemory(footsteps,{audible:hearsPlayer && !seesPlayer && monster.graceTimer<=0,position:player.pos,floor:player.floor,dt});
   monster.graceTimer = Math.max(0, (monster.graceTimer || 0) - dt);
@@ -1794,7 +1803,7 @@ function loop(now = performance.now()) {
 
   if (state !== GameState.MENU) renderer.render(scene, camera);
   if(performanceTrial.running){
-    const measured=performanceTrial.frame(now,state===GameState.PLAYING&&!document.hidden,renderer.getPixelRatio());
+    const measured=performanceTrial.frame(now,state===GameState.PLAYING&&!document.hidden&&document.hasFocus(),renderer.getPixelRatio());
     const label=`Измерение FPS: ${Math.min(20,Math.floor(performanceTrial.elapsed/1000))} / 20 с`;
     if(benchmarkDisplay!==label){benchmarkDisplay=label;$('benchmark-live').textContent=label;}
     if(measured){

@@ -1,6 +1,6 @@
 // WASD, arrows, Shift and Escape remain reserved for movement and pausing.
-export const DEFAULT_BINDINGS={interact:'KeyE',flashlight:'KeyF',throw:'KeyR',crouch:'KeyC',battery:'KeyB',inventory:'KeyI',journal:'KeyJ',map:'KeyM',barricade:'KeyT',flash:'KeyG',detector:'KeyH'};
-export const ACTION_LABELS={interact:'Действие',flashlight:'Фонарь',throw:'Бросок камня',crouch:'Красться',battery:'Батарейка',inventory:'Инвентарь',journal:'Дневник',map:'Карта',barricade:'Баррикада',flash:'Защитная вспышка',detector:'Детектор Хранителя'};
+export const DEFAULT_BINDINGS={interact:'KeyE',flashlight:'KeyF',throw:'KeyR',crouch:'KeyC',battery:'KeyB',inventory:'KeyI',journal:'KeyJ',map:'KeyM',barricade:'KeyT',flash:'KeyG',detector:'KeyH',peek:'KeyV'};
+export const ACTION_LABELS={interact:'Действие',flashlight:'Фонарь',throw:'Бросок камня',crouch:'Красться',battery:'Батарейка',inventory:'Инвентарь',journal:'Дневник',map:'Карта',barricade:'Баррикада',flash:'Защитная вспышка',detector:'Детектор Хранителя',peek:'Выглянуть из укрытия (удерживать)'};
 export const ALLOWED_CODES=[...'BCEFGHIJKLMNOPQRTUVXYZ'.split('').map(c=>'Key'+c), ...'0123456789'.split('').map(c=>'Digit'+c)];
 export function validBindings(value){
  return !!value && typeof value==='object' && !Array.isArray(value) && Object.keys(DEFAULT_BINDINGS).every(k=>ALLOWED_CODES.includes(value[k])) && new Set(Object.keys(DEFAULT_BINDINGS).map(k=>value[k])).size===Object.keys(DEFAULT_BINDINGS).length;
@@ -11,7 +11,7 @@ export function normalizeBindings(value){
  if(value && typeof value==='object' && !Array.isArray(value)){
   const actions=Object.keys(DEFAULT_BINDINGS), original=actions.filter(k=>value[k]!==undefined), codes=original.map(k=>value[k]);
   // Only actions added in later versions may be absent.
-  const old=actions.filter(k=>k!=='barricade'&&k!=='flash'&&k!=='detector');
+  const old=actions.filter(k=>k!=='barricade'&&k!=='flash'&&k!=='detector'&&k!=='peek');
   if(old.every(k=>value[k]!==undefined)&&codes.every(c=>ALLOWED_CODES.includes(c))&&new Set(codes).size===codes.length){
    const result=Object.fromEntries(original.map(k=>[k,value[k]]));
    for(const action of actions.filter(k=>value[k]===undefined)){

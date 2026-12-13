@@ -110,6 +110,9 @@ try {
   await page.getByText('[Q] Спрятаться в шкафу').waitFor({timeout:10000});
   await page.keyboard.press('KeyQ');
   await page.locator('#hiding-status:not(.hidden)').waitFor();
+  await page.keyboard.down('KeyV');await page.locator('#hiding-mask.peeking').waitFor();
+  await page.locator('#peek-status').filter({hasText:'Хранитель может увидеть'}).waitFor();
+  await page.keyboard.up('KeyV');await page.locator('#hiding-mask:not(.peeking)').waitFor();
   await page.evaluate(() => document.exitPointerLock());
   await page.locator('#pause:not(.hidden)').waitFor();
   await page.locator('#btn-save').click();

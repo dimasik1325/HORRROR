@@ -17,3 +17,10 @@ export function tickHiding({hidden, breath, cooldown}, dt, maxBreath=HIDE_DURATI
   }
   return next;
 }
+
+// Peeking is voluntary: only a nearby active Guardian with an unobstructed
+// line of sight on the same floor can spot the player through the opening.
+export const PEEK_SIGHT_RANGE=5;
+export function canSpotPeek({hidden,peeking,monsterActive,sameFloor,distance,visible}){
+ return !!hidden && !!peeking && !!monsterActive && !!sameFloor && !!visible && Number.isFinite(distance) && distance<PEEK_SIGHT_RANGE;
+}
