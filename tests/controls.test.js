@@ -39,3 +39,9 @@ test('peek key migrates old bindings without overwriting a player remap',()=>{
  const migrated=normalizeBindings(old);assert.equal(migrated.map,'KeyV');assert.equal(migrated.interact,'KeyQ');
  assert.notEqual(migrated.peek,'KeyV');assert.ok(validBindings(migrated));
 });
+
+test('chalk binding migrates old settings without overwriting a remap',()=>{
+ const {chalk,...old}=DEFAULT_BINDINGS;old.map='KeyX';old.interact='KeyQ';
+ const migrated=normalizeBindings(old);assert.equal(migrated.map,'KeyX');assert.equal(migrated.interact,'KeyQ');
+ assert.notEqual(migrated.chalk,'KeyX');assert.ok(validBindings(migrated));
+});

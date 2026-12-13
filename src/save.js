@@ -15,6 +15,7 @@ import { validWorkshopState } from './workshop-puzzle.js';
 import { validLocket } from './locket.js';
 import { validSignalPuzzle } from './signal-puzzle.js';
 import { validPlayerNotes } from './player-notes.js';
+import { validChalkMarks } from './chalk.js';
 import { validDynamos } from './dynamos.js';
 import { validDetector } from './detector.js';
 import { validWires } from './tripwires.js';
@@ -75,6 +76,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if ((data.player.floor===5 || data.monster.floor===5) && !data.secret?.open) return null;
     if (data.traps !== undefined && !validTrapState(data.traps)) return null;
     if (data.mapPins !== undefined && !validMapPins(data.mapPins)) return null;
+    if (data.chalkMarks !== undefined && (!validChalkMarks(data.chalkMarks) || (data.chalkMarks.some(m=>m.floor===5) && !data.secret?.open))) return null;
     if (data.stats !== undefined && !validRunStats(data.stats)) return null;
     if (data.pump !== undefined && !validPumpState(data.pump)) return null;
     if (data.attic !== undefined && !validAtticState(data.attic)) return null;

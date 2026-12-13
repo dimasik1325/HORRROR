@@ -199,3 +199,10 @@ test('signal puzzle saves valid progress and rejects forged completions while ol
  d.signalPuzzle.clues=['signal-attic','signal-basement','signal-yard'];assert.deepEqual(parse(d),d);
  d.signalPuzzle.relays=[0,0,0];assert.equal(parse(d),null);
 });
+
+test('floor marks round-trip, validate bounds and accept legacy checkpoints',()=>{
+ const d=sample();assert.ok(parse(d));d.chalkMarks=[{floor:0,x:0,z:6,yaw:1.5},{floor:3,x:-5,z:2,yaw:0}];
+ assert.deepEqual(parse(d),d);d.chalkMarks[0].x=100;assert.equal(parse(d),null);
+ d.chalkMarks=[{floor:5,x:0,z:0,yaw:0}];assert.equal(parse(d),null);
+ d.chalkMarks=[{floor:0,x:0,z:0,yaw:10}];assert.equal(parse(d),null);
+});

@@ -55,6 +55,9 @@ try {
   await page.locator('#hud:not(.hidden)').waitFor();
   await page.locator('#exposure-status:not(.hidden)').filter({hasText:'прямой видимости'}).waitFor();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await page.keyboard.press('KeyX');await page.locator('#chalk-count').filter({hasText:'11'}).waitFor();
+  await page.keyboard.press('KeyX');await page.locator('#chalk-count').filter({hasText:'12'}).waitFor();
+  await page.keyboard.press('KeyX');await page.locator('#chalk-count').filter({hasText:'11'}).waitFor();
   await page.keyboard.press('Shift');await page.locator('#sprint-status:not(.hidden)').waitFor();
   await page.keyboard.press('Shift');await page.locator('#sprint-status').waitFor({state:'hidden'});
   await page.keyboard.press('KeyR');
@@ -82,6 +85,7 @@ try {
   await page.getByText('Игра сохранена на этом устройстве.').waitFor();
   const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('horrror-checkpoint-v1')));
   assert.equal(saved.distractions, 2);
+  assert.equal(saved.chalkMarks.length,1);assert.equal(saved.chalkMarks[0].floor,0);
   assert.equal(saved.playerNotes[0],'Синяя дверь: ванная <b>не разметка</b>');
   assert.equal(saved.playerNotes[3],'Мелодия на чердаке');
   assert.ok(saved.player.z < 6.0, `W did not move the player: ${saved.player.z}`);
@@ -104,6 +108,7 @@ try {
   await page.locator('#btn-continue:not(.hidden)').click();
   await page.locator('#hud:not(.hidden)').waitFor();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await page.locator('#chalk-count').filter({hasText:'11'}).waitFor();
   await page.keyboard.press('KeyJ'); await page.locator('#journal:not(.hidden)').waitFor();
   assert.equal(await page.locator('#player-note').inputValue(),'Синяя дверь: ванная <b>не разметка</b>');
   await page.locator('#note-area').selectOption('3');
@@ -126,6 +131,8 @@ try {
   await page.getByText('[Q] Спрятаться в шкафу').waitFor({timeout:10000});
   await page.keyboard.press('KeyQ');
   await page.locator('#hiding-status:not(.hidden)').waitFor();
+  await page.keyboard.press('KeyX');await page.locator('#toast').filter({hasText:'В укрытии нельзя ставить метки'}).waitFor();
+  await page.locator('#chalk-count').filter({hasText:'11'}).waitFor();
   await page.keyboard.down('KeyV');await page.locator('#hiding-mask.peeking').waitFor();
   await page.locator('#peek-status').filter({hasText:'Хранитель может увидеть'}).waitFor();
   await page.keyboard.up('KeyV');await page.locator('#hiding-mask:not(.peeking)').waitFor();
@@ -168,6 +175,8 @@ try {
   // Map can track optional quests without altering the main quest.
   await page.keyboard.press('KeyM');
   await page.locator('#map-screen:not(.hidden)').waitFor();
+  await page.locator('#map-chalk-count').filter({hasText:'Метки на этом этаже: 1'}).waitFor();
+  await page.locator('#map-chalk').uncheck();await page.locator('#map-chalk').check();
   await page.locator('#btn-pin-here').click();
   await page.locator('#map-pin-status').filter({hasText:'Отметка: X'}).waitFor();
   assert.equal(await page.locator('#map-goal').inputValue(),'personal');

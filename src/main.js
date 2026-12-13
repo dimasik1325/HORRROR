@@ -50,6 +50,8 @@ import { trackedGoalLabel } from './goal-tracker.js';
 import { SECRET_TEXT, TUNNEL_ENTRY, newSecretState, readSecretClue, useSecretHatch, openTunnelGate } from './secret-exit.js';
 import { newTrapState, armTrap, tripTrap, SNARE_STUN_SECONDS } from './traps.js';
 import { newMapPins, normalizeMapPins, mapPixelToWorld, setMapPin } from './map-pins.js';
+import { MAX_CHALK_MARKS, newChalkMarks, toggleChalkMark } from './chalk.js';
+import { createChalkMeshes, updateChalkMeshes } from './chalk-mesh.js';
 import { mapMarkers, mapMarkerLegend } from './map-markers.js';
 import { newRunStats, visitFloor, formatRunStats } from './run-stats.js';
 import { newPumpState, closePumpValve, operatePump, movementWaterMultiplier } from './pump-quest.js';
@@ -88,6 +90,7 @@ let attic = newAtticState();
 let pump = newPumpState();
 let stats = newRunStats();
 let mapPins = newMapPins();
+let chalkMarks = newChalkMarks();
 let traps = newTrapState();
 let secret = newSecretState();
 let tunnelNotes=[];
@@ -192,6 +195,20 @@ const audio = new HorrorAudio();
 const stone = new THREE.Mesh(new THREE.IcosahedronGeometry(.10, 1), new THREE.MeshStandardMaterial({color:0x827d73,roughness:1}));
 stone.scale.set(1,.7,.8); stone.visible=false; scene.add(stone);
 
+// Fixed mesh pool: placing/removing marks does not allocate during play.
+const chalkMeshes=createChalkMeshes(scene);
+function updateChalkMarks(){
+  updateChalkMeshes(chalkMeshes,chalkMarks,player.floor);
+  $('chalk-count').textContent=String(MAX_CHALK_MARKS-chalkMarks.length);
+}
+function togglePlayerChalk(){
+  const result=toggleChalkMark(chalkMarks,{floor:player.floor,x:player.pos.x,z:player.pos.z,yaw:player.yaw,hidden:player.hidden});
+  chalkMarks=result.marks;updateChalkMarks();
+  const key=keyLabel(bindings.chalk);
+  const messages={placed:`Метка поставлена по направлению взгляда. ${key} рядом — убрать. Осталось: ${MAX_CHALK_MARKS-chalkMarks.length}. Сохрани игру, чтобы не потерять изменения.`,removed:`Метка убрана. Доступно: ${MAX_CHALK_MARKS-chalkMarks.length}.`,full:'Все метки использованы. Подойди к старой метке и убери её.',hidden:'В укрытии нельзя ставить метки.',invalid:'Здесь нельзя поставить метку.'};
+  showToast(messages[result.event],4000);
+}
+
 // фонарь
 const flashlight = new THREE.SpotLight(0xfff2d0, 60, 26, 0.42, 0.45, 1.6);
 flashlight.castShadow = false;
@@ -274,6 +291,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === bindings.barricade && state === GameState.PLAYING) interactBarricade();
   if (e.code === bindings.flash && state === GameState.PLAYING) triggerDefensiveFlash();
   if (e.code === bindings.detector && state === GameState.PLAYING) triggerDetector();
+  if (e.code === bindings.chalk && state === GameState.PLAYING) togglePlayerChalk();
   if (e.code === bindings.crouch && state === GameState.PLAYING && !player.hidden) player.crouch = !player.crouch;
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -727,6 +745,7 @@ function startGame() {
   endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
   playerNotes=newPlayerNotes();signalPuzzle=newSignalPuzzle();extras.updateSignal(signalPuzzle);
+  chalkMarks=newChalkMarks();
   detector=newDetector();extras.updateDetector(detector);updateDetectorStatus();dynamos=newDynamos();extras.updateDynamos(dynamos);locket=newLocket();extras.updateLocket(locket);
   tunnelDripTimer=2; tunnelNotes=[];extras.updateTunnelNotes(tunnelNotes); wires=newWires();extras.updateWires(wires);$('alarm-status').classList.add('hidden');$('dynamo-status').classList.add('hidden');
   nursery=newNursery();extras.updateNursery(nursery);$('battery-capacity').textContent=String(batteryCapacity(nursery));
@@ -922,7 +941,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, dynamos, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, dynamos, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -977,6 +996,7 @@ function continueCheckpoint(saved) {
   detector=saved.detector ?? newDetector();extras.updateDetector(detector);updateDetectorStatus();
   locket=saved.locket ?? newLocket();extras.updateLocket(locket);
   playerNotes=saved.playerNotes ?? newPlayerNotes();
+  chalkMarks=saved.chalkMarks ?? newChalkMarks();
   signalPuzzle=saved.signalPuzzle ?? newSignalPuzzle();extras.updateSignal(signalPuzzle);
   dynamos=saved.dynamos ?? newDynamos();extras.updateDynamos(dynamos);$('dynamo-status').classList.add('hidden');
   nursery=saved.nursery ?? newNursery(); extras.updateNursery(nursery); $('battery-capacity').textContent=String(batteryCapacity(nursery));
@@ -1099,6 +1119,7 @@ function updateFloorVisibility() {
   world.lower.visible = player.floor === 0;
   world.upper.group.visible = player.floor === 1;
   for (const [floor,group] of extras.groups) group.visible = player.floor === floor;
+  updateChalkMarks();
 }
 function applySettings() {
   quality = settings.quality;
@@ -1386,6 +1407,14 @@ function renderMap() {
     const revealed=new Set(exploration[player.floor]); g.fillStyle='rgba(3,5,7,.95)';
     for(let row=0;row<MAP_ROWS;row++) for(let col=0;col<MAP_COLS;col++) if(!revealed.has(row*MAP_COLS+col)) g.fillRect(x(-11+2*col),z(-16+2*row),50,50);
   }
+  if($('map-chalk').checked){
+    g.strokeStyle='#e8d9ad';g.lineWidth=3;
+    for(const mark of chalkMarks.filter(m=>m.floor===player.floor)){
+      g.beginPath();g.moveTo(x(mark.x),z(mark.z));g.lineTo(x(mark.x-Math.sin(mark.yaw)*.6),z(mark.z-Math.cos(mark.yaw)*.6));g.stroke();
+      g.beginPath();g.arc(x(mark.x),z(mark.z),3,0,Math.PI*2);g.stroke();
+    }
+  }
+  $('map-chalk-count').textContent=`Метки на этом этаже: ${chalkMarks.filter(m=>m.floor===player.floor).length}; доступно: ${MAX_CHALK_MARKS-chalkMarks.length}.`;
   if(pin) { g.strokeStyle='#ff90cb'; g.lineWidth=3; g.strokeRect(x(pin.x)-8,z(pin.z)-8,16,16); }
   if(marker) { g.fillStyle = '#f5c74e'; g.beginPath(); g.arc(x(marker[0]), z(marker[1]), 8, 0, Math.PI*2); g.fill(); }
   g.fillStyle = '#fff'; g.beginPath(); g.arc(x(player.pos.x), z(player.pos.z), 7, 0, Math.PI*2); g.fill();
@@ -1409,6 +1438,7 @@ $('btn-pin-coordinates').addEventListener('click',()=>{
 $('btn-pin-clear').addEventListener('click',()=>{ mapPins[player.floor]=null; renderMap(); updateTrackedGoal(); });
 $('map-goal').addEventListener('change',()=>{renderMap();updateTrackedGoal();});
 $('map-overlay').addEventListener('change',renderMap);
+$('map-chalk').addEventListener('change',renderMap);
 $('map-discovery').addEventListener('change',e=>{settings.mapFog=e.target.checked;applySettings();renderMap();});
 $('btn-map-back').addEventListener('click', () => { hide('map-screen'); resumeGame(); });
 
