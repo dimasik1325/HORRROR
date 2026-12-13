@@ -45,3 +45,9 @@ test('chalk binding migrates old settings without overwriting a remap',()=>{
  const migrated=normalizeBindings(old);assert.equal(migrated.map,'KeyX');assert.equal(migrated.interact,'KeyQ');
  assert.notEqual(migrated.chalk,'KeyX');assert.ok(validBindings(migrated));
 });
+
+
+test('marker type binding preserves existing key assignments on migration',()=>{
+ const {chalkType,...old}=DEFAULT_BINDINGS;old.map='KeyZ';
+ const migrated=normalizeBindings(old);assert.equal(migrated.map,'KeyZ');assert.notEqual(migrated.chalkType,'KeyZ');assert.ok(validBindings(migrated));
+});

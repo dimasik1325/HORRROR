@@ -50,7 +50,7 @@ import { trackedGoalLabel } from './goal-tracker.js';
 import { SECRET_TEXT, TUNNEL_ENTRY, newSecretState, readSecretClue, useSecretHatch, openTunnelGate } from './secret-exit.js';
 import { newTrapState, armTrap, tripTrap, SNARE_STUN_SECONDS } from './traps.js';
 import { newMapPins, normalizeMapPins, mapPixelToWorld, setMapPin } from './map-pins.js';
-import { MAX_CHALK_MARKS, newChalkMarks, toggleChalkMark } from './chalk.js';
+import { MAX_CHALK_MARKS, CHALK_LABELS, newChalkMarks, toggleChalkMark, cycleChalkMark } from './chalk.js';
 import { createChalkMeshes, updateChalkMeshes } from './chalk-mesh.js';
 import { mapMarkers, mapMarkerLegend } from './map-markers.js';
 import { newRunStats, visitFloor, formatRunStats } from './run-stats.js';
@@ -205,7 +205,14 @@ function togglePlayerChalk(){
   const result=toggleChalkMark(chalkMarks,{floor:player.floor,x:player.pos.x,z:player.pos.z,yaw:player.yaw,hidden:player.hidden});
   chalkMarks=result.marks;updateChalkMarks();
   const key=keyLabel(bindings.chalk);
-  const messages={placed:`Метка поставлена по направлению взгляда. ${key} рядом — убрать. Осталось: ${MAX_CHALK_MARKS-chalkMarks.length}. Сохрани игру, чтобы не потерять изменения.`,removed:`Метка убрана. Доступно: ${MAX_CHALK_MARKS-chalkMarks.length}.`,full:'Все метки использованы. Подойди к старой метке и убери её.',hidden:'В укрытии нельзя ставить метки.',invalid:'Здесь нельзя поставить метку.'};
+  const messages={placed:`Метка «путь» поставлена по направлению взгляда. ${key} рядом — убрать, ${keyLabel(bindings.chalkType)} — изменить тип. Осталось: ${MAX_CHALK_MARKS-chalkMarks.length}. Сохрани игру, чтобы не потерять изменения.`,removed:`Метка убрана. Доступно: ${MAX_CHALK_MARKS-chalkMarks.length}.`,full:'Все метки использованы. Подойди к старой метке и убери её.',hidden:'В укрытии нельзя ставить метки.',invalid:'Здесь нельзя поставить метку.'};
+  showToast(messages[result.event],4000);
+}
+
+function cyclePlayerChalk(){
+  const result=cycleChalkMark(chalkMarks,{floor:player.floor,x:player.pos.x,z:player.pos.z,hidden:player.hidden});
+  chalkMarks=result.marks;updateChalkMarks();
+  const messages={changed:`Метка: ${CHALK_LABELS[result.type]}. «Проверено» не означает, что место безопасно. Сохрани игру.`,missing:'Рядом нет метки. Подойди ближе, чтобы изменить её тип.',hidden:'В укрытии нельзя менять метки.',invalid:'Метка недоступна.'};
   showToast(messages[result.event],4000);
 }
 
@@ -292,6 +299,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === bindings.flash && state === GameState.PLAYING) triggerDefensiveFlash();
   if (e.code === bindings.detector && state === GameState.PLAYING) triggerDetector();
   if (e.code === bindings.chalk && state === GameState.PLAYING) togglePlayerChalk();
+  if (e.code === bindings.chalkType && state === GameState.PLAYING) cyclePlayerChalk();
   if (e.code === bindings.crouch && state === GameState.PLAYING && !player.hidden) player.crouch = !player.crouch;
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -1408,13 +1416,20 @@ function renderMap() {
     for(let row=0;row<MAP_ROWS;row++) for(let col=0;col<MAP_COLS;col++) if(!revealed.has(row*MAP_COLS+col)) g.fillRect(x(-11+2*col),z(-16+2*row),50,50);
   }
   if($('map-chalk').checked){
-    g.strokeStyle='#e8d9ad';g.lineWidth=3;
+    g.lineWidth=3;
     for(const mark of chalkMarks.filter(m=>m.floor===player.floor)){
-      g.beginPath();g.moveTo(x(mark.x),z(mark.z));g.lineTo(x(mark.x-Math.sin(mark.yaw)*.6),z(mark.z-Math.cos(mark.yaw)*.6));g.stroke();
-      g.beginPath();g.arc(x(mark.x),z(mark.z),3,0,Math.PI*2);g.stroke();
+      const type=mark.type??'route';g.strokeStyle=type==='danger'?'#e88983':type==='checked'?'#a4d4b5':'#e8d9ad';
+      if(type==='danger'){
+        g.beginPath();g.moveTo(x(mark.x)-6,z(mark.z)-6);g.lineTo(x(mark.x)+6,z(mark.z)+6);g.moveTo(x(mark.x)+6,z(mark.z)-6);g.lineTo(x(mark.x)-6,z(mark.z)+6);g.stroke();
+      } else if(type==='checked'){
+        g.beginPath();g.arc(x(mark.x),z(mark.z),7,0,Math.PI*2);g.stroke();
+      } else {
+        g.beginPath();g.moveTo(x(mark.x),z(mark.z));g.lineTo(x(mark.x-Math.sin(mark.yaw)*.6),z(mark.z-Math.cos(mark.yaw)*.6));g.stroke();
+        g.beginPath();g.arc(x(mark.x),z(mark.z),3,0,Math.PI*2);g.stroke();
+      }
     }
   }
-  $('map-chalk-count').textContent=`Метки на этом этаже: ${chalkMarks.filter(m=>m.floor===player.floor).length}; доступно: ${MAX_CHALK_MARKS-chalkMarks.length}.`;
+  $('map-chalk-count').textContent=`Метки на этом этаже: ${chalkMarks.filter(m=>m.floor===player.floor).length}; доступно: ${MAX_CHALK_MARKS-chalkMarks.length}. Стрелка — путь, крест — опасность, круг — проверено (не гарантия безопасности).`;
   if(pin) { g.strokeStyle='#ff90cb'; g.lineWidth=3; g.strokeRect(x(pin.x)-8,z(pin.z)-8,16,16); }
   if(marker) { g.fillStyle = '#f5c74e'; g.beginPath(); g.arc(x(marker[0]), z(marker[1]), 8, 0, Math.PI*2); g.fill(); }
   g.fillStyle = '#fff'; g.beginPath(); g.arc(x(player.pos.x), z(player.pos.z), 7, 0, Math.PI*2); g.fill();

@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {MAX_CHALK_MARKS,newChalkMarks,validChalkMarks,toggleChalkMark} from '../src/chalk.js';
+import {MAX_CHALK_MARKS,newChalkMarks,validChalkMarks,toggleChalkMark,cycleChalkMark} from '../src/chalk.js';
 const at=(x,z,floor=0,yaw=0)=>({x,z,floor,yaw});
 test('directional marks can be placed, retrieved nearby and isolated per floor',()=>{
  let marks=newChalkMarks(),r=toggleChalkMark(marks,at(0,0,0,Math.PI*2));
@@ -17,4 +17,18 @@ test('capacity, malformed marks and bad positions are rejected',()=>{
  assert.equal(validChalkMarks([...marks,marks[0]]),false);
  assert.equal(validChalkMarks([{...marks[0],yaw:Infinity}]),false);
  assert.equal(validChalkMarks([{...marks[0],floor:6}]),false);
+});
+
+
+test('marker types cycle without deleting marks or implying actual safety',()=>{
+ let marks=toggleChalkMark([],at(0,0)).marks;
+ assert.equal(marks[0].type,'route');
+ for(const type of ['danger','checked','route']){
+  const result=cycleChalkMark(marks,at(0,0));assert.equal(result.event,'changed');assert.equal(result.type,type);assert.equal(result.marks.length,1);marks=result.marks;
+ }
+ assert.equal(cycleChalkMark(marks,at(0,0,1)).event,'missing');
+ assert.equal(cycleChalkMark(marks,{...at(0,0),hidden:true}).event,'hidden');
+ assert.equal(validChalkMarks([{...marks[0],type:'bad'}]),false);
+ const legacy=marks.map(({type,...rest})=>rest);assert.equal(validChalkMarks(legacy),true);
+ assert.equal(cycleChalkMark(legacy,at(0,0)).type,'danger');
 });

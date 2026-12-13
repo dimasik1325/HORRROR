@@ -58,6 +58,7 @@ try {
   await page.keyboard.press('KeyX');await page.locator('#chalk-count').filter({hasText:'11'}).waitFor();
   await page.keyboard.press('KeyX');await page.locator('#chalk-count').filter({hasText:'12'}).waitFor();
   await page.keyboard.press('KeyX');await page.locator('#chalk-count').filter({hasText:'11'}).waitFor();
+  await page.keyboard.press('KeyZ');await page.locator('#toast').filter({hasText:'Метка: опасность'}).waitFor();
   await page.keyboard.press('Shift');await page.locator('#sprint-status:not(.hidden)').waitFor();
   await page.keyboard.press('Shift');await page.locator('#sprint-status').waitFor({state:'hidden'});
   await page.keyboard.press('KeyR');
@@ -85,7 +86,7 @@ try {
   await page.getByText('Игра сохранена на этом устройстве.').waitFor();
   const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('horrror-checkpoint-v1')));
   assert.equal(saved.distractions, 2);
-  assert.equal(saved.chalkMarks.length,1);assert.equal(saved.chalkMarks[0].floor,0);
+  assert.equal(saved.chalkMarks.length,1);assert.equal(saved.chalkMarks[0].floor,0);assert.equal(saved.chalkMarks[0].type,'danger');
   assert.equal(saved.playerNotes[0],'Синяя дверь: ванная <b>не разметка</b>');
   assert.equal(saved.playerNotes[3],'Мелодия на чердаке');
   assert.ok(saved.player.z < 6.0, `W did not move the player: ${saved.player.z}`);

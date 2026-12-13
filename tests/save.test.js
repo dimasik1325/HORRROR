@@ -205,4 +205,6 @@ test('floor marks round-trip, validate bounds and accept legacy checkpoints',()=
  assert.deepEqual(parse(d),d);d.chalkMarks[0].x=100;assert.equal(parse(d),null);
  d.chalkMarks=[{floor:5,x:0,z:0,yaw:0}];assert.equal(parse(d),null);
  d.chalkMarks=[{floor:0,x:0,z:0,yaw:10}];assert.equal(parse(d),null);
+ d.chalkMarks=[{floor:0,x:0,z:0,yaw:0,type:'danger'}];assert.deepEqual(parse(d),d);
+ d.chalkMarks[0].type='invalid';assert.equal(parse(d),null);
 });
