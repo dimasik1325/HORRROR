@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { fitGarageModel } from './garage-model.js';
 import { LOCKET_PIECES, LOCKET_TABLE } from './locket.js';
+import { SIGNAL_CLUES, SIGNAL_RELAYS, SIGNAL_RECEIVER, SIGNAL_SYMBOLS } from './signal-puzzle.js';
 import { DYNAMOS } from './dynamos.js';
 import { MEMENTOS } from './mementos.js';
 import { SUPPLIES } from './supplies.js';
@@ -340,6 +341,22 @@ export function buildExtraAreas(scene, world) {
     world.interactables.push(item);return item;
   });
   function updateDynamos(used){for(const item of dynamoObjects){item.taken=used.includes(item.id);item.lamp.material.color.setHex(item.taken?0x353535:0x9be0a1);}}
+  // Independent receiver, tuning relays and fragments are non-solid and remain
+  // separate from existing interactions. Each relay shows its current symbol.
+  const signalObjects=[...SIGNAL_CLUES,...SIGNAL_RELAYS,SIGNAL_RECEIVER].map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
+    const isClue=spec.kind==='signalClue';
+    const body=new THREE.Mesh(new THREE.BoxGeometry(isClue?.38:.55,isClue?.06:.7,isClue?.3:.42),isClue?materials.glow:materials.metal);
+    body.position.y=isClue?.45:.35;group.add(body);
+    const dial=new THREE.Mesh(new THREE.TorusGeometry(.12,.025,8,16),materials.glow);dial.position.set(0,.52,.22);if(!isClue)group.add(dial);
+    const item={...spec,label:spec.label||`Прочитать фрагмент сигнала: ${spec.name}`,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.1,group,dial,taken:false};
+    world.interactables.push(item);return item;
+  });
+  function updateSignal(state){for(const item of signalObjects){
+    if(item.kind==='signalClue'){item.taken=state.clues.includes(item.id);item.group.visible=!item.taken;}
+    if(item.kind==='signalRelay'){item.label=`Реле ${item.index+1}: ${SIGNAL_SYMBOLS[state.relays[item.index]]}`;item.dial.rotation.z=state.relays[item.index]*Math.PI*2/3;}
+    if(item.kind==='signalReceiver')item.label=state.solved?'Осмотреть работающий приёмник':'Проверить приёмник сестры';
+  }}
   // Small objects have different silhouettes; the work surface remains visible.
   const locketObjects=[...LOCKET_PIECES,LOCKET_TABLE].map(spec=>{
     const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
@@ -404,5 +421,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,garageCar,carReady};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,garageCar,carReady};
 }

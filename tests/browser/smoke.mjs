@@ -192,6 +192,13 @@ try {
   // Visit the new optional spaces using their actual transition interactions.
   await interactWith(3.6,2.1,'Спуститься в подвал');
   await page.locator('#pages-count').filter({hasText:'Подвал и мастерская'}).waitFor();
+  await interactWith(-9,-11,'Прочитать фрагмент сигнала: Подвал');
+  await interactWith(-9,5,'Проверить приёмник сестры');
+  await page.locator('#toast').filter({hasText:'Найди три фрагмента сигнала'}).waitFor();
+  await interactWith(-6,5,'Реле 1: круг');
+  await page.locator('#prompt').filter({hasText:'Реле 1: волна'}).waitFor();
+  await page.keyboard.press('KeyE');
+  await page.locator('#prompt').filter({hasText:'Реле 1: звезда'}).waitFor();
   await interactWith(3,5,'Взять: Снимок матери');
   await page.locator('#toast').filter({hasText:'Если дом снова заговорит'}).waitFor();
   // Charge at the real hand generator, verify its noise blocks saving, then
@@ -377,6 +384,9 @@ try {
   await page.locator('#prompt').filter({hasText:'Выйти во двор'}).waitFor();
   await page.keyboard.press('KeyE');
   await page.locator('#pages-count').filter({hasText:'Двор и гараж'}).waitFor();
+  await interactWith(-1,1,'Прочитать фрагмент сигнала: Двор');
+  await interactWith(-4,5,'Реле 3: круг');
+  await page.locator('#prompt').filter({hasText:'Реле 3: волна'}).waitFor();
   await interactWith(5,-4,'Осмотреть гараж и машину');
   await page.getByText(/Для побега через гараж нужны/).waitFor();
   await interactWith(2,4,'Взять деталь детектора: Измеритель');
@@ -407,6 +417,11 @@ try {
   await page.locator('#pages-count').filter({hasText:'Этаж 2'}).waitFor();
   await interactWith(0,6.5,'Подняться на чердак');
   await page.locator('#pages-count').filter({hasText:'Чердак'}).waitFor();
+  await interactWith(9,-2,'Прочитать фрагмент сигнала: Чердак');
+  await interactWith(-9,5,'Реле 2: круг');
+  await page.locator('#prompt').filter({hasText:'Реле 2: волна'}).waitFor();
+  await page.keyboard.press('KeyE');await page.locator('#prompt').filter({hasText:'Реле 2: звезда'}).waitFor();
+  await page.keyboard.press('KeyE');await page.locator('#prompt').filter({hasText:'Реле 2: круг'}).waitFor();
   await interactWith(9,-10,'Взять: Рамка медальона');
   await page.locator('#toast').filter({hasText:'путь из него'}).waitFor();
   await interactWith(-6,4,'Взять деталь детектора: Приёмная катушка');
@@ -439,6 +454,14 @@ try {
   await page.locator('#objective-text').filter({hasText:'первый этаж'}).waitFor();
   await interactWith(1.1,1.3,'Спуститься по лестнице');
   await page.locator('#pages-count').filter({hasText:'Этаж 1'}).waitFor();
+  await interactWith(3.6,2.1,'Спуститься в подвал');
+  await interactWith(-9,5,'Проверить приёмник сестры');
+  await page.locator('#toast').filter({hasText:'Сигнал сестры восстановлен'}).waitFor();
+  await page.keyboard.press('KeyJ'); await page.locator('#signal-journal').filter({hasText:'восстановление выносливости +15%'}).waitFor();
+  await page.locator('#btn-journal-back').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await interactWith(0,5.8,'Вернуться в прихожую');
+  const signalSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.equal(signalSave.signalPuzzle.solved,true);assert.deepEqual(signalSave.signalPuzzle.relays,[2,0,1]);
   await interactWith(3.5,-11.5,'Открыть / закрыть дверь');
   await interactWith(6,-10,'Осмотреть сундук в детской');
   await page.locator('#nursery-screen:not(.hidden)').waitFor();

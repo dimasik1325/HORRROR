@@ -255,3 +255,17 @@ test('family keepsake objects can be reached without hiding other interactions',
  const [piece]=extras.locketObjects;extras.updateLocket({pieces:[piece.id],assembled:false});assert.equal(piece.group.visible,false);
  extras.updateLocket({pieces:[],assembled:false});assert.equal(piece.group.visible,true);
 });
+
+test('signal fragments, relay stations and receiver are reachable and separated',()=>{
+ const {world,extras}=makeWorld();assert.equal(extras.signalObjects.length,7);
+ for(const item of extras.signalObjects){
+  const entry=PORTALS.find(p=>p.to===item.floor),grid=new NavigationGrid(world.colliders,item.floor);
+  const cells=new Set(grid.search({x:entry.destX,z:entry.destZ},item.pos,true).cells),[x,z]=grid.toCell(item.pos);
+  assert.ok(cells.has(grid.id(x,z)),`${item.id} unreachable`);
+  for(const other of world.interactables.filter(i=>i!==item&&(i.floor||0)===item.floor))
+   assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+ const clue=extras.signalObjects.find(i=>i.kind==='signalClue');
+ extras.updateSignal({clues:[clue.id],relays:[2,0,1],solved:false});assert.equal(clue.group.visible,false);
+ assert.match(extras.signalObjects.find(i=>i.kind==='signalRelay').label,/звезда/);
+});

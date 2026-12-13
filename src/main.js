@@ -36,6 +36,7 @@ import { DEFAULT_BINDINGS, ACTION_LABELS, ALLOWED_CODES, normalizeBindings, bind
 import { DETECTOR_PARTS, DETECTOR_COST, newDetector, collectDetectorPart, assembleDetector, activateDetector, tickDetector, detectorReading } from './detector.js';
 import { LOCKET_PIECES, newLocket, collectLocketPiece, assembleLocket, locketSanityDrain } from './locket.js';
 import { newPlayerNotes, setPlayerNote, NOTE_LIMIT } from './player-notes.js';
+import { SIGNAL_CLUES, SIGNAL_SYMBOLS, newSignalPuzzle, collectSignalClue, tuneSignalRelay, checkSignalPuzzle, signalStaminaRecovery } from './signal-puzzle.js';
 import { DYNAMO_NOISE_SECONDS, newDynamos, useDynamo } from './dynamos.js';
 import { newWires, disarmWire, tripWire, WIRE_DURATION } from './tripwires.js';
 import { TUNNEL_NOTES, collectTunnelNote } from './tunnel-notes.js';
@@ -95,6 +96,7 @@ let detector=newDetector();
 let dynamos=newDynamos();
 let locket=newLocket();
 let playerNotes=newPlayerNotes();
+let signalPuzzle=newSignalPuzzle();
 let exploration = newExploration();
 let lastExplorationCell = '';
 let trackerTimer=0;
@@ -427,6 +429,23 @@ function tryInteract() {
     } else showToast({spent:'Этот генератор разряжен.',full:'В фонаре достаточно заряда: генератор полезен при 65% или меньше.',busy:'Дождись, пока утихнет другой шум или упадёт камень.',invalid:'Генератор недоступен.'}[result.event],4500);
     return;
   }
+  if(it.kind==='signalClue'){
+    signalPuzzle=collectSignalClue(signalPuzzle,it.id);extras.updateSignal(signalPuzzle);audio.pickup();queueAutosave();
+    showToast(`${it.text} Записано в дневник.`,7000);return;
+  }
+  if(it.kind==='signalRelay'){
+    if(signalPuzzle.solved){showToast('Реле настроены, сигнал восстановлен.');return;}
+    signalPuzzle=tuneSignalRelay(signalPuzzle,it.index);extras.updateSignal(signalPuzzle);audio.creak();queueAutosave();
+    showToast(`Реле ${it.index+1}: ${SIGNAL_SYMBOLS[signalPuzzle.relays[it.index]]}. Подсказки — в дневнике.`,4000);return;
+  }
+  if(it.kind==='signalReceiver'){
+    const result=checkSignalPuzzle(signalPuzzle);signalPuzzle=result.state;extras.updateSignal(signalPuzzle);
+    if(result.event==='restored'){audio.pickup();queueAutosave();}
+    if(result.event==='wrong'){
+      noiseField.add({kind:'dynamo',x:it.pos.x,z:it.pos.z,floor:it.floor,life:8});monster.pathTimer=0;audio.snare();
+    }
+    showToast({clues:`Найди три фрагмента сигнала: подвал, чердак и двор (${signalPuzzle.clues.length}/3).`,wrong:'Неверная настройка! Помехи шумят и могут привлечь Хранителя на этом этаже.',restored:'Сигнал сестры восстановлен. Это помогает отдышаться: восстановление выносливости +15%.',solved:'Приёмник работает. Восстановление выносливости увеличено на 15%.'}[result.event],6500);return;
+  }
   if(it.kind==='locketPiece'){
     locket=collectLocketPiece(locket,it.id);extras.updateLocket(locket);audio.pickup();queueAutosave();
     showToast(`${it.name}: ${it.text} Записано в дневник.`,8000);return;
@@ -707,7 +726,7 @@ function startGame() {
   cancelActiveBenchmark('Измерение отменено: начато другое прохождение.');
   endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
-  playerNotes=newPlayerNotes();
+  playerNotes=newPlayerNotes();signalPuzzle=newSignalPuzzle();extras.updateSignal(signalPuzzle);
   detector=newDetector();extras.updateDetector(detector);updateDetectorStatus();dynamos=newDynamos();extras.updateDynamos(dynamos);locket=newLocket();extras.updateLocket(locket);
   tunnelDripTimer=2; tunnelNotes=[];extras.updateTunnelNotes(tunnelNotes); wires=newWires();extras.updateWires(wires);$('alarm-status').classList.add('hidden');$('dynamo-status').classList.add('hidden');
   nursery=newNursery();extras.updateNursery(nursery);$('battery-capacity').textContent=String(batteryCapacity(nursery));
@@ -903,7 +922,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, dynamos, locket, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, dynamos, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -957,6 +976,7 @@ function continueCheckpoint(saved) {
   detector=saved.detector ?? newDetector();extras.updateDetector(detector);updateDetectorStatus();
   locket=saved.locket ?? newLocket();extras.updateLocket(locket);
   playerNotes=saved.playerNotes ?? newPlayerNotes();
+  signalPuzzle=saved.signalPuzzle ?? newSignalPuzzle();extras.updateSignal(signalPuzzle);
   dynamos=saved.dynamos ?? newDynamos();extras.updateDynamos(dynamos);$('dynamo-status').classList.add('hidden');
   nursery=saved.nursery ?? newNursery(); extras.updateNursery(nursery); $('battery-capacity').textContent=String(batteryCapacity(nursery));
   exploration=normalizeExploration(saved.exploration); lastExplorationCell='';
@@ -1177,6 +1197,7 @@ function refreshInventory() {
   const keyNames=[...inventory].map(id=>inventoryLabels[id] || id);
   $('inventory-content').textContent=`Вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'):`детали ${flashDevice.parts.length}/3`}. Доски: ${barricades.boards} / ${MAX_BOARDS}. Ячейки: ${batteries} / ${batteryCapacity(nursery)} — батарейки. Связка: ${keyNames.length ? keyNames.join(', ') : 'пуста'}. Камни: ${distractions}. Фонарь: ${workshop.claimed ? "регулятор установлен (расход −30%)" : "обычный"}.`;
   if(locket.assembled) $('inventory-content').textContent+=' Медальон: потеря рассудка −25%.';
+  if(signalPuzzle.solved) $('inventory-content').textContent+=' Сигнал сестры: восстановление выносливости +15%.';
   $('battery-count').textContent=String(batteries);
 }
 function consumeBattery() {
@@ -1235,6 +1256,7 @@ function openJournal() {
   $('detector-journal').textContent=detector.built?`Детектор собран. ${keyLabel(bindings.detector)} — сигнал на 6 секунд за ${DETECTOR_COST}% заряда, затем восстановление 20 секунд.`:`Детектор: деталей ${detector.parts.length}/2. Осталось найти: ${DETECTOR_PARTS.filter(p=>!detector.parts.includes(p.id)).map(p=>p.name).join(', ')}. Собери его в открытом тайнике мастерской.`;
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
   $('barricade-journal').textContent=`Доски: ${barricades.boards} / ${MAX_BOARDS}. Баррикад на дверях: ${barricades.doors.length}. Доски можно найти в подвале, на чердаке и во дворе. У закрытой обычной двери используй ${keyLabel(bindings.barricade)}.`;
+  $('signal-journal').textContent=(signalPuzzle.solved?'Сигнал восстановлен: восстановление выносливости +15%. ':`Фрагменты сигнала: ${signalPuzzle.clues.length}/3. Найди их в подвале, на чердаке и во дворе; настрой реле в подвале, на чердаке и во дворе; затем проверь приёмник в подвале. Ошибка вызовет шум. Реле: ${signalPuzzle.relays.map((n,i)=>`${i+1}: ${SIGNAL_SYMBOLS[n]}`).join(', ')}. `)+SIGNAL_CLUES.filter(c=>signalPuzzle.clues.includes(c.id)).map(c=>c.text).join(' ');
   $('locket-journal').textContent=(locket.assembled?'Медальон восстановлен. Потеря рассудка снижена на 25%; Хранитель видит и слышит тебя как прежде. ':`Найдено частей ${locket.pieces.length}/2. Восстановить медальон можно на садовом столике во дворе. `)+LOCKET_PIECES.filter(p=>locket.pieces.includes(p.id)).map(p=>`${p.name}: ${p.text}`).join(' ');
   $('dynamo-journal').textContent=`Ручные генераторы: использовано ${dynamos.length}/3. Дают 35% заряда, но шум привлекает Хранителя. Ищи в подвале, на чердаке и во дворе.`;
   $('wire-journal').textContent=`Растяжки в старом ходе: обезврежено ${wires.disabled.length}, сработало ${wires.tripped.length} из 2. Подойди к видимому проводу и используй ${keyLabel(bindings.interact)}, не наступая на него.`;
@@ -1294,7 +1316,7 @@ function mainObjectiveMarker() {
 }
 function updateTrackedGoal() {
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle});
   const label=trackedGoalLabel(selected,optional,mapPins[player.floor]);
   const element=$('side-objective'); element.classList.toggle('hidden',!label);
   if(label) element.textContent=`ВЫБРАННЫЙ МАРШРУТ: ${label}`;
@@ -1324,7 +1346,7 @@ function renderMap() {
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
   let marker=mainObjectiveMarker();
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle});
   $('map-goal-status').textContent=optional ? optional.label : 'Основная цель: '+$('objective-text').textContent;
   if(optional && !optional.complete) marker=[optional.x,optional.z];
   if(optional?.complete) marker=null;
@@ -1472,7 +1494,7 @@ function updatePlayer(dt) {
     showToast('Растяжка сработала! Звонок может привлечь Хранителя. Следующую можно обезвредить заранее.',6000);
   }
   if(player.running && player.moving) player.stamina=Math.max(0,player.stamina-22*dt);
-  else player.stamina=Math.min(100,player.stamina+staminaRecoveryRate(player.sanity,settings.stressEffects)*dt);
+  else player.stamina=Math.min(100,player.stamina+signalStaminaRecovery(staminaRecoveryRate(player.sanity,settings.stressEffects),signalPuzzle)*dt);
   if(settings.toggleSprint && player.stamina<=1 && sprintLatched){sprintLatched=false; $('sprint-status').classList.add('hidden');}
 
   const bobY = settings.bob && player.moving ? Math.sin(player.bobPhase) * 0.035 : 0;

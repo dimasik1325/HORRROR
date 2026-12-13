@@ -67,3 +67,14 @@ test('family keepsake route guides both pieces, assembly and completed state',as
  locket.pieces.push(LOCKET_PIECES[1].id);c.floor=4;assert.match(routeForOptional('locket',c).label,/Восстановить медальон/);
  locket.assembled=true;assert.ok(routeForOptional('locket',c).complete);
 });
+
+test('signal route follows missing fragments, tuning and receiver across floors',async()=>{
+ const {newSignalPuzzle,SIGNAL_CLUES}=await import('../src/signal-puzzle.js');
+ const signalPuzzle=newSignalPuzzle(),c=context(2,{signalPuzzle});
+ assert.match(routeForOptional('signal',c).label,/Подвал/);
+ signalPuzzle.clues.push(...SIGNAL_CLUES.map(p=>p.id));
+ assert.match(routeForOptional('signal',c).label,/реле 1/i);
+ signalPuzzle.relays=[2,0,0];c.floor=4;assert.match(routeForOptional('signal',c).label,/реле 3/i);
+ signalPuzzle.relays=[2,0,1];c.floor=2;assert.match(routeForOptional('signal',c).label,/приёмник/i);
+ signalPuzzle.solved=true;assert.ok(routeForOptional('signal',c).complete);
+});

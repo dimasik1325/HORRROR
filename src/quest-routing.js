@@ -1,4 +1,5 @@
 import { LOCKET_PIECES, LOCKET_TABLE } from './locket.js';
+import { SIGNAL_CLUES, SIGNAL_RELAYS, SIGNAL_RECEIVER, SIGNAL_ANSWER } from './signal-puzzle.js';
 import { DETECTOR_PARTS } from './detector.js';
 import { NURSERY_NOTES, NURSERY_CHEST } from './nursery.js';
 import { FLASH_PARTS, FLASH_BENCH } from './flash-device.js';
@@ -30,7 +31,14 @@ function nextTransition(from,to) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle}) {
+  if(kind==='signal' && signalPuzzle) {
+    if(signalPuzzle.solved)return {complete:true,label:'Сигнал сестры восстановлен.'};
+    const clue=SIGNAL_CLUES.find(c=>!signalPuzzle.clues.includes(c.id));
+    if(clue)return {...clue,label:`Найти фрагмент сигнала: ${clue.name}`};
+    const relay=SIGNAL_RELAYS.find(r=>signalPuzzle.relays[r.index]!==SIGNAL_ANSWER[r.index]);
+    return relay?relay:SIGNAL_RECEIVER;
+  }
   if(kind==='locket' && locket) {
     if(locket.assembled)return {complete:true,label:'Медальон восстановлен.'};
     const piece=LOCKET_PIECES.find(p=>!locket.pieces.includes(p.id));

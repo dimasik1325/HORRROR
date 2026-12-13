@@ -191,3 +191,11 @@ test('player notes round-trip, are optional in older saves, and reject malformed
  d.playerNotes=['','','','',''];assert.equal(parse(d),null);
  d.playerNotes=['','','','','',null];assert.equal(parse(d),null);
 });
+
+test('signal puzzle saves valid progress and rejects forged completions while old saves load',()=>{
+ const d=sample();assert.ok(parse(d));
+ d.signalPuzzle={clues:['signal-attic'],relays:[2,0,1],solved:false};assert.deepEqual(parse(d),d);
+ d.signalPuzzle.solved=true;assert.equal(parse(d),null);
+ d.signalPuzzle.clues=['signal-attic','signal-basement','signal-yard'];assert.deepEqual(parse(d),d);
+ d.signalPuzzle.relays=[0,0,0];assert.equal(parse(d),null);
+});
