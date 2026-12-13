@@ -57,12 +57,16 @@ export class NavigationGrid {
     return { path, reached:bestDistance<=2, cells:collectAll ? Array.from(queue.subarray(0,tail)) : [], start, best };
   }
   // Spawn on the player's connected component, away from them and clear of furniture.
-  spawnAwayFrom(player, minimumDistance = 7, clearanceGrid = null) {
+  spawnAwayFrom(player, minimumDistance = 7, clearanceGrid = null, preferred = null) {
     const result=this.search(player, player, true);
     const options=result.cells.filter(id => !clearanceGrid || !clearanceGrid.cells[id]).map(id=>this.toPosition(id)).filter(p=>Math.hypot(p.x-player.x,p.z-player.z)>=minimumDistance);
     if (!options.length) return null;
-    options.sort((a,b)=>Math.hypot(b.x-player.x,b.z-player.z)-Math.hypot(a.x-player.x,a.z-player.z));
-    // Pick from the far quarter instead of always appearing at a fixed point.
-    return options[Math.floor(Math.random()*Math.max(1,Math.ceil(options.length*.15)))];
+    // Prefer unseen reachable locations when available, but do not prevent a
+    // spawn forever in open rooms. Clearance and reachability apply to both.
+    const preferredOptions = preferred ? options.filter(preferred) : [];
+    const candidates = preferredOptions.length ? preferredOptions : options;
+    candidates.sort((a,b)=>Math.hypot(b.x-player.x,b.z-player.z)-Math.hypot(a.x-player.x,a.z-player.z));
+    // Randomize among the farthest 15%, instead of always using one point.
+    return candidates[Math.floor(Math.random()*Math.max(1,Math.ceil(candidates.length*.15)))];
   }
 }

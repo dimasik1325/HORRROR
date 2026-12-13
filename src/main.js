@@ -1581,7 +1581,7 @@ function updateMonster(dt) {
         monster.floor = 0;
         const anchor = player.floor === 0 ? player.pos : {x: 0,z: 6.2};
         const clear = new NavigationGrid(world.colliders, 0, 1.2);
-        const spawn = navigationFor(0).spawnAwayFrom(anchor, 6, clear);
+        const spawn = navigationFor(0).spawnAwayFrom(anchor, 6, clear, player.floor===0 ? p=>!hasLOS(player.pos,p) : null);
         if (!spawn) { awakenTimer = 3; return; }
         monster.pos.set(spawn.x, 0, spawn.z);
         awakenTimer = -1; monster.active = true; monster.mode = 'patrol'; monster.pathTimer = 0;
@@ -1594,7 +1594,7 @@ function updateMonster(dt) {
     upperTimer -= dt;
     if (upperTimer < 0) {
       const clear = new NavigationGrid(world.colliders, player.floor, 1.2);
-      const spawn = navigationFor(player.floor).spawnAwayFrom(player.pos, 6, clear);
+      const spawn = navigationFor(player.floor).spawnAwayFrom(player.pos, 6, clear, p=>!hasLOS(player.pos,p));
       if (!spawn) { upperTimer = 5; return; }
       upperTimer = -1; monster.floor = player.floor; monster.pos.set(spawn.x,0,spawn.z); monster.mode = 'patrol'; resetAwareness(monster); monster.pathTimer = 0; monster.graceTimer = 2; monster.stunTimer=0;
       audio.monsterGrowl(); showToast('Он перешёл на твой этаж!', 4000);

@@ -54,3 +54,16 @@ test('normal path searches do not materialize the full visited grid',()=>{
  assert.deepEqual(path.cells,[]);assert.ok(path.reached);assert.ok(path.path.length);
  assert.ok(full.cells.length>path.path.length);assert.deepEqual(path.path,full.path);
 });
+
+test('spawn prefers eligible concealed positions but falls back in open areas',()=>{
+ const grid=new NavigationGrid([],0), player={x:0,z:0};
+ for(let i=0;i<10;i++){
+  const spawn=grid.spawnAwayFrom(player,6,null,p=>p.x<0);
+  assert.ok(spawn && spawn.x<0);
+  assert.ok(Math.hypot(spawn.x-player.x,spawn.z-player.z)>=6);
+  assert.ok(grid.search(player,spawn).reached);
+ }
+ const fallback=grid.spawnAwayFrom(player,6,null,()=>false);
+ assert.ok(fallback && Math.hypot(fallback.x,fallback.z)>=6);
+ assert.equal(grid.spawnAwayFrom(player,100,null,()=>true),null);
+});
