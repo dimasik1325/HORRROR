@@ -191,6 +191,7 @@ export function buildWorld(scene, quality = 'high') {
   const M = makeMaterials();
   const colliders = []; // {minX,maxX,minZ,maxZ}
   const flickerLights = [];
+  const tvScreens = [];
   const pages = [];
   const interactables = [];
   const waypoints = [];
@@ -450,6 +451,7 @@ export function buildWorld(scene, quality = 'high') {
     g.add(screen);
     g.userData.screenCanvas = c;
     g.userData.screenTex = tex;
+    tvScreens.push(g.userData);
     world.add(g);
     addCollider(x, z, 0.9, 0.7);
     return g;
@@ -841,30 +843,5 @@ export function buildWorld(scene, quality = 'high') {
     });
   });
 
-  return { colliders, flickerLights, pages, interactables, waypoints, monster, world, frontDoor, doors, questItems, upper, lower, modelReady };
-}
-
-// анимация статики ТВ
-export function updateTV(world, t) {
-  world.traverse((o) => {
-    if (o.userData && o.userData.screenCanvas) {
-      const c = o.userData.screenCanvas;
-      const g = c.getContext('2d');
-      const img = g.createImageData(c.width, c.height);
-      for (let i = 0; i < img.data.length; i += 4) {
-        const v = Math.random() * 255;
-        img.data[i] = v; img.data[i + 1] = v; img.data[i + 2] = v; img.data[i + 3] = 255;
-      }
-      g.putImageData(img, 0, 0);
-      // иногда — лицо
-      if (Math.random() < 0.02) {
-        g.fillStyle = '#000';
-        g.fillRect(40, 20, 48, 56);
-        g.fillStyle = '#fff';
-        g.fillRect(52, 36, 8, 8);
-        g.fillRect(68, 36, 8, 8);
-      }
-      o.userData.screenTex.needsUpdate = true;
-    }
-  });
+  return { colliders, flickerLights, tvScreens, pages, interactables, waypoints, monster, world, frontDoor, doors, questItems, upper, lower, modelReady };
 }

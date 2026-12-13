@@ -2,7 +2,8 @@
 // Управление: WASD + мышь, Shift — бег, C — красться, F — фонарь, E — действие, Esc — пауза.
 
 import * as THREE from 'three';
-import { buildWorld, updateTV } from './world.js';
+import { buildWorld } from './world.js';
+import { updateTV } from './tv-static.js';
 import { HorrorAudio } from './audio.js';
 import { NavigationGrid } from './navigation.js';
 import { sprintRequested, toggleSprint } from './sprint.js';
@@ -1757,7 +1758,7 @@ function loop(now = performance.now()) {
 
   updateFlicker(elapsed);
   tvTimer -= dt;
-  if (tvTimer <= 0 && state === GameState.PLAYING && player.floor === 0) { updateTV(world.world, elapsed); tvTimer = 1; }
+  if (tvTimer <= 0 && state === GameState.PLAYING && player.floor === 0) { updateTV(world.tvScreens, settings.scareLevel==='off'); tvTimer = 1; }
 
   // покачивание страниц
   for (const p of world.pages) {
