@@ -43,3 +43,14 @@ test('clock ring uses the effects bus, creates two finite tones and respects dis
  assert.equal(events.filter(e=>e[0]==='start').length,2);assert.equal(events.filter(e=>e[0]==='stop').length,2);
  assert.ok(events.some(e=>e[0]==='connect'&&e[1]===bus));
 });
+
+test('radio and stone use distance gain and remain silent outside audible range',()=>{
+ const events=[],param={setValueAtTime:v=>events.push(['gain',v]),exponentialRampToValueAtTime:()=>{}};
+ const source={connect(){},start(){events.push(['start']);},stop(){}};
+ const audio=new HorrorAudio();audio.effectsGain={};audio._noiseBuffer=()=>({});
+ audio.ctx={currentTime:0,createBufferSource:()=>source,createBiquadFilter:()=>({frequency:{},Q:{},connect(){}}),createGain:()=>({gain:param,connect(){}})};
+ audio.radioPulse(0,0);audio.stoneImpact(0,0);assert.equal(events.length,0);
+ audio.radioPulse(0,.5);audio.stoneImpact(0,.25);
+ const gains=events.filter(e=>e[0]==='gain').map(e=>e[1]);assert.deepEqual(gains,[.02,.03]);
+ assert.equal(events.filter(e=>e[0]==='start').length,2);
+});
