@@ -14,6 +14,7 @@ import { mapRouteColliders, doorMapMark } from './map-route.js';
 import { AdaptiveScale } from './adaptive-scale.js';
 import { ENDING_ARCHIVE, ENDING_ARCHIVE_KEY, parseEndingArchive, recordEnding, clearEndingArchive } from './ending-archive.js';
 import { endingFrame } from './ending-scene.js';
+import { PerformanceTrial, formatPerformanceTrial } from './performance-trial.js';
 import { FramePacer } from './frame-pacer.js';
 import { slotKey, backupKey, writeWithBackup, restoreBackup, parseCheckpoint } from './save.js';
 import { HIDE_DURATION, HIDE_COOLDOWN, canEnterHiding, tickHiding } from './hiding.js';
@@ -157,6 +158,8 @@ let whisperTimer = 0;
 let tunnelDripTimer = 2;
 let heartbeatLevel = 0;
 let endingScene=null;
+const performanceTrial=new PerformanceTrial(20);
+let benchmarkDisplay='';
 
 // ---------- three ----------
 const adaptiveScale=new AdaptiveScale();
@@ -277,6 +280,7 @@ canvas.addEventListener('click', () => {
 });
 document.addEventListener('pointerlockchange', () => {
   pointerLocked = document.pointerLockElement === canvas;
+  if(!pointerLocked)performanceTrial.suspend();
   if (!pointerLocked && state === GameState.PLAYING) pauseGame();
 });
 document.addEventListener('mousemove', (e) => {
@@ -714,7 +718,13 @@ function showOnly(id) {
   if (id) show(id);
 }
 
+function cancelActiveBenchmark(reason){
+  if(!performanceTrial.running)return;
+  performanceTrial.cancel();$('btn-benchmark-cancel').classList.add('hidden');$('benchmark-live').classList.add('hidden');
+  $('benchmark-result').textContent=reason;
+}
 function startGame() {
+  cancelActiveBenchmark('Измерение отменено: начато другое прохождение.');
   endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
   detector=newDetector();extras.updateDetector(detector);updateDetectorStatus();dynamos=newDynamos();extras.updateDynamos(dynamos);locket=newLocket();extras.updateLocket(locket);
@@ -753,6 +763,7 @@ function startGame() {
 
 function pauseGame() {
   if (state !== GameState.PLAYING) return;
+  performanceTrial.suspend();
   sprintLatched=false; $('sprint-status').classList.add('hidden');
   state = GameState.PAUSED;
   Object.keys(keys).forEach(k => { keys[k] = false; });
@@ -771,6 +782,7 @@ function resumeGame() {
 
 function die(reason) {
   if (state !== GameState.PLAYING) return;
+  cancelActiveBenchmark('Измерение прервано завершением прохождения.');
   state = GameState.DEAD;
   document.exitPointerLock?.();
   audio.stopHeartbeat();
@@ -796,6 +808,7 @@ function applyEndingFrame(frame){
 }
 function winGame(ending='front') {
   if (state !== GameState.PLAYING) return;
+  cancelActiveBenchmark('Измерение прервано завершением прохождения.');
   state = GameState.ENDING;
   let archiveResult;
   try { archiveResult=recordEnding(localStorage,unlockedEndings,ending); } catch { archiveResult=recordEnding(null,unlockedEndings,ending); }
@@ -1054,8 +1067,19 @@ $('btn-credits').addEventListener('click', () => showOnly('credits'));
 $('btn-credits-back').addEventListener('click', () => showOnly('menu'));
 $('btn-help-back').addEventListener('click', () => { showOnly('menu'); });
 $('btn-resume').addEventListener('click', resumeGame);
+$('btn-benchmark').addEventListener('click',()=>{
+  if(state!==GameState.PAUSED)return;
+  performanceTrial.start();benchmarkDisplay='';$('benchmark-result').textContent='Идёт измерение: 20 секунд активной игры. Пауза и сворачивание не учитываются.';
+  $('btn-benchmark-cancel').classList.remove('hidden');$('benchmark-live').classList.remove('hidden');
+  resumeGame();showToast('Измерение FPS началось. Игра продолжается, Хранитель активен.',5000);
+});
+$('btn-benchmark-cancel').addEventListener('click',()=>{
+  performanceTrial.cancel();$('btn-benchmark-cancel').classList.add('hidden');$('benchmark-live').classList.add('hidden');$('benchmark-result').textContent='Измерение отменено.';
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)performanceTrial.suspend();});
+window.addEventListener('blur',()=>performanceTrial.suspend());
 $('btn-restart').addEventListener('click', startGame);
-$('btn-quit').addEventListener('click', () => { state = GameState.MENU; showOnly('menu'); hide('hud'); });
+$('btn-quit').addEventListener('click', () => { cancelActiveBenchmark('Измерение отменено при выходе в меню.'); state = GameState.MENU; showOnly('menu'); hide('hud'); });
 $('btn-retry').addEventListener('click', startGame);
 $('btn-death-save').addEventListener('click',()=>continueCheckpoint(getCheckpoint()));
 $('btn-death-auto').addEventListener('click',()=>continueCheckpoint(getAutosave()));
@@ -1769,6 +1793,15 @@ function loop(now = performance.now()) {
   }
 
   if (state !== GameState.MENU) renderer.render(scene, camera);
+  if(performanceTrial.running){
+    const measured=performanceTrial.frame(now,state===GameState.PLAYING&&!document.hidden,renderer.getPixelRatio());
+    const label=`Измерение FPS: ${Math.min(20,Math.floor(performanceTrial.elapsed/1000))} / 20 с`;
+    if(benchmarkDisplay!==label){benchmarkDisplay=label;$('benchmark-live').textContent=label;}
+    if(measured){
+      $('benchmark-result').textContent=formatPerformanceTrial(measured,{fpsCap:settings.fpsCap,width:canvas.width,height:canvas.height,adaptive:settings.adaptiveScale});
+      $('benchmark-live').classList.add('hidden');$('btn-benchmark-cancel').classList.add('hidden');showToast('Измерение FPS завершено. Результат находится в меню паузы.',6000);
+    }
+  }
 }
 
 // старт

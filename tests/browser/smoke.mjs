@@ -63,6 +63,13 @@ try {
   await page.keyboard.down('KeyW'); await page.waitForTimeout(750); await page.keyboard.up('KeyW');
   await page.evaluate(() => document.exitPointerLock());
   await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-benchmark').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#benchmark-live:not(.hidden)').waitFor();
+  await page.locator('#benchmark-live').waitFor({state:'hidden',timeout:70000});
+  await page.evaluate(()=>document.exitPointerLock());
+  await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#benchmark-result').filter({hasText:'1% низких'}).waitFor();
   await page.locator('#btn-save').click();
   await page.getByText('Игра сохранена на этом устройстве.').waitFor();
   const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('horrror-checkpoint-v1')));

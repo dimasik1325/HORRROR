@@ -199,6 +199,7 @@
     @media(max-width:950px) { #menu .case-note { display:none; } }
     @media(max-height:740px) { #menu .menu-content { margin:0; padding:20px 0; } #menu .menu-actions .btn { min-height:38px; padding:8px 14px; } #menu .menu-actions #btn-play { min-height:44px; } #menu h1 {font-size:clamp(54px,8vw,80px);} #menu h2 {margin:10px 0;} #menu .story {margin-bottom:14px;} }
     @media(prefers-reduced-motion:reduce) { #menu .btn { transition:none !important; } }
+    #pause { overflow-y:auto; justify-content:flex-start; padding-top:20px; }
     #ending-archive { overflow-y:auto; justify-content:flex-start; padding-top:40px; }
     #ending-archive-list { width:min(640px,100%); text-align:left; margin:16px auto; }
     #ending-archive-list article { background:#111b; border-left:2px solid #a06d51; margin:10px 0; padding:12px 16px; line-height:1.5; }
@@ -224,7 +225,7 @@
     <div id="hiding-mask" class="hidden"></div>
     <div id="hiding-status" class="hidden"><div>В УКРЫТИИ · <span data-control="interact">E</span> — ВЫЙТИ</div><div id="hiding-bar"><div id="hiding-fill"></div></div><div>ДЫХАНИЕ</div></div>
     <div id="crosshair"></div>
-    <div id="dynamo-status" class="hidden" role="status" style="position:absolute;top:170px;right:22px;color:#b5e3b7;background:#000b;padding:6px">Генератор шумит</div><div id="alarm-status" class="hidden" role="status" style="position:absolute;top:140px;right:22px;color:#eec591;background:#000b;padding:6px">Звонок растяжки звучит</div><div id="barricade-status" class="hidden" role="status"></div><div id="snare-status" class="hidden" role="status">Ловушка задерживает Хранителя</div><div id="fps-counter">FPS: —</div><div id="autosave-status" role="status"></div><div id="sound-caption" class="hidden" role="status" aria-live="polite"></div>
+    <div id="dynamo-status" class="hidden" role="status" style="position:absolute;top:170px;right:22px;color:#b5e3b7;background:#000b;padding:6px">Генератор шумит</div><div id="alarm-status" class="hidden" role="status" style="position:absolute;top:140px;right:22px;color:#eec591;background:#000b;padding:6px">Звонок растяжки звучит</div><div id="barricade-status" class="hidden" role="status"></div><div id="snare-status" class="hidden" role="status">Ловушка задерживает Хранителя</div><div id="fps-counter">FPS: —</div><div id="benchmark-live" class="hidden" role="status" style="position:absolute;top:80px;right:22px;background:#000b;padding:6px;color:#dfd4bd"></div><div id="autosave-status" role="status"></div><div id="sound-caption" class="hidden" role="status" aria-live="polite"></div>
     <div id="objective">
       <div id="objective-text">Найди синий ключ на кухне</div><div id="exposure-status" class="pages hidden" role="status"></div><div id="compass" class="pages">НАПРАВЛЕНИЕ: С</div><div id="side-objective" class="pages hidden"></div>
       <div class="pages" id="pages-count">Страницы: 0 / 8</div>
@@ -322,6 +323,8 @@
       <div class="slot-picker"><label for="pause-slot">Сохранить в</label><select id="pause-slot"><option value="1">Слот 1</option><option value="2">Слот 2</option><option value="3">Слот 3</option></select><span id="pause-slot-summary" class="slot-summary"></span></div>
       <button class="btn" id="btn-save">Сохранить</button>
       <p id="save-status" role="status" aria-live="polite"></p>
+      <button class="btn small" id="btn-benchmark">Измерить FPS · 20 с игры</button><button class="btn small hidden" id="btn-benchmark-cancel">Отменить измерение</button>
+      <p id="benchmark-result" role="status" aria-live="polite"></p>
       <button class="btn" id="btn-pause-settings">Настройки</button>
       <button class="btn" id="btn-restart">Заново</button>
       <button class="btn" id="btn-quit">В меню</button>
