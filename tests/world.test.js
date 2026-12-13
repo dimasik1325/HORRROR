@@ -138,3 +138,18 @@ test('hiding places are present and reachable on both floors', () => {
     }
   }
 });
+
+test('concealed monster spawn selection uses real house line of sight', async () => {
+  const {NavigationGrid} = await import('../src/navigation.js');
+  const {hasLineOfSight} = await import('../src/line-of-sight.js');
+  const world=buildWorld(new THREE.Scene());
+  world.doors.forEach(door => {door.collider.disabled=true;});
+  const player={x:0,z:6.2}, grid=new NavigationGrid(world.colliders,0);
+  const clearance=new NavigationGrid(world.colliders,0,1.2);
+  for(let i=0;i<5;i++){
+    const spawn=grid.spawnAwayFrom(player,6,clearance,p=>!hasLineOfSight(world.colliders,0,player,p));
+    assert.ok(spawn && grid.search(player,spawn).reached);
+    assert.equal(hasLineOfSight(world.colliders,0,player,spawn),false);
+    const [x,z]=clearance.toCell(spawn);assert.equal(clearance.cells[clearance.id(x,z)],0);
+  }
+});
