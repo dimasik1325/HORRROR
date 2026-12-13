@@ -1637,14 +1637,14 @@ function updateMonster(dt) {
   const dist = player.pos.distanceTo(monster.pos);
   const difficulty = difficultyConfig(settings.difficulty);
   const sightLine=hasLOS(monster.pos,player.pos);
-  const spottedPeek=canSpotPeek({hidden:player.hidden,peeking:player.peeking,monsterActive:monster.active,sameFloor:true,distance:dist,visible:sightLine});
-  if(spottedPeek && monster.graceTimer<=0){
+  monster.graceTimer = Math.max(0, (monster.graceTimer || 0) - dt);
+  const spottedPeek=canSpotPeek({hidden:player.hidden,peeking:player.peeking,monsterActive:monster.active,sameFloor:true,distance:dist,visible:sightLine,graceTimer:monster.graceTimer});
+  if(spottedPeek){
     setHiding(false);showToast('Ты выглянул слишком близко — Хранитель заметил тебя!',4000);
   }
   const seesPlayer = spottedPeek || (!player.hidden && dist < difficulty.sight && sightLine && (player.flashlightOn && player.battery > 0 || dist < 4.5));
   const hearsPlayer=hearsRunning({active:monster.active,sameFloor:true,hidden:player.hidden,running:player.running,moving:player.moving,distance:dist,range:difficulty.hearing,occluded:!sightLine});
   footsteps=stepFootstepMemory(footsteps,{audible:hearsPlayer && !seesPlayer && monster.graceTimer<=0,position:player.pos,floor:player.floor,dt});
-  monster.graceTimer = Math.max(0, (monster.graceTimer || 0) - dt);
   const previousMode=monster.mode;
   const awareness=awarenessStep(monster,{
     perceived:(seesPlayer || (hearsPlayer && monster.mode==='hunt')) && monster.graceTimer<=0,

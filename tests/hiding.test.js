@@ -20,5 +20,6 @@ test('peeking exposes a hiding player only to a nearby visible active Guardian',
  const {canSpotPeek,PEEK_SIGHT_RANGE}=await import('../src/hiding.js');
  const danger={hidden:true,peeking:true,monsterActive:true,sameFloor:true,distance:PEEK_SIGHT_RANGE-.01,visible:true};
  assert.equal(canSpotPeek(danger),true);
- for(const change of [{hidden:false},{peeking:false},{monsterActive:false},{sameFloor:false},{visible:false},{distance:PEEK_SIGHT_RANGE},{distance:NaN}])assert.equal(canSpotPeek({...danger,...change}),false);
+ assert.equal(canSpotPeek({...danger,graceTimer:0}),true);
+ for(const change of [{hidden:false},{peeking:false},{monsterActive:false},{sameFloor:false},{visible:false},{distance:PEEK_SIGHT_RANGE},{distance:NaN},{distance:-1},{graceTimer:.001}])assert.equal(canSpotPeek({...danger,...change}),false);
 });

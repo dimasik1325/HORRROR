@@ -70,6 +70,7 @@ try {
   await page.evaluate(()=>document.exitPointerLock());
   await page.locator('#pause:not(.hidden)').waitFor();
   await page.locator('#benchmark-result').filter({hasText:'1% низких'}).waitFor();
+  await page.locator('#benchmark-result').filter({hasText:'дольше 16,7 мс'}).waitFor();
   await page.locator('#btn-save').click();
   await page.getByText('Игра сохранена на этом устройстве.').waitFor();
   const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('horrror-checkpoint-v1')));
