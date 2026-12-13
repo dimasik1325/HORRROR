@@ -21,3 +21,10 @@ test('invalid sounds are rejected; source comparison does not reset paths for co
  const step={kind:'footsteps',x:1,z:2,floor:0,life:4};assert.ok(sameNoiseTarget(step,{...step,life:3}));assert.equal(sameNoiseTarget(step,{...step,x:2}),false);
  const a=f.add(cue('stone')),b=f.add(cue('stone'));assert.equal(sameNoiseTarget(a,b),false);f.clear();assert.equal(f.sources.length,0);
 });
+test('receiver interference is independent and attracts on its own floor',()=>{
+ const field=new NoiseField(), signal=field.add(cue('signal',3,8)), stone=field.add(cue('stone',3,2));
+ const eligible=s=>canInvestigateNoise({mode:'patrol',monsterFloor:3,noiseFloor:s.floor,distance:4});
+ assert.equal(field.choose(eligible),signal);assert.ok(field.onFloor('signal',3));
+ field.tick(2);assert.equal(field.sources.includes(stone),false);assert.equal(field.choose(eligible),signal);
+ field.tick(6);assert.equal(field.has('signal'),false);
+});

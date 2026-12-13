@@ -413,14 +413,14 @@ function tryInteract() {
   const it = nearestInteractable();
   if (!it) return;
   if (it.kind === 'radio') {
-    if(noiseField.has('radio','dynamo','wire')) { showToast('Дождись, пока другой источник шума затихнет.'); return; }
+    if(noiseField.has('radio','dynamo','wire','signal')) { showToast('Дождись, пока другой источник шума затихнет.'); return; }
     const signal=activateRadio(usedRadios,it.id);
     if(!signal) { showToast('Батарея этого радио разряжена.'); return; }
     usedRadios.add(it.id); extras.updateRadios(usedRadios); noiseField.add(signal); monster.pathTimer=0;
     showToast('Радио шумит до 12 секунд. Оно отвлечёт монстра, если он не преследует тебя.',5000); return;
   }
   if(it.kind==='dynamo') {
-    const result=useDynamo(dynamos,it.id,player.battery,!!projectile || noiseField.has('radio','wire','dynamo'));
+    const result=useDynamo(dynamos,it.id,player.battery,!!projectile || noiseField.has('radio','wire','dynamo','signal'));
     if(result.event==='charged'){
       dynamos=result.used;player.battery=result.battery;extras.updateDynamos(dynamos);
       noiseField.add({kind:'dynamo',x:it.pos.x,z:it.pos.z,floor:player.floor,life:DYNAMO_NOISE_SECONDS});
@@ -442,7 +442,7 @@ function tryInteract() {
     const result=checkSignalPuzzle(signalPuzzle);signalPuzzle=result.state;extras.updateSignal(signalPuzzle);
     if(result.event==='restored'){audio.pickup();queueAutosave();}
     if(result.event==='wrong'){
-      noiseField.add({kind:'dynamo',x:it.pos.x,z:it.pos.z,floor:it.floor,life:8});monster.pathTimer=0;audio.snare();
+      noiseField.add({kind:'signal',x:it.pos.x,z:it.pos.z,floor:it.floor,life:8});monster.pathTimer=0;audio.snare();
     }
     showToast({clues:`Найди три фрагмента сигнала: подвал, чердак и двор (${signalPuzzle.clues.length}/3).`,wrong:'Неверная настройка! Помехи шумят и могут привлечь Хранителя на этом этаже.',restored:'Сигнал сестры восстановлен. Это помогает отдышаться: восстановление выносливости +15%.',solved:'Приёмник работает. Восстановление выносливости увеличено на 15%.'}[result.event],6500);return;
   }
@@ -928,7 +928,7 @@ function createCheckpoint() {
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
 function attemptAutosave() {
   if(!autosavePending || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
-    radio:noiseField.has('radio','wire','dynamo'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
+    radio:noiseField.has('radio','wire','dynamo','signal'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
     monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) return;
   const slot=autosavePending; autosavePending=0; autosaveElapsed=0;
   try {
@@ -947,6 +947,7 @@ function saveCheckpoint() {
   if (noiseField.has('radio')) { $('save-status').textContent = 'Подожди, пока радио перестанет звучать.'; return; }
   if (noiseField.has('wire')) { $('save-status').textContent = 'Подожди, пока звонок растяжки не затихнет.'; return; }
   if (noiseField.has('dynamo')) { $('save-status').textContent = 'Подожди, пока генератор не затихнет.'; return; }
+  if (noiseField.has('signal')) { $('save-status').textContent = 'Подожди, пока помехи приёмника не затихнут.'; return; }
   const snapshot=createCheckpoint();
   try {
     if(settings.confirmSave && !saveGuard.confirm(activeSlot,localStorage.getItem(slotKey(activeSlot)))) {
@@ -1434,7 +1435,9 @@ function updatePlayer(dt) {
     if(sound.pulse<=0){sound.pulse=3;if(sound.floor===player.floor)audio.radioPulse(stereoPan(sound,player.pos,player.yaw));}
   }
   $('alarm-status').classList.toggle('hidden',!noiseField.onFloor('wire',player.floor));
-  $('dynamo-status').classList.toggle('hidden',!noiseField.onFloor('dynamo',player.floor));
+  const dynamoNoise=noiseField.onFloor('dynamo',player.floor),signalNoise=noiseField.onFloor('signal',player.floor);
+  $('dynamo-status').classList.toggle('hidden',!dynamoNoise&&!signalNoise);
+  $('dynamo-status').textContent=dynamoNoise&&signalNoise?'Генератор и приёмник шумят':signalNoise?'Помехи приёмника шумят':'Генератор шумит';
   if (projectile) {
     projectile.time += dt;
     const p=projectilePosition(projectile.start,projectile.end,projectile.time/FLIGHT_DURATION);
@@ -1691,7 +1694,7 @@ function updateMonster(dt) {
   if(monster.mode==='patrol' && patrolTarget===monster.pos && patrolCache?.points.length) patrolTarget=patrolCache.points[monster.waypointIdx%patrolCache.points.length];
   const chosenTarget = (monster.mode === 'hunt' || monster.mode === 'search') && monster.lastKnown ? monster.lastKnown : signal || patrolTarget;
   const target=frameMonsterTarget.set(chosenTarget.x,0,chosenTarget.z);
-  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && !['radio','dynamo','wire'].includes(signal?.kind)) {
+  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && !['radio','dynamo','wire','signal'].includes(signal?.kind)) {
     if(signal?.kind==='footsteps') footsteps.cue=null; else noiseField.remove(signal);
     monster.mode = 'patrol'; monster.pathTimer = 0;
   } else if (monster.mode === 'patrol' && monster.pos.distanceTo(target) < .9) { monster.waypointIdx++; monster.pathTimer = 0; }

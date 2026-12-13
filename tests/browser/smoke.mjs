@@ -462,7 +462,7 @@ try {
   await page.locator('#toast').filter({hasText:'Неверная настройка!'}).waitFor();
   await page.locator('#dynamo-status:not(.hidden)').waitFor();
   await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
-  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'пока генератор не затихнет'}).waitFor();
+  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'пока помехи приёмника не затихнут'}).waitFor();
   await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   await page.locator('#dynamo-status').waitFor({state:'hidden',timeout:60000});
   await interactWith(-6,5,'Реле 1: круг');
