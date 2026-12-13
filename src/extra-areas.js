@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { fitGarageModel } from './garage-model.js';
 import { LOCKET_PIECES, LOCKET_TABLE } from './locket.js';
 import { DYNAMOS } from './dynamos.js';
 import { MEMENTOS } from './mementos.js';
@@ -100,11 +102,20 @@ export function buildExtraAreas(scene, world) {
   // The original static collider remains in place during play. The grouped
   // model moves only during the non-interactive garage ending.
   const garageCar=new THREE.Group();garageCar.position.set(7,0,-11.5);yard.add(garageCar);
-  const carBody=new THREE.Mesh(new THREE.BoxGeometry(2.8,1.1,4),materials.metal);carBody.position.y=.65;carBody.castShadow=true;carBody.receiveShadow=true;garageCar.add(carBody);
+  const carFallback=new THREE.Group();garageCar.add(carFallback);
+  const carBody=new THREE.Mesh(new THREE.BoxGeometry(2.8,1.1,4),materials.metal);carBody.position.y=.65;carBody.castShadow=true;carBody.receiveShadow=true;carFallback.add(carBody);
   world.colliders.push({minX:5.6,maxX:8.4,minZ:-13.5,maxZ:-9.5,floor:4});
   for(const x of [-1.2,1.2]) for(const z of [-1.5,1.5]) {
-    const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,.18,12),materials.concrete); wheel.rotation.z=Math.PI/2; wheel.position.set(x,.35,z); garageCar.add(wheel);
+    const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,.18,12),materials.concrete); wheel.rotation.z=Math.PI/2; wheel.position.set(x,.35,z); carFallback.add(wheel);
   }
+  const carReady=new Promise(resolve=>{
+    new GLTFLoader().load(`${import.meta.env?.BASE_URL || './'}models/family-sedan.glb`,gltf=>{
+      try{
+        if(!fitGarageModel(gltf.scene))throw Error('Invalid sedan geometry');
+        garageCar.add(gltf.scene);carFallback.visible=false;garageCar.userData.sketchfab=true;resolve(true);
+      }catch(error){console.warn('Garage car model:',error);resolve(false);}
+    },undefined,error=>{console.warn('Garage car model:',error);resolve(false);});
+  });
   for(const [x,z] of [[-8,-11],[-7,-5],[-8,2]]) {
     box(yard,4,x,z,.35,2.3,.35,materials.timber,1.15,true);
     const leaves=new THREE.Mesh(new THREE.ConeGeometry(1.2,2.2,8),materials.ground); leaves.position.set(x,2.4,z); yard.add(leaves);
@@ -393,5 +404,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,garageCar};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,garageCar,carReady};
 }

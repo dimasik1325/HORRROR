@@ -1690,6 +1690,7 @@ function updateMonster(dt) {
 // state mutation is exposed here or in production builds.
 if(import.meta.env.MODE==='browser-test') {
   window.__horrrorWalk=Object.freeze({
+    garageModel:()=>Boolean(extras.garageCar.userData.sketchfab),
     snapshot:()=>({x:player.pos.x,z:player.pos.z,floor:player.floor,yaw:player.yaw,state,objective:$('objective-text').textContent}),
     path:(label)=>{
       const item=world.interactables.find(i=>(i.floor||0)===player.floor && i.label===label && !(i.group&&i.taken));
@@ -1770,4 +1771,4 @@ function loop(now = performance.now()) {
 showOnly('loading');
 loop();
 // Load and parse larger 3D models before allowing interaction.
-Promise.race([Promise.allSettled([world.modelReady, torchReady]), new Promise(resolve => setTimeout(resolve, 15000))]).then(() => showOnly('menu'));
+Promise.race([Promise.allSettled([world.modelReady, torchReady, extras.carReady]), new Promise(resolve => setTimeout(resolve, 15000))]).then(() => showOnly('menu'));

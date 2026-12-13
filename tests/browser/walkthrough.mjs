@@ -15,6 +15,7 @@ try {
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:5190/',{waitUntil:'domcontentloaded'});
  await page.locator('#menu:not(.hidden)').waitFor({timeout:45000});
+ await page.waitForFunction(()=>window.__horrrorWalk?.garageModel(),{timeout:45000});
  await page.locator('#btn-settings').click();await page.locator('#setting-quality').selectOption('low');
  await page.locator('#setting-renderScale').fill('0.5');await page.locator('#setting-difficulty').selectOption('easy');
  await page.locator('#setting-scareLevel').selectOption('off');await page.locator('#btn-settings-back').click();
