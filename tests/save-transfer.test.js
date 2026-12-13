@@ -12,3 +12,11 @@ test('portable save export and import round trip through checkpoint validation',
  assert.equal(decodeTransfer('x'.repeat(TRANSFER_MAX_BYTES+1),validate),null);
  assert.throws(()=>encodeTransfer({...sample,version:2},validate));
 });
+
+test('transfer byte limit is enforced for multibyte text on import and export',()=>{
+ const validateAnything=()=>true;
+ const text=JSON.stringify({kind:'HORRROR-checkpoint',format:1,checkpoint:{note:'я'.repeat(TRANSFER_MAX_BYTES/2)}});
+ assert.ok(text.length<TRANSFER_MAX_BYTES);assert.ok(new TextEncoder().encode(text).byteLength>TRANSFER_MAX_BYTES);
+ assert.equal(decodeTransfer(text,validateAnything),null);
+ assert.throws(()=>encodeTransfer({note:'я'.repeat(TRANSFER_MAX_BYTES/2)},validateAnything),/limit/);
+});
