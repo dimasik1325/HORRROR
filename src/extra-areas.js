@@ -4,6 +4,7 @@ import { fitGarageModel } from './garage-model.js';
 import { LOCKET_PIECES, LOCKET_TABLE } from './locket.js';
 import { SIGNAL_CLUES, SIGNAL_RELAYS, SIGNAL_RECEIVER, SIGNAL_SYMBOLS } from './signal-puzzle.js';
 import { DYNAMOS } from './dynamos.js';
+import { WORK_LIGHTS } from './work-lights.js';
 import { MEMENTOS } from './mementos.js';
 import { SUPPLIES } from './supplies.js';
 import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
@@ -357,6 +358,20 @@ export function buildExtraAreas(scene, world) {
     if(item.kind==='signalRelay'){item.label=`Реле ${item.index+1}: ${SIGNAL_SYMBOLS[state.relays[item.index]]}`;item.dial.rotation.z=state.relays[item.index]*Math.PI*2/3;}
     if(item.kind==='signalReceiver')item.label=state.solved?'Осмотреть работающий приёмник':'Проверить приёмник сестры';
   }}
+  // One unshadowed local light per area; disabled lamps do not contribute to
+  // rendering. Labels and emissive indicator work without color perception.
+  const workLightObjects=WORK_LIGHTS.map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
+    const post=new THREE.Mesh(new THREE.BoxGeometry(.12,1.6,.12),materials.metal);post.position.y=.8;group.add(post);
+    const bulb=new THREE.Mesh(new THREE.SphereGeometry(.16,12,8),new THREE.MeshBasicMaterial({color:0x49463b}));bulb.position.y=1.68;group.add(bulb);
+    const lamp=new THREE.PointLight(0xffdf9b,25,6,2);lamp.position.y=1.68;lamp.castShadow=false;lamp.visible=false;group.add(lamp);
+    const item={...spec,kind:'workLight',label:'Включить рабочую лампу',pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.1,group,bulb,lamp,taken:false};
+    world.interactables.push(item);return item;
+  });
+  function updateWorkLights(active){for(const item of workLightObjects){
+    const on=active.includes(item.id);item.lamp.visible=on;item.bulb.material.color.setHex(on?0xffe3a5:0x49463b);
+    item.label=on?'Выключить рабочую лампу':'Включить рабочую лампу';
+  }}
   // Small objects have different silhouettes; the work surface remains visible.
   const locketObjects=[...LOCKET_PIECES,LOCKET_TABLE].map(spec=>{
     const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
@@ -421,5 +436,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,garageCar,carReady};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,garageCar,carReady};
 }

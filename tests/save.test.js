@@ -208,3 +208,10 @@ test('floor marks round-trip, validate bounds and accept legacy checkpoints',()=
  d.chalkMarks=[{floor:0,x:0,z:0,yaw:0,type:'danger'}];assert.deepEqual(parse(d),d);
  d.chalkMarks[0].type='invalid';assert.equal(parse(d),null);
 });
+
+test('powered work lights round-trip while legacy and unpowered states are validated',()=>{
+ const d=sample();assert.ok(parse(d));d.workLights=['light-basement'];assert.equal(parse(d),null);
+ d.powerOn=true;d.inventory=['fuse'];assert.deepEqual(parse(d),d);
+ d.workLights.push('light-basement');assert.equal(parse(d),null);
+ d.workLights=['unknown'];assert.equal(parse(d),null);
+});

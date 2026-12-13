@@ -30,3 +30,11 @@ test('map overlay legend uses readable symbols and counts without relying on col
  assert.equal(mapMarkerLegend(markers),'Б — батарейки: 2 · Г — генераторы: 1');
  assert.equal(mapMarkerLegend([]),'');assert.ok(markers.every(m=>m.symbol&&m.label));
 });
+
+test('work lights appear in the optional resource overlay with a distinct label',async()=>{
+ const {mapMarkerLegend}=await import('../src/map-markers.js');
+ const items=[{id:'light-basement',kind:'workLight',floor:2,pos:{x:1,z:1}}];
+ const ctx={floor:2,category:'resources',seenMemories:new Set(),usedRadios:new Set()};
+ const markers=mapMarkers(items,ctx);assert.equal(markers.length,1);assert.match(mapMarkerLegend(markers),/Л — рабочие лампы: 1/);
+ assert.deepEqual(mapMarkers(items,{...ctx,category:'none'}),[]);
+});

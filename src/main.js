@@ -38,12 +38,13 @@ import { LOCKET_PIECES, newLocket, collectLocketPiece, assembleLocket, locketSan
 import { newPlayerNotes, setPlayerNote, NOTE_LIMIT } from './player-notes.js';
 import { SIGNAL_CLUES, SIGNAL_SYMBOLS, newSignalPuzzle, collectSignalClue, tuneSignalRelay, checkSignalPuzzle, signalStaminaRecovery } from './signal-puzzle.js';
 import { DYNAMO_NOISE_SECONDS, newDynamos, useDynamo } from './dynamos.js';
+import { WORK_LIGHT_NOISE, newWorkLights, toggleWorkLight, playerInWorkLight } from './work-lights.js';
 import { newWires, disarmWire, tripWire, WIRE_DURATION } from './tripwires.js';
 import { TUNNEL_NOTES, collectTunnelNote } from './tunnel-notes.js';
 import { NURSERY_NOTES, newNursery, readNurseryNote, unlockNursery, batteryCapacity } from './nursery.js';
 import { FLASH_PARTS, FLASH_DURATION, newFlashDevice, collectFlashPart, craftFlash, useFlash } from './flash-device.js';
 import { newBarricades, collectBoard, toggleBarricade, breakBarricade, BREAK_SECONDS, MAX_BOARDS } from './barricades.js';
-import { exposureHint } from './exposure.js';
+import { exposureHint, guardianSeesPlayer, darknessSanityDrain } from './exposure.js';
 import { staminaRecoveryRate, stressMessage } from './stress.js';
 import { newExploration, normalizeExploration, explorationCell, revealArea, MAP_COLS, MAP_ROWS } from './exploration.js';
 import { trackedGoalLabel } from './goal-tracker.js';
@@ -97,6 +98,7 @@ let tunnelNotes=[];
 let wires=newWires();
 let detector=newDetector();
 let dynamos=newDynamos();
+let workLights=newWorkLights(),areaLit=false;
 let locket=newLocket();
 let playerNotes=newPlayerNotes();
 let signalPuzzle=newSignalPuzzle();
@@ -446,7 +448,7 @@ function tryInteract() {
     showToast('Радио шумит до 12 секунд. Оно отвлечёт монстра, если он не преследует тебя.',5000); return;
   }
   if(it.kind==='dynamo') {
-    const result=useDynamo(dynamos,it.id,player.battery,!!projectile || noiseField.has('radio','wire','dynamo','signal'));
+    const result=useDynamo(dynamos,it.id,player.battery,!!projectile || noiseField.has('radio','wire','dynamo','signal','lamp'));
     if(result.event==='charged'){
       dynamos=result.used;player.battery=result.battery;extras.updateDynamos(dynamos);
       noiseField.add({kind:'dynamo',x:it.pos.x,z:it.pos.z,floor:player.floor,life:DYNAMO_NOISE_SECONDS});
@@ -454,6 +456,15 @@ function tryInteract() {
       showToast('Генератор дал 35% заряда, но шум может привлечь Хранителя.',6000);
     } else showToast({spent:'Этот генератор разряжен.',full:'В фонаре достаточно заряда: генератор полезен при 65% или меньше.',busy:'Дождись, пока утихнет другой шум или упадёт камень.',invalid:'Генератор недоступен.'}[result.event],4500);
     return;
+  }
+  if(it.kind==='workLight'){
+    const result=toggleWorkLight(workLights,it.id,{powerOn,noiseBusy:noiseField.has('lamp')});
+    workLights=result.active;extras.updateWorkLights(workLights);
+    if(result.event==='on'||result.event==='off'){
+      noiseField.add({kind:'lamp',x:it.pos.x,z:it.pos.z,floor:it.floor,life:WORK_LIGHT_NOISE});
+      monster.pathTimer=0;audio.creak();queueAutosave();
+    }
+    showToast({on:'Лампа включена. В освещённой зоне темнота не снижает рассудок, но Хранитель видит тебя лучше. Реле шумит.',off:'Лампа выключена. Реле ненадолго шумит.', 'no-power':'Рабочие лампы требуют питания. Найди предохранитель и включи щит в доме.',busy:'Дождись, пока реле лампы затихнет.',invalid:'Лампа недоступна.'}[result.event],6500);return;
   }
   if(it.kind==='signalClue'){
     signalPuzzle=collectSignalClue(signalPuzzle,it.id);extras.updateSignal(signalPuzzle);audio.pickup();queueAutosave();
@@ -753,6 +764,7 @@ function startGame() {
   endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
   playerNotes=newPlayerNotes();signalPuzzle=newSignalPuzzle();extras.updateSignal(signalPuzzle);
+  workLights=newWorkLights();areaLit=false;extras.updateWorkLights(workLights);$('work-light-status').classList.add('hidden');$('lamp-noise-status').classList.add('hidden');
   chalkMarks=newChalkMarks();
   detector=newDetector();extras.updateDetector(detector);updateDetectorStatus();dynamos=newDynamos();extras.updateDynamos(dynamos);locket=newLocket();extras.updateLocket(locket);
   tunnelDripTimer=2; tunnelNotes=[];extras.updateTunnelNotes(tunnelNotes); wires=newWires();extras.updateWires(wires);$('alarm-status').classList.add('hidden');$('dynamo-status').classList.add('hidden');
@@ -949,13 +961,13 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, dynamos, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, dynamos, workLights, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
 function attemptAutosave() {
   if(!autosavePending || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
-    radio:noiseField.has('radio','wire','dynamo','signal'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
+    radio:noiseField.has('radio','wire','dynamo','signal','lamp'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
     monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) return;
   const slot=autosavePending; autosavePending=0; autosaveElapsed=0;
   try {
@@ -975,6 +987,7 @@ function saveCheckpoint() {
   if (noiseField.has('wire')) { $('save-status').textContent = 'Подожди, пока звонок растяжки не затихнет.'; return; }
   if (noiseField.has('dynamo')) { $('save-status').textContent = 'Подожди, пока генератор не затихнет.'; return; }
   if (noiseField.has('signal')) { $('save-status').textContent = 'Подожди, пока помехи приёмника не затихнут.'; return; }
+  if (noiseField.has('lamp')) { $('save-status').textContent = 'Подожди, пока реле лампы не затихнет.'; return; }
   const snapshot=createCheckpoint();
   try {
     if(settings.confirmSave && !saveGuard.confirm(activeSlot,localStorage.getItem(slotKey(activeSlot)))) {
@@ -1006,6 +1019,7 @@ function continueCheckpoint(saved) {
   playerNotes=saved.playerNotes ?? newPlayerNotes();
   chalkMarks=saved.chalkMarks ?? newChalkMarks();
   signalPuzzle=saved.signalPuzzle ?? newSignalPuzzle();extras.updateSignal(signalPuzzle);
+  workLights=saved.workLights ?? newWorkLights();areaLit=false;extras.updateWorkLights(workLights);$('work-light-status').classList.add('hidden');$('lamp-noise-status').classList.add('hidden');
   dynamos=saved.dynamos ?? newDynamos();extras.updateDynamos(dynamos);$('dynamo-status').classList.add('hidden');
   nursery=saved.nursery ?? newNursery(); extras.updateNursery(nursery); $('battery-capacity').textContent=String(batteryCapacity(nursery));
   exploration=normalizeExploration(saved.exploration); lastExplorationCell='';
@@ -1288,6 +1302,7 @@ function openJournal() {
   $('barricade-journal').textContent=`Доски: ${barricades.boards} / ${MAX_BOARDS}. Баррикад на дверях: ${barricades.doors.length}. Доски можно найти в подвале, на чердаке и во дворе. У закрытой обычной двери используй ${keyLabel(bindings.barricade)}.`;
   $('signal-journal').textContent=(signalPuzzle.solved?'Сигнал восстановлен: восстановление выносливости +15%. ':`Фрагменты сигнала: ${signalPuzzle.clues.length}/3. Найди их в подвале, на чердаке и во дворе; настрой реле в подвале, на чердаке и во дворе; затем проверь приёмник в подвале. Ошибка вызовет шум. Реле: ${signalPuzzle.relays.map((n,i)=>`${i+1}: ${SIGNAL_SYMBOLS[n]}`).join(', ')}. `)+SIGNAL_CLUES.filter(c=>signalPuzzle.clues.includes(c.id)).map(c=>c.text).join(' ');
   $('locket-journal').textContent=(locket.assembled?'Медальон восстановлен. Потеря рассудка снижена на 25%; Хранитель видит и слышит тебя как прежде. ':`Найдено частей ${locket.pieces.length}/2. Восстановить медальон можно на садовом столике во дворе. `)+LOCKET_PIECES.filter(p=>locket.pieces.includes(p.id)).map(p=>`${p.name}: ${p.text}`).join(' ');
+  $('work-light-journal').textContent=`Рабочие лампы: включено ${workLights.length}/3. После восстановления питания их можно переключать в подвале, на чердаке и во дворе. В зоне света темнота не снижает рассудок, но Хранитель лучше видит игрока; щелчок реле слышен четыре игровых секунды.`;
   $('dynamo-journal').textContent=`Ручные генераторы: использовано ${dynamos.length}/3. Дают 35% заряда, но шум привлекает Хранителя. Ищи в подвале, на чердаке и во дворе.`;
   $('wire-journal').textContent=`Растяжки в старом ходе: обезврежено ${wires.disabled.length}, сработало ${wires.tripped.length} из 2. Подойди к видимому проводу и используй ${keyLabel(bindings.interact)}, не наступая на него.`;
   $('tunnel-journal').textContent=tunnelNotes.length?TUNNEL_NOTES.filter(n=>tunnelNotes.includes(n.id)).map(n=>`${n.title}: ${n.text}`).join(' '):'В старом ходе могут сохраниться записи отца и сестры.';
@@ -1492,6 +1507,7 @@ function updatePlayer(dt) {
     if(sound.pulse<=0){sound.pulse=3;if(sound.floor===player.floor)audio.radioPulse(stereoPan(sound,player.pos,player.yaw));}
   }
   $('alarm-status').classList.toggle('hidden',!noiseField.onFloor('wire',player.floor));
+  $('lamp-noise-status').classList.toggle('hidden',!noiseField.onFloor('lamp',player.floor));
   const dynamoNoise=noiseField.onFloor('dynamo',player.floor),signalNoise=noiseField.onFloor('signal',player.floor);
   $('dynamo-status').classList.toggle('hidden',!dynamoNoise&&!signalNoise);
   $('dynamo-status').textContent=dynamoNoise&&signalNoise?'Генератор и приёмник шумят':signalNoise?'Помехи приёмника шумят':'Генератор шумит';
@@ -1579,10 +1595,12 @@ function updatePlayer(dt) {
     player.battery = Math.min(100, player.battery + 1.5 * dt);
   }
 
+  // Local illumination uses the same collision-based line of sight as the Guardian.
+  areaLit=playerInWorkLight(workLights,{floor:player.floor,position:player.pos,hidden:player.hidden,visible:hasLOS});
+  $('work-light-status').classList.toggle('hidden',!areaLit);
   // рассудок
   const distToMonster = player.floor === monster.floor ? player.pos.distanceTo(monster.pos) : Infinity;
-  let drain = 0;
-  if (!player.flashlightOn || player.battery <= 0) drain += 0.35;
+  let drain = darknessSanityDrain({flashlightOn:player.flashlightOn,battery:player.battery,areaLit});
   if (monster.active && distToMonster < 6) drain += (6 - distToMonster) * 1.6;
   if (monster.active && distToMonster < 14 && hasLOS(player.pos, monster.pos)) drain += 1.4;
   if (drain > 0) player.sanity = Math.max(15, player.sanity - locketSanityDrain(drain,locket) * dt);
@@ -1607,7 +1625,7 @@ function updatePlayer(dt) {
 
   // HUD
   if(settings.exposureHints){
-    const hint=exposureHint(player),status=$('exposure-status');
+    const hint=exposureHint(player,areaLit),status=$('exposure-status');
     if(status.textContent!==hint)status.textContent=hint;
   }
   $('sanity-fill').style.width = `${player.sanity}%`;
@@ -1714,7 +1732,7 @@ function updateMonster(dt) {
   if(spottedPeek){
     setHiding(false);showToast('Ты выглянул слишком близко — Хранитель заметил тебя!',4000);
   }
-  const seesPlayer = spottedPeek || (!player.hidden && dist < difficulty.sight && sightLine && (player.flashlightOn && player.battery > 0 || dist < 4.5));
+  const seesPlayer = spottedPeek || guardianSeesPlayer({hidden:player.hidden,distance:dist,sightRange:difficulty.sight,visible:sightLine,flashlightOn:player.flashlightOn,battery:player.battery,areaLit});
   const hearsPlayer=hearsRunning({active:monster.active,sameFloor:true,hidden:player.hidden,running:player.running,moving:player.moving,distance:dist,range:difficulty.hearing,occluded:!sightLine});
   footsteps=stepFootstepMemory(footsteps,{audible:hearsPlayer && !seesPlayer && monster.graceTimer<=0,position:player.pos,floor:player.floor,dt});
   const previousMode=monster.mode;
@@ -1751,7 +1769,7 @@ function updateMonster(dt) {
   if(monster.mode==='patrol' && patrolTarget===monster.pos && patrolCache?.points.length) patrolTarget=patrolCache.points[monster.waypointIdx%patrolCache.points.length];
   const chosenTarget = (monster.mode === 'hunt' || monster.mode === 'search') && monster.lastKnown ? monster.lastKnown : signal || patrolTarget;
   const target=frameMonsterTarget.set(chosenTarget.x,0,chosenTarget.z);
-  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && !['radio','dynamo','wire','signal'].includes(signal?.kind)) {
+  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && !['radio','dynamo','wire','signal','lamp'].includes(signal?.kind)) {
     if(signal?.kind==='footsteps') footsteps.cue=null; else noiseField.remove(signal);
     monster.mode = 'patrol'; monster.pathTimer = 0;
   } else if (monster.mode === 'patrol' && monster.pos.distanceTo(target) < .9) { monster.waypointIdx++; monster.pathTimer = 0; }

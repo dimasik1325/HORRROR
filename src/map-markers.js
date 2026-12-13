@@ -1,6 +1,7 @@
 // Explicit labels accompany colours, making the opt-in overlays readable
 // without relying on colour vision or requiring the player to memorise them.
 const MARKERS={
+  workLight:{color:'#f2d38a',symbol:'Л',label:'рабочие лампы'},
   dynamo:{color:'#9be0a1',symbol:'Г',label:'генераторы'},
   tripwire:{color:'#ed664d',symbol:'Р',label:'растяжки'},
   board:{color:'#c29b72',symbol:'Д',label:'доски'},
@@ -17,7 +18,7 @@ export function mapMarkers(items,{floor,category,seenMemories,usedRadios}) {
   const result=[];
   for(const item of items) {
     if((item.floor||0)!==floor || item.taken) continue;
-    const isResource=['dynamo','tripwire','board','battery','stoneSupply','calmSupply'].includes(item.kind) || (item.kind==='radio'&&!usedRadios.has(item.id));
+    const isResource=['workLight','dynamo','tripwire','board','battery','stoneSupply','calmSupply'].includes(item.kind) || (item.kind==='radio'&&!usedRadios.has(item.id));
     const isStory=(item.kind==='memory'&&!seenMemories.has(item.id)) || item.kind==='recording' || item.kind==='tunnelNote';
     if(!(category==='resources'&&isResource || category==='story'&&isStory))continue;
     const mark=MARKERS[item.kind];

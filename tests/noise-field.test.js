@@ -28,3 +28,9 @@ test('receiver interference is independent and attracts on its own floor',()=>{
  field.tick(2);assert.equal(field.sources.includes(stone),false);assert.equal(field.choose(eligible),signal);
  field.tick(6);assert.equal(field.has('signal'),false);
 });
+test('lamp relay noise persists independently and is eligible only on the same floor',()=>{
+ const field=new NoiseField(),lamp=field.add(cue('lamp',2,4));field.add(cue('stone',2,1));
+ assert.equal(field.choose(s=>canInvestigateNoise({mode:'patrol',monsterFloor:2,noiseFloor:s.floor,distance:5})),lamp);
+ assert.equal(field.choose(s=>canInvestigateNoise({mode:'patrol',monsterFloor:3,noiseFloor:s.floor,distance:5})),null);
+ field.tick(1);assert.ok(field.has('lamp'));field.tick(3);assert.equal(field.has('lamp'),false);
+});

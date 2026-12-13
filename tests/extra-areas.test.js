@@ -269,3 +269,16 @@ test('signal fragments, relay stations and receiver are reachable and separated'
  extras.updateSignal({clues:[clue.id],relays:[2,0,1],solved:false});assert.equal(clue.group.visible,false);
  assert.match(extras.signalObjects.find(i=>i.kind==='signalRelay').label,/звезда/);
 });
+
+test('powered work lights are accessible, separately switched and have no dynamic shadows',()=>{
+ const {world,extras}=makeWorld();assert.equal(extras.workLightObjects.length,3);
+ for(const item of extras.workLightObjects){
+  const entry=PORTALS.find(p=>p.to===item.floor),grid=new NavigationGrid(world.colliders,item.floor);
+  const cells=new Set(grid.search({x:entry.destX,z:entry.destZ},item.pos,true).cells),[x,z]=grid.toCell(item.pos);
+  assert.ok(cells.has(grid.id(x,z)),`${item.id} unreachable`);assert.equal(item.lamp.castShadow,false);assert.equal(item.lamp.visible,false);
+  for(const other of world.interactables.filter(i=>i!==item&&(i.floor||0)===item.floor))
+   assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+ const item=extras.workLightObjects[0];extras.updateWorkLights([item.id]);assert.equal(item.lamp.visible,true);assert.match(item.label,/Выключить/);
+ extras.updateWorkLights([]);assert.equal(item.lamp.visible,false);assert.match(item.label,/Включить/);
+});

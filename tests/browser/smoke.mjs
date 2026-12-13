@@ -206,6 +206,8 @@ try {
   // Visit the new optional spaces using their actual transition interactions.
   await interactWith(3.6,2.1,'Спуститься в подвал');
   await page.locator('#pages-count').filter({hasText:'Подвал и мастерская'}).waitFor();
+  await interactWith(-4,-8,'Включить рабочую лампу');
+  await page.locator('#toast').filter({hasText:'Рабочие лампы требуют питания'}).waitFor();
   await interactWith(-9,-11,'Прочитать фрагмент сигнала: Подвал');
   await interactWith(-9,5,'Проверить приёмник сестры');
   await page.locator('#toast').filter({hasText:'Найди три фрагмента сигнала'}).waitFor();
@@ -421,6 +423,19 @@ try {
   await interactWith(-3.3,4.8,'Электрощит');
   await page.locator('#objective-text').filter({hasText:'второй этаж'}).waitFor();
   await interactWith(3.6,2.1,'Спуститься в подвал');
+  await interactWith(-4,-8,'Включить рабочую лампу',{flashlightOn:false});
+  await page.locator('#work-light-status:not(.hidden)').waitFor();
+  await page.locator('#exposure-status').filter({hasText:'Рабочая лампа выдаёт'}).waitFor();
+  await page.locator('#lamp-noise-status:not(.hidden)').waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'пока реле лампы не затихнет'}).waitFor();
+  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#lamp-noise-status').waitFor({state:'hidden',timeout:60000});
+  await interactWith(-4,-8,'Выключить рабочую лампу');
+  const litSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.deepEqual(litSave.workLights,['light-basement']);
+  await page.locator('#work-light-status').waitFor({state:'hidden'});
+  await page.locator('#lamp-noise-status').waitFor({state:'hidden',timeout:60000});
   await interactWith(6,3,'Осмотреть насос');
   await page.getByText(/Насос осушил подвал/).waitFor();
   await page.waitForFunction(()=>{try{return JSON.parse(localStorage.getItem('horrror-autosave-v1')).pump.drained;}catch{return false;}});
