@@ -14,6 +14,7 @@ test('waiting clock can be recovered nearby but not from hiding or another floor
  const s=crafted();let result=useClock(s,null,position);assert.equal(result.event,'placed');assert.equal(result.state.cooldown,CLOCK_COOLDOWN);
  assert.equal(useClock(result.state,result.active,{...position,floor:3}).event,'busy');
  assert.equal(useClock(result.state,result.active,{...position,x:2}).event,'busy');
+ assert.equal(useClock(result.state,result.active,{...position,visible:false}).event,'busy');
  assert.equal(useClock(result.state,result.active,{...position,hidden:true}).event,'hidden');
  result=useClock(result.state,result.active,position);assert.equal(result.event,'cancelled');assert.equal(result.active,null);assert.equal(result.state.cooldown,0);
 });

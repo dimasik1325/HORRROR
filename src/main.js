@@ -240,9 +240,9 @@ function updateClockStatus(){
   if(element.textContent!==text)element.textContent=text;
 }
 function triggerClockDecoy(){
-  const result=useClock(clockDecoy,activeClock,{hidden:player.hidden,floor:player.floor,x:player.pos.x,z:player.pos.z});
+  const result=useClock(clockDecoy,activeClock,{hidden:player.hidden,floor:player.floor,x:player.pos.x,z:player.pos.z,visible:!activeClock || (activeClock.floor===player.floor && hasLOS(player.pos,activeClock))});
   clockDecoy=result.state;activeClock=result.active;updateClockStatus();
-  const messages={missing:'Будильник не собран. Ищи детали в подвале, на чердаке и во дворе.',hidden:'В укрытии нельзя ставить будильник.',invalid:'Здесь нельзя поставить будильник.',busy:'Будильник уже установлен или звонит. До звонка его можно забрать рядом на том же этаже.',cooldown:`Будильник готовится ещё ${Math.ceil(clockDecoy.cooldown)} с.`,placed:'Будильник поставлен: звонок через 5 игровых секунд. Отойди; пока он не зазвонил, можно забрать рядом той же клавишей.',cancelled:'Будильник забран до звонка.'};
+  const messages={missing:'Будильник не собран. Ищи детали в подвале, на чердаке и во дворе.',hidden:'В укрытии нельзя ставить будильник.',invalid:'Здесь нельзя поставить будильник.',busy:'Будильник уже установлен или звонит. До звонка его можно забрать рядом на том же этаже при прямой видимости.',cooldown:`Будильник готовится ещё ${Math.ceil(clockDecoy.cooldown)} с.`,placed:'Будильник поставлен: звонок через 5 игровых секунд. Отойди; пока он не зазвонил, можно забрать рядом той же клавишей.',cancelled:'Будильник забран до звонка.'};
   showToast(messages[result.event],5500);
 }
 

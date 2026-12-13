@@ -20,12 +20,12 @@ export function craftClock(s){
  if(s.parts.length!==ids.size)return {state:s,event:'missing'};
  return {state:{...s,crafted:true},event:'crafted'};
 }
-export function useClock(s,active,{hidden,floor,x,z}){
+export function useClock(s,active,{hidden,floor,x,z,visible=true}){
  if(!s.crafted)return {state:s,active,event:'missing'};
  if(hidden)return {state:s,active,event:'hidden'};
  if(!Number.isInteger(floor)||floor<0||floor>5||!Number.isFinite(x)||!Number.isFinite(z))return {state:s,active,event:'invalid'};
  if(active){
-  if(active.phase==='waiting'&&active.floor===floor&&Math.hypot(active.x-x,active.z-z)<CLOCK_RETRIEVE_RANGE)
+  if(active.phase==='waiting'&&visible&&active.floor===floor&&Math.hypot(active.x-x,active.z-z)<CLOCK_RETRIEVE_RANGE)
    return {state:{...s,cooldown:0},active:null,event:'cancelled'};
   return {state:s,active,event:'busy'};
  }
