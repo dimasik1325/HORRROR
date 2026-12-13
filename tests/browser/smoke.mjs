@@ -452,6 +452,7 @@ try {
   await interactWith(-4,-8,'Выключить рабочую лампу');
   const litSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
   assert.deepEqual(litSave.workLights,['light-basement']);
+  await page.locator('#lamp-noise-status:not(.hidden)').waitFor();
   await page.locator('#work-light-status').waitFor({state:'hidden'});
   await page.locator('#lamp-noise-status').waitFor({state:'hidden',timeout:60000});
   await interactWith(6,3,'Осмотреть насос');
