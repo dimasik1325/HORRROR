@@ -118,6 +118,10 @@ export function routeForOptional(kind,context) {
   if(kind==='rescue' && context.rescue && !context.rescue.called) {
     const part=RESCUE_PARTS.find(p=>!context.rescue.parts.includes(p.id));
     if((part?.floor===5 || !part) && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для аварийного сигнала: '+route.label}:null;}
+    if(!part && !context.powerOn){
+      const edge=context.floor===0?null:nextTransition(context.floor,0);
+      return edge?{x:edge.x,z:edge.z,label:`${edge.label} → восстановить питание для передатчика`}:{x:context.mainMarker[0],z:context.mainMarker[1],label:'Сначала восстанови питание для передатчика.'};
+    }
     if(!part && !context.clinic?.solved){const route=routeForOptional('clinic',context);return route?{...route,label:'Для аварийного сигнала: '+route.label}:null;}
   }
   if((kind==='clinic'||kind==='clinicGas'||kind==='echo') && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для лечебницы: '+route.label}:null;}

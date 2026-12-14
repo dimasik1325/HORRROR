@@ -101,3 +101,19 @@ test('clinic guidance follows tunnel prerequisites and tracks valves, clues and 
  context.clinic.notes=CLINIC_NOTES.map(n=>n.id);assert.match(routeForOptional('clinic',context).label,/диск 1/);
  context.floor=5;assert.match(routeForOptional('clinic',context).label,/лечебницу/);
 });
+
+
+test('rescue and music routes guide prerequisites, stages, power and completion',async()=>{
+ const {newRescue,RESCUE_PARTS,RESCUE_CONSOLE,RESCUE_DOOR}=await import('../src/rescue-call.js');
+ const {newEcho,ECHO_PANEL}=await import('../src/echo-memory.js');
+ const {newClinic}=await import('../src/clinic.js');
+ const c=context(4,{rescue:newRescue(),echo:newEcho(),clinic:newClinic(),secret:{clue:true,open:true}});
+ assert.match(routeForOptional('rescue',c).label,/Катушка/);
+ c.rescue.parts.push(RESCUE_PARTS[0].id);c.floor=5;assert.match(routeForOptional('rescue',c).label,/Микрофон/);
+ c.rescue.parts.push(RESCUE_PARTS[1].id);c.floor=6;c.powerOn=false;assert.match(routeForOptional('rescue',c).label,/питание/);
+ c.floor=0;assert.deepEqual([routeForOptional('rescue',c).x,routeForOptional('rescue',c).z],c.mainMarker);
+ c.powerOn=true;c.floor=6;assert.match(routeForOptional('rescue',c).label,/архив|запись|лечебниц/i);
+ c.clinic.solved=true;assert.equal(routeForOptional('rescue',c).label,RESCUE_CONSOLE.label);
+ c.rescue.called=true;assert.equal(routeForOptional('rescue',c).label,RESCUE_DOOR.label);
+ assert.equal(routeForOptional('echo',c).label,ECHO_PANEL.label);c.echo={round:3,solved:true};assert.equal(routeForOptional('echo',c).complete,true);
+});
