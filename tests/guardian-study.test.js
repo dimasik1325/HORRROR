@@ -12,3 +12,13 @@ test('malformed study states and impossible floors are rejected',()=>{
  for(const floor of [-1,7,1.1,NaN,undefined])assert.equal(studyRegion(floor),null);
  assert.equal(advanceGuardianStudy([],null,{floor:0,observed:true,dt:NaN}).partial.elapsed,0);
 });
+
+test('real observation rules prevent notebook progress through walls or behind the player',async()=>{
+ const {canObserveGuardian}=await import('../src/guardian-tracks.js');
+ const sight={sameFloor:true,active:true,moving:true,hidden:false,peeking:false,flashlightOn:true,battery:50,visible:true,player:{x:0,z:0},monster:{x:0,z:-4},yaw:0,pitch:0};
+ for(const change of [{visible:false},{sameFloor:false},{flashlightOn:false},{battery:0},{hidden:true},{monster:{x:0,z:4}},{pitch:1}]){
+  const observed=canObserveGuardian({...sight,...change});assert.equal(observed,false);
+  assert.deepEqual(advanceGuardianStudy([],null,{floor:0,observed,dt:STUDY_SECONDS}).study,[]);
+ }
+ const observed=canObserveGuardian(sight);assert.equal(advanceGuardianStudy([],null,{floor:0,observed,dt:STUDY_SECONDS}).event,'house');
+});
