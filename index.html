@@ -47,7 +47,7 @@
     #menu .foot { margin-top: 26px; font-size: 12px; color: #5d594e; max-width: 640px; line-height: 1.6; }
     #menu .foot a { color: #9a917c; }
 
-    #pause, #death, #win, #help, #settings, #journal, #map-screen, #credits, #inventory-screen, #nursery-screen, #stash-screen, #medical-case-screen, #ending-archive { background: rgba(0,0,0,.86); backdrop-filter: blur(3px); }
+    #pause, #death, #win, #help, #settings, #journal, #map-screen, #credits, #inventory-screen, #nursery-screen, #stash-screen, #medical-case-screen, #ending-archive, #achievement-screen { background: rgba(0,0,0,.86); backdrop-filter: blur(3px); }
     #death h1, #win h1 { font-size: clamp(36px, 7vw, 72px); letter-spacing: .2em; }
     #death h1 { color: #a31212; text-shadow: 0 0 40px rgba(163,18,18,.8); }
     #win h1 { color: #c9b458; text-shadow: 0 0 40px rgba(201,180,88,.6); }
@@ -213,10 +213,10 @@
     #pause { overflow-y:auto; justify-content:flex-start; padding-top:20px; }
     #quest-board-list article { text-align:left; margin:8px auto; padding:10px; border-left:2px solid #8e755e; background:#151211; max-width:650px; }
     #quest-board-list article p { margin:5px 0; color:#d1c5b2; }
-    #ending-archive { overflow-y:auto; justify-content:flex-start; padding-top:40px; }
-    #ending-archive-list { width:min(640px,100%); text-align:left; margin:16px auto; }
-    #ending-archive-list article { background:#111b; border-left:2px solid #a06d51; margin:10px 0; padding:12px 16px; line-height:1.5; }
-    #ending-archive-list p { color:#c6bdaa; margin-top:5px; }
+    #ending-archive, #achievement-screen { overflow-y:auto; justify-content:flex-start; padding-top:40px; }
+    #ending-archive-list, #achievement-list { width:min(640px,100%); text-align:left; margin:16px auto; }
+    #ending-archive-list article, #achievement-list article { background:#111b; border-left:2px solid #a06d51; margin:10px 0; padding:12px 16px; line-height:1.5; }
+    #ending-archive-list p, #achievement-list p { color:#c6bdaa; margin-top:5px; }
     #ending-scene { justify-content:flex-end; background:linear-gradient(#0007 0%,transparent 25%,transparent 55%,#000c 100%); pointer-events:none; }
     #ending-scene p { margin:0 0 12px; padding:10px 18px; background:#000a; color:#f0e5d1; font-size:16px; }
     #ending-scene button { pointer-events:auto; }
@@ -254,6 +254,7 @@
       <div id="clinic-cough-status" class="hidden" role="status" style="color:#c4dca8;font-size:12px">Кашель слышен Хранителю</div>
       <div id="yard-weather-status" class="hidden" role="status" style="color:#bbd5dd;font-size:12px"></div>
       <div id="contract-status" class="hidden" role="status" style="color:#e8d9ac;font-size:12px"></div>
+      <div id="achievement-notice" class="hidden" role="status" aria-live="polite" style="color:#efda9f;font-size:12px"></div>
       <div id="guardian-study-status" class="hidden" role="status" style="color:#c6c7ab;font-size:12px"></div>
       <div id="listen-status" class="hidden" role="status" style="color:#d8d0bc;font-size:12px"></div>
       <div id="flood-status" class="hidden" role="status" style="color:#a8cbd8;font-size:12px">ВОДА: ходьба и бег слышны; C — красться тише</div>
@@ -312,6 +313,7 @@
         <button class="btn" id="btn-settings">Настройки</button>
         <button class="btn" id="btn-help">Управление и подсказки</button>
         <button class="btn" id="btn-ending-archive">Архив концовок</button>
+        <button class="btn" id="btn-achievements">Достижения</button>
         <button class="btn" id="btn-credits">Авторы моделей</button>
         <button class="btn" id="btn-exit">Выйти из игры</button>
       </div>
@@ -467,6 +469,14 @@
     <p style="max-width:850px;line-height:1.8;margin:25px">Monster from Sepulchre — ReShi, текстуры Gwyn. <br>https://sketchfab.com/3d-models/monster-from-sepulchre-3f74904f1504404dab1543ddda54a213<br><br>Flashlight — Wenedi. <br>https://sketchfab.com/3d-models/horror-game-flashlight-download-game-ready-a8def4fb92ee4b3383726d053ff0f0e1<br><br>Автомобиль: Generic passenger car pack — Comrade1280. Выделен седан, текстуры оптимизированы, масштаб изменён.<br>https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5<br><br>Эти модели: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); масштаб изменён.<br>Blaps mortisaga — Sketchfab, CC0. Детали: public/models/CREDITS.txt.</p>
     <button class="btn" id="btn-credits-back">Назад</button>
   </div>
+  <div id="achievement-screen" class="overlay hidden">
+    <h1>ДОСТИЖЕНИЯ</h1><p>Общий локальный архив для всех слотов. Старые сохранения не открывают достижения задним числом; они не дают игровых преимуществ.</p>
+    <label for="achievement-search">Поиск</label><input id="achievement-search" type="search" maxlength="100" placeholder="Название или условие">
+    <label for="achievement-category">Категория</label><select id="achievement-category"><option value="all">Все</option><option value="story">Сюжет</option><option value="exploration">Исследование</option><option value="escape">Побег и испытания</option></select>
+    <label><input type="checkbox" id="achievement-locked"> Только неоткрытые</label><p id="achievement-count" role="status"></p><div id="achievement-list"></div>
+    <div><button class="btn small" id="achievement-clear">Очистить достижения</button><button class="btn small hidden" id="achievement-confirm-clear">Подтвердить</button><button class="btn small hidden" id="achievement-cancel-clear">Отмена</button></div><p id="achievement-status" role="status"></p><button class="btn" id="achievement-back">В меню</button>
+  </div>
+
   <!-- Death -->
   <div id="death" class="overlay hidden">
     <h1>ОН НАШЁЛ ТЕБЯ</h1>

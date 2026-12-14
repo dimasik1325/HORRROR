@@ -1,3 +1,4 @@
+import { ACHIEVEMENTS, ACHIEVEMENTS_KEY, parseAchievements, recordAchievement, filterAchievements, clearAchievements } from './achievements.js';
 import { ITINERARY_LIMIT, ITINERARY_RADIUS, newItinerary, addItineraryStop, removeItineraryStop, reachItineraryStop, itineraryRoute } from './itinerary.js';
 import { STUDY_SECONDS, STUDY_REGIONS, studyRegion, newGuardianStudy, advanceGuardianStudy } from './guardian-study.js';
 import { LISTEN_SECONDS, newListening, startListening, tickListening, oppositeDoorSides } from './door-listening.js';
@@ -94,6 +95,14 @@ const canvas = document.getElementById('game-canvas');
 const $ = (id) => document.getElementById(id);
 let unlockedEndings=[];
 try { unlockedEndings=parseEndingArchive(localStorage.getItem(ENDING_ARCHIVE_KEY)); } catch { /* in-memory archive */ }
+let unlockedAchievements=[];try{unlockedAchievements=parseAchievements(localStorage.getItem(ACHIEVEMENTS_KEY));}catch{/* in-memory only */}
+let achievementNoticeTimer=null;
+function awardAchievement(event){
+ if(!ACHIEVEMENTS.some(a=>a.event===event&&!unlockedAchievements.includes(a.id)))return;
+ let result;try{result=recordAchievement(localStorage,unlockedAchievements,event);}catch{result=recordAchievement(null,unlockedAchievements,event);}
+ unlockedAchievements=result.unlocked;
+ if(result.added.length){const item=ACHIEVEMENTS.find(a=>a.id===result.added[0]),el=$('achievement-notice');el.textContent=`ДОСТИЖЕНИЕ: ${item.title}${result.persisted?'':' · только до закрытия игры'}`;el.classList.remove('hidden');clearTimeout(achievementNoticeTimer);achievementNoticeTimer=setTimeout(()=>el.classList.add('hidden'),5000);}
+}
 
 // ---------- состояние ----------
 const GameState = { MENU: 'menu', PLAYING: 'playing', PAUSED: 'paused', DEAD: 'dead', WIN: 'win', ENDING: 'ending' };
@@ -124,7 +133,7 @@ let floodNoiseElapsed=0;
 let listening=newListening(),activeListening=null;
 let guardianStudy=newGuardianStudy(),studyPartial=null;
 let itinerary=newItinerary();
-function milestone(id){chronicle=recordMilestone(chronicle,id,stats.seconds,player.floor);}
+function milestone(id){chronicle=recordMilestone(chronicle,id,stats.seconds,player.floor);awardAchievement(id);}
 function visitArea(floor){if(!stats.visited.includes(floor))milestone(`floor${floor}`);visitFloor(stats,floor);}
 let mapPins = newMapPins();
 let chalkMarks = newChalkMarks();
@@ -1088,7 +1097,7 @@ $('contract-clear-confirm').addEventListener('click',()=>{
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 function showOnly(id) {
-  ['menu', 'help', 'settings', 'journal', 'inventory-screen', 'map-screen', 'nursery-screen', 'stash-screen', 'medical-case-screen', 'credits', 'pause', 'death', 'win', 'ending-scene', 'ending-archive', 'loading'].forEach((x) => { if (x !== id) hide(x); });
+  ['menu', 'help', 'settings', 'journal', 'inventory-screen', 'map-screen', 'nursery-screen', 'stash-screen', 'medical-case-screen', 'credits', 'pause', 'death', 'win', 'ending-scene', 'ending-archive', 'achievement-screen', 'loading'].forEach((x) => { if (x !== id) hide(x); });
   if (id) show(id);
 }
 
@@ -1207,6 +1216,7 @@ function winGame(ending='front') {
   if (state !== GameState.PLAYING) return;
   cancelActiveBenchmark('Измерение прервано завершением прохождения.');
   state = GameState.ENDING;
+  awardAchievement('ending');
   let archiveResult;
   try { archiveResult=recordEnding(localStorage,unlockedEndings,ending); } catch { archiveResult=recordEnding(null,unlockedEndings,ending); }
   unlockedEndings=archiveResult.unlocked;
@@ -1215,6 +1225,7 @@ function winGame(ending='front') {
   $('win-stats').textContent=formatRunStats(stats);
   const contractOutcome=contractResult(contract);
   if(contractOutcome==='success'){
+    awardAchievement('contract');
     let result;try{result=recordContract(localStorage,contract,stats.seconds,ending,settings.difficulty);}catch{result=recordContract(null,contract,stats.seconds,ending,settings.difficulty);}
     $('win-contract').textContent=`Испытание «${CONTRACTS[contract.id].title}» выполнено. `+(result.persisted?'Результат записан на этом устройстве.':'Локальное хранилище недоступно.');
   }else $('win-contract').textContent=contractOutcome==='failed'?`Испытание «${CONTRACTS[contract.id].title}» не выполнено; нарушений: ${contract.violations}.`:'';
@@ -1494,6 +1505,28 @@ function renderEndingArchive(){
     article.append(title,description);list.append(article);
   }
 }
+let achievementClearExpected=null,achievementClearArmed=false;
+function cancelAchievementClear(){achievementClearExpected=null;achievementClearArmed=false;$('achievement-confirm-clear').classList.add('hidden');$('achievement-cancel-clear').classList.add('hidden');}
+function renderAchievements(){
+ const cards=filterAchievements(unlockedAchievements,{category:$('achievement-category').value,onlyLocked:$('achievement-locked').checked,query:$('achievement-search').value});
+ $('achievement-count').textContent=`Открыто: ${unlockedAchievements.length} / ${ACHIEVEMENTS.length} · показано: ${cards.length}`;
+ const list=$('achievement-list');list.replaceChildren();
+ for(const card of cards){const article=document.createElement('article'),title=document.createElement('strong'),description=document.createElement('p');
+  title.textContent=(card.unlocked?'✓ ':'○ ')+card.title;description.textContent=card.description+(card.unlocked?' · открыто':' · не открыто');article.append(title,description);list.appendChild(article);}
+ if(!cards.length)list.textContent='По этому фильтру достижений нет.';
+}
+for(const id of ['achievement-category','achievement-locked','achievement-search'])$(id).addEventListener(id==='achievement-search'?'input':'change',renderAchievements);
+$('btn-achievements').addEventListener('click',()=>{cancelAchievementClear();$('achievement-status').textContent='';renderAchievements();showOnly('achievement-screen');});
+$('achievement-back').addEventListener('click',()=>{cancelAchievementClear();showOnly('menu');});
+$('achievement-clear').addEventListener('click',()=>{try{achievementClearExpected=localStorage.getItem(ACHIEVEMENTS_KEY);achievementClearArmed=true;$('achievement-confirm-clear').classList.remove('hidden');$('achievement-cancel-clear').classList.remove('hidden');$('achievement-status').textContent='Удалить только достижения на этом устройстве? Сохранения, концовки и испытания не изменятся.';}catch{$('achievement-status').textContent='Хранилище недоступно.';}});
+$('achievement-cancel-clear').addEventListener('click',()=>{cancelAchievementClear();$('achievement-status').textContent='Очистка отменена.';});
+$('achievement-confirm-clear').addEventListener('click',()=>{
+ if(!achievementClearArmed)return;let result;try{result=clearAchievements(localStorage,achievementClearExpected);}catch{result='unavailable';}cancelAchievementClear();
+ if(result==='cleared')unlockedAchievements=[];
+ else if(result==='changed'){try{unlockedAchievements=parseAchievements(localStorage.getItem(ACHIEVEMENTS_KEY));}catch{/* retain in-memory state */}}
+ renderAchievements();$('achievement-status').textContent={cleared:'Достижения очищены; игровые сохранения и другие архивы не затронуты.',changed:'Данные изменились в другой вкладке. Проверь и подтверди заново.',unavailable:'Хранилище недоступно.'}[result];
+});
+window.addEventListener('storage',event=>{if(event.key===ACHIEVEMENTS_KEY||event.key===null){unlockedAchievements=parseAchievements(event.newValue);if(!$('achievement-screen').classList.contains('hidden'))renderAchievements();}});
 $('btn-ending-archive').addEventListener('click',()=>{cancelArchiveClear();$('ending-archive-status').textContent='';renderEndingArchive();showOnly('ending-archive');});
 $('btn-archive-back').addEventListener('click',()=>{cancelArchiveClear();showOnly('menu');});
 $('btn-clear-archive').addEventListener('click',()=>{

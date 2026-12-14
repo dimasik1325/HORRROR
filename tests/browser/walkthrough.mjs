@@ -82,6 +82,19 @@ try {
  // Supply optional-route prerequisites in a valid checkpoint, then walk the
  // entire new tunnel with the same keyboard controls; no teleport inside it.
  await page.locator('#btn-win-menu').click();
+ // Milestones and the completed challenge open device-local achievements;
+ // filtering and confirmed cleanup must not touch saves or other archives.
+ const badges=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-achievements-v1')));
+ for(const id of ['firstKey','power','escape','contract'])assert.ok(badges.unlocked.includes(id),id);
+ const beforeBadgeClear=await page.evaluate(()=>({save:localStorage.getItem('horrror-checkpoint-v1'),endings:localStorage.getItem('horrror-ending-archive-v1'),contracts:localStorage.getItem('horrror-contracts-v1')}));
+ await page.locator('#btn-achievements').click();await page.locator('#achievement-screen:not(.hidden)').waitFor();
+ await page.locator('#achievement-search').fill('ключ');await page.locator('#achievement-list').filter({hasText:'Первый замок'}).waitFor();
+ await page.locator('#achievement-search').fill('');await page.locator('#achievement-category').selectOption('escape');
+ await page.locator('#achievement-list').filter({hasText:'На своих условиях'}).waitFor();
+ await page.locator('#achievement-clear').click();await page.locator('#achievement-confirm-clear').click();
+ await page.locator('#achievement-count').filter({hasText:'Открыто: 0 / 16'}).waitFor();
+ assert.deepEqual(await page.evaluate(()=>({save:localStorage.getItem('horrror-checkpoint-v1'),endings:localStorage.getItem('horrror-ending-archive-v1'),contracts:localStorage.getItem('horrror-contracts-v1')})),beforeBadgeClear);
+ await page.locator('#achievement-back').click();
  const tunnelSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
  Object.assign(tunnelSave.player,{floor:2,x:-9,z:-8,yaw:0});
  Object.assign(tunnelSave.monster,{active:false,floor:0});tunnelSave.awakenTimer=-1;tunnelSave.upperTimer=-1;
