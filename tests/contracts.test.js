@@ -29,3 +29,10 @@ test('archive clearing requires unchanged data and never clears anything else',(
  assert.equal(clearContractArchive(st,st.getItem(CONTRACT_ARCHIVE_KEY)),'cleared');assert.equal(st.getItem('save'),'keep');
  assert.equal(clearContractArchive(null,null),'unavailable');
 });
+
+test('three new challenge rules track their own actions and archive separately',()=>{
+ const st=store();for(const [id,event] of [['noLight','light'],['noSprint','sprint'],['noAid','aid']]){
+  const s=newContract(id);assert.equal(contractAction(s,'hide'),s);assert.equal(contractResult(s),'success');assert.equal(contractResult(contractAction(s,event)),'failed');assert.ok(recordContract(st,s,20,'front','normal').recorded);
+ }
+ assert.deepEqual(parseContractArchive(st.getItem(CONTRACT_ARCHIVE_KEY)).map(e=>e.id),['noLight','noSprint','noAid']);
+});

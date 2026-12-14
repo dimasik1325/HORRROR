@@ -525,6 +525,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === bindings.flashlight && state === GameState.PLAYING) {
     if (player.hidden) { showToast('В укрытии фонарь выключен.'); return; }
     player.flashlightOn = !player.flashlightOn;
+    if(player.flashlightOn&&contract.id==='noLight'){contract=contractAction(contract,'light');updateContractStatus();queueAutosave();}
     audio.creak();
   }
   if (e.code === bindings.interact && state === GameState.PLAYING) tryInteract();
@@ -1030,6 +1031,7 @@ function tryInteract() {
     const result=applySupply(it.kind,{stones:distractions,sanity:player.sanity},MAX_DISTRACTIONS);
     if (!result.used) { showToast(it.kind==='stoneSupply'?'Камней достаточно; оставь этот на потом.':'Сейчас ты достаточно спокоен. Фото останется здесь.'); return; }
     distractions=result.stones; player.sanity=result.sanity; collectedExtras.add(it.id);
+    if(it.kind==='calmSupply'&&contract.id==='noAid'){contract=contractAction(contract,'aid');updateContractStatus();queueAutosave();}
     it.taken=true; it.group.visible=false; $('distraction-count').textContent=String(distractions);
     audio.pickup(); showToast(it.kind==='stoneSupply'?'Камень подобран. R — бросить.':'Семейное фото помогло собраться: рассудок +25.'); return;
   }
@@ -1260,7 +1262,7 @@ function startGame(seedOverride=null) {
   player.pos.set(0, 0, 6.2); player.floor = 0; updateFloorVisibility();
   player.yaw = 0; player.pitch = 0;
   player.stamina = 100; player.sanity = 100; player.battery = 100;
-  player.flashlightOn = true; player.crouch = false; player.hidden = false; player.peeking=false; $('hiding-mask').classList.remove('peeking'); player.breath = HIDE_DURATION; player.hideCooldown = 0;
+  player.flashlightOn = contract.id!=='noLight'; player.crouch = false; player.hidden = false; player.peeking=false; $('hiding-mask').classList.remove('peeking'); player.breath = HIDE_DURATION; player.hideCooldown = 0;
   $('snare-status').classList.add('hidden'); $('barricade-status').classList.add('hidden');
   $('hiding-mask').classList.add('hidden'); $('hiding-status').classList.add('hidden'); $('crosshair').classList.remove('hidden');
   Object.keys(keys).forEach(k => { keys[k] = false; });
@@ -2279,7 +2281,7 @@ function updatePlayer(dt) {
     const result=tickMedicalUse(medicalKit,activeMedical,dt,medicalContext());medicalKit=result.state;activeMedical=result.active;player.sanity=result.sanity;player.stamina=result.stamina;
     if(result.event==='cancel')showToast('Применение ампулы прервано; она не израсходована.',3500);
     if(result.event==='full')showToast('Показатель уже восстановился: ампула сохранена.',3500);
-    if(result.event==='complete'){noiseField.add({kind:'medical',floor:player.floor,x:player.pos.x,z:player.pos.z,life:AID_NOISE});monster.pathTimer=0;audio.pickup();queueAutosave();showToast('Ампула применена. Упаковка шумит и может привлечь Хранителя.',4500);}
+    if(result.event==='complete'){if(contract.id==='noAid'){contract=contractAction(contract,'aid');updateContractStatus();}noiseField.add({kind:'medical',floor:player.floor,x:player.pos.x,z:player.pos.z,life:AID_NOISE});monster.pathTimer=0;audio.pickup();queueAutosave();showToast('Ампула применена. Упаковка шумит и может привлечь Хранителя.',4500);}
   }
   updateMedicalKitStatus();
   if($('map-goal').value==='itinerary' && itinerary[player.floor].length){
@@ -2293,7 +2295,7 @@ function updatePlayer(dt) {
     const result=tickGrounding(grounding,activeGrounding,dt,groundingContext(movementPressed()));
     grounding=result.state;activeGrounding=result.active;player.sanity=result.sanity;updateGroundingStatus();
     if(result.event==='cancel')showToast('Упражнение прервано; рассудок не восстановлен.',3500);
-    if(result.event==='complete'){showToast('Ты собрался с мыслями: рассудок +18%. Дальше нужен отдых.',4500);queueAutosave();}
+    if(result.event==='complete'){if(contract.id==='noAid'){contract=contractAction(contract,'aid');updateContractStatus();}showToast('Ты собрался с мыслями: рассудок +18%. Дальше нужен отдых.',4500);queueAutosave();}
   }
   if(activeListening||listening.cooldown>0){
     const door=activeListening?world.doors[activeListening.doorIndex]:null;
@@ -2394,6 +2396,7 @@ function updatePlayer(dt) {
   if (keys['KeyA'] || keys['ArrowLeft']) move.sub(right);
 
   player.moving = !player.hidden && move.lengthSq() > 0;
+  if(player.running&&player.moving&&contract.id==='noSprint'&&contract.violations===0){contract=contractAction(contract,'sprint');updateContractStatus();queueAutosave();}
   if (player.moving) {
     move.normalize().multiplyScalar(speed * dt);
     const previousX=player.pos.x, previousZ=player.pos.z;

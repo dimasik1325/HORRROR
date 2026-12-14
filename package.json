@@ -23,7 +23,8 @@
     "test:resource-shuffle": "node tests/browser/resource-shuffle.mjs",
     "test:personal-tasks": "node tests/browser/personal-tasks.mjs",
     "test:shelter-survey": "node tests/browser/shelter-survey.mjs",
-    "test:yard-trial": "node tests/browser/yard-trial.mjs"
+    "test:yard-trial": "node tests/browser/yard-trial.mjs",
+    "test:expanded-contracts": "node tests/browser/expanded-contracts.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"

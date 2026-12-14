@@ -97,7 +97,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.listening !== undefined && !validListening(data.listening)) return null;
     if (data.circuits !== undefined && (!validCircuits(data.circuits) || (data.circuits.disabled.length && !data.powerOn) || (data.circuits.disabled.includes('circuit-tunnel') && !data.secret?.open))) return null;
     if (data.serviceLift !== undefined && (!validServiceLift(data.serviceLift) || ((data.serviceLift.yard || data.serviceLift.clinic) && !data.powerOn) || (data.serviceLift.clinic && !data.secret?.open))) return null;
-    if (data.contract !== undefined && (!validContract(data.contract) || (data.stats && data.contract.id==='noHiding' && data.contract.violations!==data.stats.hides) || (data.stats && data.contract.id==='noStones' && data.contract.violations!==data.stats.throws))) return null;
+    if (data.contract !== undefined && (!validContract(data.contract) || (data.stats && data.contract.id==='noHiding' && data.contract.violations!==data.stats.hides) || (data.stats && data.contract.id==='noStones' && data.contract.violations!==data.stats.throws) || (data.contract.id==='noLight' && data.contract.violations===0 && p.flashlightOn))) return null;
     if (data.medicalCase !== undefined && (!validMedicalCase(data.medicalCase) || ((data.medicalCase.fragments.includes('case-silence') || data.medicalCase.sequence.length) && !data.secret?.open))) return null;
     if (data.echo !== undefined && (!validEcho(data.echo) || (data.echo.round>0 && !data.secret?.open))) return null;
     if (data.rescue !== undefined && (!validRescue(data.rescue) || (data.rescue.parts.includes('rescue-mic') && !data.secret?.open) || (data.rescue.called && (!data.powerOn || !data.clinic?.solved)))) return null;

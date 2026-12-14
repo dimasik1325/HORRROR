@@ -33,3 +33,7 @@ test('history preserves resource seed, filters modes and retains legacy records'
  const all=[legacy,normal,shuffled];assert.deepEqual(filterRunHistory(all,{resources:'legacy'}),[legacy]);assert.deepEqual(filterRunHistory(all,{resources:'normal'}),[normal]);assert.deepEqual(filterRunHistory(all,{resources:'shuffled'}),[shuffled]);
  assert.deepEqual(parseRunHistory(JSON.stringify({version:1,entries:all})),all);
 });
+
+test('history accepts the expanded challenge set without changing legacy records',()=>{
+ for(const id of ['noLight','noSprint','noAid']){const e=makeHistoryEntry({...snapshot(),contract:{id},outcome:'success'});assert.ok(validHistoryEntry(e));assert.deepEqual(parseRunHistory(JSON.stringify({version:1,entries:[e]})),[e]);}
+});

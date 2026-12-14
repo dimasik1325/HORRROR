@@ -385,3 +385,9 @@ test('yard course validates timestamps and retains backward compatibility',()=>{
  const d=sample();assert.ok(parse(d));d.stats={seconds:12,distance:0,visited:[0],hides:0,throws:0,encounters:0};d.yardTrial={status:'active',stage:1,deadline:100};assert.deepEqual(parse(d),d);
  for(const deadline of [12,102.1,-1]){d.yardTrial.deadline=deadline;assert.equal(parse(d),null);}d.yardTrial={status:'complete',stage:3,deadline:0};assert.deepEqual(parse(d),d);
 });
+
+test('dark challenge begins with flashlight off and inconsistent saves are rejected',()=>{
+ const d=sample();d.contract={id:'noLight',violations:0};assert.equal(parse(d),null);d.player.flashlightOn=false;assert.deepEqual(parse(d),d);
+ d.player.flashlightOn=true;d.contract.violations=1;assert.deepEqual(parse(d),d);
+ for(const id of ['noSprint','noAid']){d.contract={id,violations:0};assert.deepEqual(parse(d),d);d.contract.violations=1;assert.deepEqual(parse(d),d);}
+});

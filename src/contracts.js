@@ -6,8 +6,11 @@ export const CONTRACTS=Object.freeze({
  noHiding:{title:'Без укрытий',description:'Выбраться любым путём, ни разу не войдя в шкаф.'},
  noStones:{title:'Без камней',description:'Выбраться любым путём, ни разу не бросив камень.'},
  noCells:{title:'Последний заряд',description:'Выбраться любым путём, не используя запасные батарейки.'},
+ noLight:{title:'Без фонаря',description:'Фонарь изначально выключен. Выбраться, ни разу не включая его; рабочие лампы и вспышка разрешены.'},
+ noSprint:{title:'Тихий шаг',description:'Выбраться, ни разу не пытаясь бежать с направлением движения. Обычная ходьба и крадущийся шаг разрешены.'},
+ noAid:{title:'Без помощи',description:'Выбраться без применения ампул, семейных фотографий и завершённого упражнения на спокойствие. Пассивное восстановление разрешено.'},
 });
-const actions=Object.freeze({hide:'noHiding',stone:'noStones',cell:'noCells'});
+const actions=Object.freeze({hide:'noHiding',stone:'noStones',cell:'noCells',light:'noLight',sprint:'noSprint',aid:'noAid'});
 export const CONTRACT_ARCHIVE_KEY='horrror-contracts-v1';
 export function newContract(id='none'){return {id:Object.hasOwn(CONTRACTS,id)?id:'none',violations:0};}
 export function validContract(s){return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).length===2&&Object.hasOwn(CONTRACTS,s.id)&&Number.isSafeInteger(s.violations)&&s.violations>=0&&s.violations<=10000000&&(s.id!=='none'||s.violations===0);}
