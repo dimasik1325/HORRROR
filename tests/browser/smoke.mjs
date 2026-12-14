@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 
-const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js','--host','0.0.0.0','--port','5189','--strictPort'], {stdio:['ignore','pipe','pipe']});
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js','--host','0.0.0.0','--port','5189','--strictPort','--mode','browser-test'], {stdio:['ignore','pipe','pipe']});
 server.stdout.pipe(process.stdout); server.stderr.pipe(process.stderr);
 let browser;
 try {
@@ -80,7 +80,9 @@ try {
   await page.locator('#distraction-count').filter({hasText:'2'}).waitFor();
   await page.getByText('Камень упал. Монстр может проверить звук.').waitFor({timeout:20000});
   await page.locator('#environment-caption:not(.hidden)').filter({hasText:'Падение камня'}).waitFor();
-  await page.keyboard.down('KeyW'); await page.waitForTimeout(750); await page.keyboard.up('KeyW');
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction(()=>window.__horrrorWalk?.snapshot().z<6.0,null,{timeout:45000});
+  await page.keyboard.up('KeyW');
   await page.keyboard.press('KeyJ'); await page.locator('#journal:not(.hidden)').waitFor();
   await page.locator('#player-note').fill('Синяя дверь: ванная <b>не разметка</b>');
   await page.locator('#note-area').selectOption('3'); await page.locator('#player-note').fill('Мелодия на чердаке');
