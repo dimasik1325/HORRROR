@@ -2456,8 +2456,7 @@ function updateMonster(dt) {
       monster.pathTimer=0;audio.snare();showToast('Сигнальная метка сработала: Хранитель прошёл рядом. Звонок слышен ему тоже.',5500);queueAutosave();}
   }
   if(monsterMoved && settings.guardianTracks){
-    // Field notes can be taken while it stands still; floor tracks still require movement.
-  const observed=canObserveGuardian({sameFloor:monster.floor===player.floor,active:monster.active,moving:true,hidden:player.hidden,peeking:player.peeking,flashlightOn:player.flashlightOn,battery:player.battery,visible:hasLOS(monster.pos,player.pos),player:player.pos,monster:monster.pos,yaw:player.yaw,pitch:player.pitch});
+    const observed=canObserveGuardian({sameFloor:monster.floor===player.floor,active:monster.active,moving:true,hidden:player.hidden,peeking:player.peeking,flashlightOn:player.flashlightOn,battery:player.battery,visible:hasLOS(monster.pos,player.pos),player:player.pos,monster:monster.pos,yaw:player.yaw,pitch:player.pitch});
     guardianTracks.sample({observed,floor:monster.floor,x:monster.pos.x,z:monster.pos.z,yaw:world.monster.rotation.y});
   }
   if(monsterMoved) {
