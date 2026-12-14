@@ -51,12 +51,18 @@ try {
  // A stationary player in the cloud must not be visually detected. Once the
  // same smoke expires, an active nearby Guardian may detect them normally.
  s=await save();Object.assign(s.player,{floor:0,x:0,z:6.2,yaw:0,pitch:0,flashlightOn:true,battery:100});
- Object.assign(s.monster,{floor:0,x:0,z:0,active:true,enraged:false});s.awakenTimer=-1;s.upperTimer=-1;
+ Object.assign(s.monster,{floor:0,x:0,z:0,active:true,enraged:false});s.awakenTimer=-1;s.upperTimer=-1;s.difficulty='hard';
  s.smokeDevice.cloud={floor:0,x:0,z:6.2,remaining:8};
  await resumeAt(s,0,0,6.2);
  await page.waitForFunction(()=>{const el=document.querySelector('#smoke-status');return el&&/ЗАВЕСА: [1-5] с/.test(el.textContent);},null,{timeout:90000});
  const during=await page.evaluate(()=>window.__horrrorWalk.snapshot());assert.notEqual(during.guardian.mode,'hunt');
  await page.locator('#smoke-status').filter({hasText:'израсходована'}).waitFor({timeout:90000});
+ // Reload the identical encounter without the cloud; patrol may have walked
+ // away during those eight seconds, so comparing without reset is not valid.
+ s.smokeDevice.cloud=null;
+ await page.evaluate(data=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(data)),s);
+ await page.reload({waitUntil:'domcontentloaded'});await page.locator('#menu:not(.hidden)').waitFor({timeout:45000});
+ await page.locator('#btn-continue').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
  await page.waitForFunction(()=>window.__horrrorWalk.snapshot().guardian.mode==='hunt',null,{timeout:90000});
  assert.deepEqual(errors,[]);console.log('Obscurant: pickup, crafting, saving, expiry and Guardian sight passed.');
 }catch(error){console.error('::error::'+String(error.stack||error).replaceAll('\n','%0A'));process.exitCode=1;}
