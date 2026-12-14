@@ -876,7 +876,8 @@ try {
   await page.locator('#mask-status:not(.hidden)').filter({hasText:'снят'}).waitFor();
   await page.keyboard.press('KeyY');await page.locator('#mask-status').filter({hasText:'надет'}).waitFor();
   await checkpointAt(6,-11);await page.locator('#clinic-gas-status').filter({hasText:'респиратор защищает'}).waitFor();
-  await page.waitForTimeout(5000);assert.equal(await page.locator('#clinic-cough-status').isVisible(),false);
+  await page.waitForFunction(()=>{const m=document.querySelector('#mask-status').textContent.match(/фильтр (\d+) с/);return m&&Number(m[1])<=40;},{timeout:90000});
+  assert.equal(await page.locator('#clinic-cough-status').isVisible(),false);
   await page.locator('#prompt').filter({hasText:'Перекрыть вентиль кабинета'}).waitFor();await page.keyboard.press('KeyE');
   await page.locator('#clinic-gas-status').waitFor({state:'hidden'});
   await checkpointAt(-7,3);const maskSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
@@ -894,7 +895,6 @@ try {
   assert.equal(clinicSave.player.floor,6);assert.equal(clinicSave.clinic.solved,true);
   assert.equal(clinicSave.clinic.notes.length,3);assert.equal(clinicSave.clinic.closed.length,1);assert.deepEqual(clinicSave.clinic.dials,[1,2,3]);
   await interactWith(-6,-4,'Перекрыть вентиль палаты');
-  await interactWith(6,-11,'Перекрыть вентиль кабинета');
   await checkpointAt(0,5.4);const ventsSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
   assert.equal(ventsSave.clinic.closed.length,3);assert.equal(ventsSave.clinic.solved,true);
   await page.keyboard.press('KeyJ');await page.locator('#clinic-journal').filter({hasText:'Архив открыт'}).waitFor();
