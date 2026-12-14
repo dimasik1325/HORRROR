@@ -1,3 +1,4 @@
+import { CASE_FRAGMENTS, CASE_READER } from './medical-case.js';
 import { ECHO_PANEL } from './echo-memory.js';
 import { RESCUE_PARTS, RESCUE_CONSOLE, RESCUE_DOOR } from './rescue-call.js';
 import { CLINIC_NOTES, CLINIC_VALVES, CLINIC_DIALS, CLINIC_ARCHIVE, CLINIC_ANSWER } from './clinic.js';
@@ -36,7 +37,8 @@ function nextTransition(from,to) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase}) {
+  if(kind==='medicalCase' && medicalCase){if(medicalCase.solved)return {complete:true,label:'История пациентки восстановлена.'};const fragment=CASE_FRAGMENTS.find(f=>!medicalCase.fragments.includes(f.id));return fragment?{...fragment,label:`Взять: ${fragment.name}`}:CASE_READER;}
   if(kind==='echo' && echo)return echo.solved?{complete:true,label:'Музыкальный код восстановлен.'}:ECHO_PANEL;
   if(kind==='rescue' && rescue) {
     if(rescue.called)return RESCUE_DOOR;
@@ -124,6 +126,7 @@ export function routeForOptional(kind,context) {
     }
     if(!part && !context.clinic?.solved){const route=routeForOptional('clinic',context);return route?{...route,label:'Для аварийного сигнала: '+route.label}:null;}
   }
+  if(kind==='medicalCase' && context.medicalCase && !context.secret?.open && context.medicalCase.fragments.includes('case-flood') && context.medicalCase.fragments.includes('case-treatment')){const route=routeForOptional('secret',context);return route?{...route,label:'Для истории пациентки: '+route.label}:null;}
   if((kind==='clinic'||kind==='clinicGas'||kind==='echo') && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для лечебницы: '+route.label}:null;}
   if(kind==='detector' && context.detector?.parts.length===DETECTOR_PARTS.length && !context.workshop?.claimed) {
     const route=routeForOptional('workshop',context);return route?{...route,label:'Для детектора: '+route.label}:null;

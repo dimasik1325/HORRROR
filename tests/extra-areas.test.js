@@ -377,3 +377,13 @@ test('observed extra-area hiding entries have a reachable, visible approach rath
   assert.ok(found,`floor ${floor}: no reachable observation point`);
  }
 });
+
+test('patient history fragments and reader are reachable and never mask other interactions',()=>{
+ const {world,extras}=makeWorld();assert.equal(extras.medicalCaseObjects.length,4);
+ for(const item of extras.medicalCaseObjects){
+  const entry=PORTALS.find(p=>p.to===item.floor)||{destX:0,destZ:5.5};
+  const grid=new NavigationGrid(world.colliders,item.floor),start={x:entry.destX,z:entry.destZ},cells=new Set(grid.search(start,start,true).cells),[x,z]=grid.toCell(item.pos);
+  assert.ok(cells.has(grid.id(x,z)),`${item.id} unreachable`);
+  for(const other of world.interactables.filter(v=>(v.floor||0)===item.floor&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+});

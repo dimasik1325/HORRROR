@@ -35,3 +35,13 @@ test('archive reward reduces only running hearing range, not other detection rul
  assert.equal(hearsRunning({...base,range:clinicHearingRange(5,{...newClinic(),solved:true})}),false);
  assert.equal(hearsRunning({...base,distance:2,range:clinicHearingRange(5,{...newClinic(),solved:true})}),true);
 });
+
+
+test('patient history reward delays cough but not gas exposure indefinitely',async()=>{
+ const {advanceGasExposure,GAS_COUGH_DELAY}=await import('../src/clinic.js');
+ const {caseCoughDelay}=await import('../src/medical-case.js');
+ const delay=caseCoughDelay(GAS_COUGH_DELAY,{solved:true});
+ assert.equal(advanceGasExposure(0,true,4,delay).cough,false);
+ assert.deepEqual(advanceGasExposure(4,true,2,delay),{elapsed:0,cough:true});
+ assert.deepEqual(advanceGasExposure(5,false,2,delay),{elapsed:0,cough:false});
+});

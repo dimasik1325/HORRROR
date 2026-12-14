@@ -1,3 +1,4 @@
+import { validMedicalCase } from './medical-case.js';
 import { validEcho } from './echo-memory.js';
 import { validRescue } from './rescue-call.js';
 import { validClinic } from './clinic.js';
@@ -72,6 +73,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.usedRadios !== undefined && !validUsedRadios(data.usedRadios)) return null;
     if (data.locket !== undefined && !validLocket(data.locket)) return null;
     if (data.signalPuzzle !== undefined && !validSignalPuzzle(data.signalPuzzle)) return null;
+    if (data.medicalCase !== undefined && (!validMedicalCase(data.medicalCase) || ((data.medicalCase.fragments.includes('case-silence') || data.medicalCase.sequence.length) && !data.secret?.open))) return null;
     if (data.echo !== undefined && (!validEcho(data.echo) || (data.echo.round>0 && !data.secret?.open))) return null;
     if (data.rescue !== undefined && (!validRescue(data.rescue) || (data.rescue.parts.includes('rescue-mic') && !data.secret?.open) || (data.rescue.called && (!data.powerOn || !data.clinic?.solved)))) return null;
     if (data.clinic !== undefined && (!validClinic(data.clinic) || ((data.clinic.notes.length || data.clinic.closed.length || data.clinic.dials.some(Boolean)) && !data.secret?.open))) return null;

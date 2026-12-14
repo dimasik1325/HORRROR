@@ -117,3 +117,14 @@ test('rescue and music routes guide prerequisites, stages, power and completion'
  c.rescue.called=true;assert.equal(routeForOptional('rescue',c).label,RESCUE_DOOR.label);
  assert.equal(routeForOptional('echo',c).label,ECHO_PANEL.label);c.echo={round:3,solved:true};assert.equal(routeForOptional('echo',c).complete,true);
 });
+
+test('patient history route tracks all three pieces, tunnel access, reader and completion',async()=>{
+ const {newMedicalCase,CASE_FRAGMENTS,CASE_READER}=await import('../src/medical-case.js');
+ const c=context(2,{medicalCase:newMedicalCase(),secret:{clue:false,open:false}});
+ assert.equal(routeForOptional('medicalCase',c).label,CASE_FRAGMENTS[0].name?`Взять: ${CASE_FRAGMENTS[0].name}`:CASE_FRAGMENTS[0].label);
+ c.medicalCase.fragments.push(CASE_FRAGMENTS[0].id);c.floor=3;assert.equal(routeForOptional('medicalCase',c).x,CASE_FRAGMENTS[1].x);
+ c.medicalCase.fragments.push(CASE_FRAGMENTS[1].id);assert.match(routeForOptional('medicalCase',c).label,/истории пациентки/);
+ c.secret={clue:true,open:true};c.floor=5;assert.equal(routeForOptional('medicalCase',c).x,CASE_FRAGMENTS[2].x);
+ c.medicalCase.fragments.push(CASE_FRAGMENTS[2].id);c.floor=6;assert.equal(routeForOptional('medicalCase',c).label,CASE_READER.label);
+ c.medicalCase.solved=true;assert.equal(routeForOptional('medicalCase',c).complete,true);
+});

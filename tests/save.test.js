@@ -279,3 +279,13 @@ test('music memory checkpoints preserve completed rounds and reject inaccessible
  const {ATTIC_SOLUTION}=await import('../src/attic-puzzle.js');d.attic={clue:true,discs:[...ATTIC_SOLUTION],solved:true};
  d.echo={round:1,solved:false};assert.deepEqual(parse(d),d);d.echo={round:3,solved:true};assert.deepEqual(parse(d),d);
 });
+
+test('medical case saves reject forged sequences and require the old tunnel when needed',async()=>{
+ const {CASE_ANSWER,newMedicalCase}=await import('../src/medical-case.js');const d=sample();d.medicalCase=newMedicalCase();assert.deepEqual(parse(d),d);
+ d.medicalCase.fragments=CASE_ANSWER.slice(0,2);assert.deepEqual(parse(d),d);d.medicalCase.fragments.push(CASE_ANSWER[2]);assert.equal(parse(d),null);
+ d.secret={clue:true,open:true};d.pump={valve:true,drained:true};d.powerOn=true;d.inventory=['fuse'];
+ const {ATTIC_SOLUTION}=await import('../src/attic-puzzle.js');d.attic={clue:true,discs:[...ATTIC_SOLUTION],solved:true};
+ d.medicalCase.sequence=[CASE_ANSWER[0]];assert.deepEqual(parse(d),d);
+ d.medicalCase.sequence=[CASE_ANSWER[1]];assert.equal(parse(d),null);
+ d.medicalCase.sequence=[...CASE_ANSWER];d.medicalCase.solved=true;assert.deepEqual(parse(d),d);
+});

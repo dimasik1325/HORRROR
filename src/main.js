@@ -1,7 +1,8 @@
+import { CASE_FRAGMENTS, CASE_READER, CASE_NOISE, newMedicalCase, collectCaseFragment, enterCaseReader, chooseCaseFragment, caseCoughDelay } from './medical-case.js';
 import { ECHO_BUTTONS, ECHO_PATTERNS, ECHO_NOISE, newEcho, useEchoPanel, tickEcho, pressEcho, echoHideCooldown } from './echo-memory.js';
 import { beginHideSearch, tickHideSearch } from './hide-search.js';
 import { RESCUE_PARTS, RESCUE_CONSOLE, RESCUE_SECONDS, newRescue, collectRescuePart, startRescueCall, tickRescueCall } from './rescue-call.js';
-import { CLINIC_NOTES, CLINIC_SYMBOLS, GAS_DRAIN, GAS_COUGH_NOISE, advanceGasExposure, newClinic, readClinicNote, closeClinicValve, tuneClinicDial, openClinicArchive, clinicGasAt, clinicHearingRange } from './clinic.js';
+import { CLINIC_NOTES, CLINIC_SYMBOLS, GAS_DRAIN, GAS_COUGH_DELAY, GAS_COUGH_NOISE, advanceGasExposure, newClinic, readClinicNote, closeClinicValve, tuneClinicDial, openClinicArchive, clinicGasAt, clinicHearingRange } from './clinic.js';
 import { hasLineOfSight } from './line-of-sight.js';
 // HORRROR — Дом на холме. Хоррор от первого лица.
 // Управление: WASD + мышь, Shift — бег, C — красться, F — фонарь, E — действие, Esc — пауза.
@@ -123,6 +124,7 @@ let clinic=newClinic(),gasExposure=0;
 let rescue=newRescue(),activeRescue=null;
 let hideSearch=null;
 let echo=newEcho(),activeEcho=null;
+let medicalCase=newMedicalCase();
 let grounding=newGrounding(),activeGrounding=null;
 let locket=newLocket();
 let playerNotes=newPlayerNotes();
@@ -783,6 +785,15 @@ function tryInteract() {
     if(result.event==='reward') { milestone('workshop');audio.pickup(); queueAutosave(); } else audio.doorCreak();
     showToast(messages[result.event],5500); return;
   }
+  if(it.kind==='caseFragment'){
+    medicalCase=collectCaseFragment(medicalCase,it.id);extras.updateMedicalCase(medicalCase);audio.pickup();queueAutosave();
+    showToast(`${it.name}: ${it.text} Записано в дневник.`,8000);return;
+  }
+  if(it.kind==='caseReader'){
+    const event=enterCaseReader(medicalCase,{monsterNear:monster.active&&monster.floor===player.floor&&player.pos.distanceTo(monster.pos)<6});
+    if(event!=='open'){showToast({solved:'История пациентки уже восстановлена.',danger:'Хранитель слишком близко: сначала оторвись.',missing:`Найди три записи: подвал, чердак и старый ход (${medicalCase.fragments.length}/3).`}[event],6000);return;}
+    state=GameState.PAUSED;document.exitPointerLock?.();audio.stopHeartbeat();renderMedicalCase();showOnly('medical-case-screen');return;
+  }
   if(it.kind==='echoPanel'){
     const result=useEchoPanel(echo,activeEcho,{monsterNear:monster.active&&monster.floor===player.floor&&player.pos.distanceTo(monster.pos)<3});
     echo=result.state;activeEcho=result.active;updateEchoStatus();
@@ -994,7 +1005,7 @@ function scare(type) {
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 function showOnly(id) {
-  ['menu', 'help', 'settings', 'journal', 'inventory-screen', 'map-screen', 'nursery-screen', 'stash-screen', 'credits', 'pause', 'death', 'win', 'ending-scene', 'ending-archive', 'loading'].forEach((x) => { if (x !== id) hide(x); });
+  ['menu', 'help', 'settings', 'journal', 'inventory-screen', 'map-screen', 'nursery-screen', 'stash-screen', 'medical-case-screen', 'credits', 'pause', 'death', 'win', 'ending-scene', 'ending-archive', 'loading'].forEach((x) => { if (x !== id) hide(x); });
   if (id) show(id);
 }
 
@@ -1011,6 +1022,7 @@ function startGame() {
   playerNotes=newPlayerNotes();signalPuzzle=newSignalPuzzle();extras.updateSignal(signalPuzzle);
   grounding=newGrounding();activeGrounding=null;updateGroundingStatus();
   clinic=newClinic();gasExposure=0;extras.updateClinic(clinic);
+  medicalCase=newMedicalCase();extras.updateMedicalCase(medicalCase);
   echo=newEcho();activeEcho=null;updateEchoStatus();
   rescue=newRescue();activeRescue=null;extras.updateRescue(rescue);updateRescueStatus();
   recharger=newRecharger();activeRecharge=null;updateRechargerStatus();
@@ -1219,13 +1231,13 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, clinic, rescue, echo, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
 function attemptAutosave() {
   if(!autosavePending || activeEcho || activeRescue || activeRecharge || activeGrounding || activeClock || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
-    radio:isPlayerInClinicGas() || noiseField.has('echo','rescue','gas','radio','wire','dynamo','signal','lamp','clock','charger'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
+    radio:isPlayerInClinicGas() || noiseField.has('case','echo','rescue','gas','radio','wire','dynamo','signal','lamp','clock','charger'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
     monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) return;
   const slot=autosavePending; autosavePending=0; autosaveElapsed=0;
   try {
@@ -1250,6 +1262,7 @@ function saveCheckpoint() {
   if (noiseField.has('radio')) { $('save-status').textContent = 'Подожди, пока радио перестанет звучать.'; return; }
   if (noiseField.has('wire')) { $('save-status').textContent = 'Подожди, пока звонок растяжки не затихнет.'; return; }
   if (noiseField.has('dynamo')) { $('save-status').textContent = 'Подожди, пока генератор не затихнет.'; return; }
+  if (noiseField.has('case')) { $('save-status').textContent = 'Подожди, пока аппарат истории пациентки не затихнет.'; return; }
   if (noiseField.has('signal')) { $('save-status').textContent = 'Подожди, пока помехи приёмника не затихнут.'; return; }
   if (noiseField.has('lamp')) { $('save-status').textContent = 'Подожди, пока реле лампы не затихнет.'; return; }
   if (monsterSaveDanger({monsterActive:monster.active,sameFloor:monster.floor===player.floor,monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) { $('save-status').textContent='Хранитель слишком близко или ищет тебя. Оторвись от него и дождись безопасного момента для сохранения.'; return; }
@@ -1311,6 +1324,7 @@ function continueCheckpoint(saved) {
   awakenTimer=saved.awakenTimer; upperTimer=saved.upperTimer;
   triggeredScares.clear(); saved.scared.forEach(type=>triggeredScares.add(type));
   clinic=saved.clinic ?? newClinic();gasExposure=0;extras.updateClinic(clinic);
+  medicalCase=saved.medicalCase ?? newMedicalCase();extras.updateMedicalCase(medicalCase);
   echo=saved.echo ?? newEcho();activeEcho=null;updateEchoStatus();
   rescue=saved.rescue ?? newRescue();activeRescue=null;extras.updateRescue(rescue);updateRescueStatus();
   recharger=saved.recharger ?? newRecharger();activeRecharge=null;updateRechargerStatus();
@@ -1573,6 +1587,24 @@ function changeStash(resource,direction){
   $('stash-status').textContent={deposit:'Вещь положена в этот тайник.',withdraw:'Вещь взята из тайника.','empty-player':'При себе нет этой вещи.','full-stash':'В тайнике больше нет места для этого типа.','empty-stash':'В тайнике нет этой вещи.','full-player':'В инвентаре нет места.',invalid:'Действие недоступно.'}[result.event];renderStash();
 }
 for(const [id,type,direction] of [['stash-put-battery','batteries','deposit'],['stash-take-battery','batteries','withdraw'],['stash-put-stone','stones','deposit'],['stash-take-stone','stones','withdraw']])$(id).addEventListener('click',()=>changeStash(type,direction));
+function renderMedicalCase(){
+ $('medical-case-status').textContent=`Выбрано ${medicalCase.sequence.length}/3. Расположи события от первого к последнему; ошибка издаст шум.`;
+ for(const f of CASE_FRAGMENTS){const el=document.getElementById('case-choice-'+f.id);el.disabled=medicalCase.sequence.includes(f.id);}
+}
+$('medical-case-close').addEventListener('click',()=>{hide('medical-case-screen');resumeGame();});
+for(const f of CASE_FRAGMENTS)$('case-choice-'+f.id).addEventListener('click',()=>{
+ if(state!==GameState.PAUSED||$('medical-case-screen').classList.contains('hidden'))return;
+ const result=chooseCaseFragment(medicalCase,f.id);medicalCase=result.state;
+ if(result.event==='correct'){queueAutosave();renderMedicalCase();return;}
+ if(result.event==='wrong'){
+   noiseField.add({kind:'case',floor:CASE_READER.floor,x:CASE_READER.x,z:CASE_READER.z,life:CASE_NOISE});monster.pathTimer=0;queueAutosave();
+   hide('medical-case-screen');resumeGame();audio.pump();showToast('Неверный порядок: аппарат шумит и может привлечь Хранителя. Начни заново.',6000);return;
+ }
+ if(result.event==='solved'){
+   milestone('medicalCase');queueAutosave();hide('medical-case-screen');resumeGame();audio.pickup();
+   showToast('История восстановлена: кашель в газу начинается через 6 секунд вместо 4. Сам газ по-прежнему опасен.',7000);
+ }
+});
 $('stash-close').addEventListener('click',()=>{currentStash=null;hide('stash-screen');resumeGame();});
 
 for(let i=1;i<=3;i++) for(let n=0;n<=9;n++){const option=document.createElement('option');option.value=String(n);option.textContent=String(n);$('nursery-digit-'+i).appendChild(option);}
@@ -1627,6 +1659,7 @@ function openJournal() {
   $('nursery-journal').textContent=nursery.opened?'Сундук детской открыт. Можно нести четыре батарейки.':`Детская игра: найдено записок ${nursery.notes.length}/3. `+NURSERY_NOTES.map(n=>nursery.notes.includes(n.id)?`Записка ${n.order}: ${n.text}`:`Записка ${n.order} ещё не найдена (${n.area}).`).join(' ');
   $('detector-journal').textContent=detector.built?`Детектор собран. ${keyLabel(bindings.detector)} — сигнал на 6 секунд за ${DETECTOR_COST}% заряда, затем восстановление 20 секунд.`:`Детектор: деталей ${detector.parts.length}/2. Осталось найти: ${DETECTOR_PARTS.filter(p=>!detector.parts.includes(p.id)).map(p=>p.name).join(', ')}. Собери его в открытом тайнике мастерской.`;
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
+  $('medical-case-journal').textContent=(medicalCase.solved?'История пациентки восстановлена. До кашля в газу теперь шесть вместо четырёх игровых секунд; сам газ по-прежнему опасен. ':`Записей: ${medicalCase.fragments.length}/3. Восстанови порядок на столе лечебницы; ошибка шумит. `)+CASE_FRAGMENTS.filter(f=>medicalCase.fragments.includes(f.id)).map(f=>f.name+': '+f.text).join(' ');
   $('echo-journal').textContent=echo.solved?'Музыкальный код лечебницы восстановлен: отдых после укрытия сокращён на 25%.':`Музыкальный код лечебницы: пройдено ${echo.round}/3 раундов. Сначала слушай или читай названия нот, затем повтори на трёх кнопках; ошибка издаёт шум. Во время раунда игра не останавливается; пульт отменяет раунд.`;
   $('rescue-journal').textContent=rescue.called?'Сигнал передан: аварийный выход в дальней палате лечебницы открыт.':`Аварийный передатчик: деталей ${rescue.parts.length}/${RESCUE_PARTS.length}. Катушка во дворе, микрофон в старом ходе. Нужны питание и открытый архив лечебницы; передача шумит ${RESCUE_SECONDS} игровых секунд и может привлечь Хранителя.`;
   $('clinic-journal').textContent=`Лечебница: записей ${clinic.notes.length}/3, перекрыто утечек ${clinic.closed.length}/3. `+
@@ -1700,7 +1733,7 @@ function mainObjectiveMarker() {
 }
 function updateTrackedGoal() {
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase});
   const label=trackedGoalLabel(selected,optional,mapPins[player.floor]);
   const element=$('side-objective'); element.classList.toggle('hidden',!label);
   if(label) element.textContent=`ВЫБРАННЫЙ МАРШРУТ: ${label}`;
@@ -1735,7 +1768,7 @@ function renderMap() {
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
   let marker=mainObjectiveMarker();
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase});
   $('map-goal-status').textContent=optional ? optional.label : 'Основная цель: '+$('objective-text').textContent;
   if(optional && !optional.complete) marker=[optional.x,optional.z];
   if(optional?.complete) marker=null;
@@ -1996,7 +2029,7 @@ function updatePlayer(dt) {
   const inGas=isPlayerInClinicGas();
   $('clinic-gas-status').classList.toggle('hidden',!inGas);
   if(inGas)drain+=GAS_DRAIN;
-  const gasStep=advanceGasExposure(gasExposure,inGas,dt);gasExposure=gasStep.elapsed;
+  const gasStep=advanceGasExposure(gasExposure,inGas,dt,caseCoughDelay(GAS_COUGH_DELAY,medicalCase));gasExposure=gasStep.elapsed;
   if(gasStep.cough){
     noiseField.add({kind:'gas',floor:player.floor,x:player.pos.x,z:player.pos.z,life:GAS_COUGH_NOISE});
     monster.pathTimer=0;audio.cough();showToast('Кашель может привлечь Хранителя. Отойди от газа или перекрой вентиль.',4500);
@@ -2200,7 +2233,7 @@ function updateMonster(dt) {
   if(monster.mode==='patrol' && patrolTarget===monster.pos && patrolCache?.points.length) patrolTarget=patrolCache.points[monster.waypointIdx%patrolCache.points.length];
   const chosenTarget = (monster.mode === 'hunt' || monster.mode === 'search') && monster.lastKnown ? monster.lastKnown : signal || patrolTarget;
   const target=frameMonsterTarget.set(chosenTarget.x,0,chosenTarget.z);
-  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && !['radio','dynamo','wire','signal','lamp','clock','charger','rescue','echo'].includes(signal?.kind)) {
+  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && !['radio','dynamo','wire','signal','lamp','clock','charger','rescue','echo','case'].includes(signal?.kind)) {
     if(signal?.kind==='footsteps') footsteps.cue=null; else noiseField.remove(signal);
     monster.mode = 'patrol'; monster.pathTimer = 0;
   } else if (monster.mode === 'patrol' && monster.pos.distanceTo(target) < .9) { monster.waypointIdx++; monster.pathTimer = 0; }

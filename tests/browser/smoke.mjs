@@ -308,6 +308,7 @@ try {
   // Visit the new optional spaces using their actual transition interactions.
   await interactWith(3.6,2.1,'Спуститься в подвал');
   await page.locator('#pages-count').filter({hasText:'Подвал и мастерская'}).waitFor();
+  await interactWith(-3,1,'Взять: Запись о наводнении');
   await interactWith(5,-13,'Подобрать дверной клин');
   await page.locator('#wedge-count').filter({hasText:'1'}).waitFor();
   await interactWith(9,5,'Открыть личный тайник');
@@ -575,6 +576,7 @@ try {
   await page.locator('#pages-count').filter({hasText:'Этаж 2'}).waitFor();
   await interactWith(0,6.5,'Подняться на чердак');
   await page.locator('#pages-count').filter({hasText:'Чердак'}).waitFor();
+  await interactWith(0,0,'Взять: Запись о лечении');
   await interactWith(4,-14,'Взять деталь будильника: Колокольчик');
   await interactWith(9,-2,'Прочитать фрагмент сигнала: Чердак');
   await interactWith(-9,5,'Реле 2: круг');
@@ -755,6 +757,7 @@ try {
   await page.locator('#btn-save').click();await page.getByText('Подожди, пока звонок растяжки не затихнет.').waitFor();
   await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   await page.locator('#alarm-status').waitFor({state:'hidden',timeout:90000});
+  await interactWith(2,0,'Взять: Последняя запись');
   await interactWith(-7,3,'Взять: Микрофон');
   await interactWith(4,2,'Прочитать: Записка у люка');
   await page.getByText(/Не верь тому, кто зовёт/).waitFor();
@@ -788,6 +791,27 @@ try {
   assert.equal(ventsSave.clinic.closed.length,3);assert.equal(ventsSave.clinic.solved,true);
   await page.keyboard.press('KeyJ');await page.locator('#clinic-journal').filter({hasText:'Архив открыт'}).waitFor();
   await page.locator('#note-area').selectOption('6');await page.locator('#player-note').fill('Запись лечебницы');
+  await page.locator('#btn-journal-back').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  // Reconstruct the patient's story through its actual UI, including a
+  // checkpoint between choices and loading the final reward from disk.
+  await interactWith(-3,3,'Восстановить историю пациентки');
+  await page.locator('#medical-case-screen:not(.hidden)').waitFor();
+  await page.locator('#case-choice-case-flood').click();
+  await page.locator('#medical-case-status').filter({hasText:'1/3'}).waitFor();
+  await page.locator('#medical-case-close').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await checkpointAt(-3,3);
+  const casePartial=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.deepEqual(casePartial.medicalCase.sequence,['case-flood']);
+  await page.locator('#prompt').filter({hasText:'Восстановить историю пациентки'}).waitFor();await page.keyboard.press('KeyE');
+  await page.locator('#medical-case-screen:not(.hidden)').waitFor();
+  assert.equal(await page.locator('#case-choice-case-flood').isDisabled(),true);
+  await page.locator('#case-choice-case-treatment').click();await page.locator('#case-choice-case-silence').click();
+  await page.locator('#toast').filter({hasText:'кашель в газу начинается через 6 секунд'}).waitFor();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await checkpointAt(-3,3);
+  const caseDone=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.equal(caseDone.medicalCase.solved,true);assert.ok(caseDone.chronicle.some(e=>e.id==='medicalCase'));
+  await page.keyboard.press('KeyJ');await page.locator('#medical-case-journal').filter({hasText:'История пациентки восстановлена'}).waitFor();
   await page.locator('#btn-journal-back').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   // The memory round is live gameplay: the active round blocks saves, can be
   // cancelled at the panel, and remains compatible with old checkpoints.

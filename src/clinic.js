@@ -49,9 +49,9 @@ export const clinicHearingRange=(range,s)=>s.solved?range*.8:range;
 // Exposure only accumulates during active play while inside a visible leak.
 // Leaving clears it; repeated coughs use a fixed delay and a sound snapshot.
 export const GAS_COUGH_DELAY=4,GAS_COUGH_NOISE=4;
-export function advanceGasExposure(elapsed,inGas,dt){
+export function advanceGasExposure(elapsed,inGas,dt,delay=GAS_COUGH_DELAY){
  if(!inGas)return {elapsed:0,cough:false};
  const current=Number.isFinite(elapsed)?Math.max(0,elapsed):0,delta=Number.isFinite(dt)?Math.max(0,dt):0;
  const total=current+delta;
- return total>=GAS_COUGH_DELAY?{elapsed:0,cough:true}:{elapsed:total,cough:false};
+ return total>=(Number.isFinite(delay)&&delay>0?delay:GAS_COUGH_DELAY)?{elapsed:0,cough:true}:{elapsed:total,cough:false};
 }
