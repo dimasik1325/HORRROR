@@ -876,7 +876,7 @@ try {
   await page.locator('#mask-status:not(.hidden)').filter({hasText:'снят'}).waitFor();
   await page.keyboard.press('KeyY');await page.locator('#mask-status').filter({hasText:'надет'}).waitFor();
   await checkpointAt(6,-11);await page.locator('#clinic-gas-status').filter({hasText:'респиратор защищает'}).waitFor();
-  await page.waitForFunction(()=>{const m=document.querySelector('#mask-status').textContent.match(/фильтр (\d+) с/);return m&&Number(m[1])<=40;},{timeout:90000});
+  await page.waitForFunction(()=>{const m=document.querySelector('#mask-status').textContent.match(/фильтр (\d+) с/);return m&&Number(m[1])<=40;},null,{timeout:90000});
   assert.equal(await page.locator('#clinic-cough-status').isVisible(),false);
   await page.locator('#prompt').filter({hasText:'Перекрыть вентиль кабинета'}).waitFor();await page.keyboard.press('KeyE');
   await page.locator('#clinic-gas-status').waitFor({state:'hidden'});

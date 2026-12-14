@@ -158,3 +158,14 @@ test('quarantine route explains and follows each independent prerequisite',async
  c.medicalCase={fragments:[...CASE_ANSWER],sequence:[...CASE_ANSWER],solved:true};assert.match(routeForOptional('quarantine',c).label,/вентиль/);
  c.clinic.closed=['clinic-valve-1','clinic-valve-2','clinic-valve-3'];assert.equal(routeForOptional('quarantine',c).x,QUARANTINE_CONSOLE.x);
 });
+
+
+test('respirator route follows parts, locked passage and ward bench',async()=>{
+ const {newGasMask}=await import('../src/gas-mask.js');const gasMask=newGasMask();
+ const c=context(3,{gasMask,secret:{clue:false,open:false}});
+ assert.match(routeForOptional('gasMask',c).label,/Корпус/);
+ gasMask.parts.push('mask-shell');assert.match(routeForOptional('gasMask',c).label,/респиратора/);
+ c.secret.open=true;c.floor=5;assert.match(routeForOptional('gasMask',c).label,/Фильтр/);
+ gasMask.parts.push('mask-filter');c.floor=6;assert.match(routeForOptional('gasMask',c).label,/стол респиратора/);
+ gasMask.built=true;assert.ok(routeForOptional('gasMask',c).complete);
+});

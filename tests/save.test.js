@@ -328,3 +328,14 @@ test('walking plans validate bounds and accept legacy saves',()=>{
  const d=sample();assert.ok(parse(d));d.itinerary=Array.from({length:7},()=>[]);d.itinerary[2]=[{x:1,z:2}];assert.deepEqual(parse(d),d);
  d.itinerary[2]=[{x:100,z:2}];assert.equal(parse(d),null);d.itinerary=Array.from({length:6},()=>[]);assert.equal(parse(d),null);
 });
+
+
+test('respirator saves validate state and tunnel access; legacy saves remain valid',async()=>{
+ const {newGasMask,collectMaskItem,useMaskBench,MASK_PARTS}=await import('../src/gas-mask.js');
+ const {ATTIC_SOLUTION}=await import('../src/attic-puzzle.js');
+ const d=sample();assert.ok(parse(d));let mask=newGasMask();mask=collectMaskItem(mask,MASK_PARTS[0].id);d.gasMask=mask;assert.deepEqual(parse(d).gasMask,mask);
+ mask=collectMaskItem(mask,MASK_PARTS[1].id);d.gasMask=mask;assert.equal(parse(d),null);
+ d.secret={clue:true,open:true};d.pump={valve:true,drained:true};d.attic={clue:true,discs:[...ATTIC_SOLUTION],solved:true};d.inventory=['fuse'];d.powerOn=true;
+ d.gasMask=useMaskBench(mask,{monsterNear:false}).state;assert.deepEqual(parse(d).gasMask,d.gasMask);
+ d.gasMask.active=true;d.gasMask.charge=0;assert.equal(parse(d),null);
+});
