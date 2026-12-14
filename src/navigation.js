@@ -60,7 +60,7 @@ export class NavigationGrid {
   // A* is used only when the target cell is free. If it is unreachable, the
   // exhaustive traversal below still returns the closest reachable cell.
   // The heap has one entry per cell, with decrease-key rather than duplicates.
-  searchReachable(start, tx, tz) {
+  searchReachable(start, tx, tz, penalties = null) {
     const previous=this.previous, costs=this.cost, heap=this.heap, indices=this.heapIndex;
     previous.fill(-1); costs.fill(0x7fffffff); indices.fill(-1);
     const width=this.width, cells=this.cells;
@@ -79,16 +79,16 @@ export class NavigationGrid {
       if(size){heap[0]=heap[size];indices[heap[0]]=0;let i=0;while(true){let child=i*2+1;if(child>=size)break;if(child+1<size&&better(heap[child+1],heap[child]))child++;if(!better(heap[child],heap[i]))break;swap(i,child);i=child;}}
       const x=id%width,z=Math.floor(id/width);
       if(x===tx && z===tz){const path=[];for(let n=id;n!==start;n=previous[n])path.push(this.toPosition(n));path.reverse();return {path,reached:true,cells:[],start,best:id};}
-      const visit=n=>{if(cells[n]||indices[n]===-2)return;const cost=costs[id]+1;if(cost>=costs[n])return;costs[n]=cost;previous[n]=id;add(n);};
+      const visit=n=>{if(cells[n]||indices[n]===-2)return;const cost=costs[id]+1+(penalties?.[n]??0);if(cost>=costs[n])return;costs[n]=cost;previous[n]=id;add(n);};
       if(x+1<this.width)visit(id+1);if(x>0)visit(id-1);if(z+1<this.height)visit(id+width);if(z>0)visit(id-width);
     }
     return null;
   }
-  search(from, target, collectAll = false) {
+  search(from, target, collectAll = false, penalties = null) {
     const start=this.nearest(from); if (start<0) return { path:[], reached:false, cells:[] };
     const [tx,tz]=this.toCell(target);
     if(!collectAll && !this.cells[this.id(tx,tz)] && this.connected(start,this.id(tx,tz))) {
-      const result=this.searchReachable(start,tx,tz);if(result)return result;
+      const result=this.searchReachable(start,tx,tz,penalties);if(result)return {...result,weighted:!!penalties};
     }
     const previous=this.previous, queue=this.queue; previous.fill(-1);
     let head=0,tail=0,best=start,bestDistance=Infinity; queue[tail++]=start; previous[start]=start;
@@ -107,7 +107,7 @@ export class NavigationGrid {
     const path=[];
     for(let id=best;id!==start;id=previous[id]) path.push(this.toPosition(id));
     path.reverse();
-    return { path, reached:bestDistance<=2, cells:collectAll ? Array.from(queue.subarray(0,tail)) : [], start, best };
+    return { path, reached:bestDistance<=2, cells:collectAll ? Array.from(queue.subarray(0,tail)) : [], start, best, weighted:false };
   }
   // Spawn on the player's connected component, away from them and clear of furniture.
   spawnAwayFrom(player, minimumDistance = 7, clearanceGrid = null, preferred = null) {

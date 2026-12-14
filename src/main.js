@@ -1,3 +1,4 @@
+import { hazardZones, hazardPenaltyGrid, hazardDistance } from './hazard-routing.js';
 import { YARD_TRIAL_SECONDS, newYardTrial, updateYardTrial, yardTrialRecovery } from './yard-trial.js';
 import { SHELTER_SITES, SURVEY_TIME, newShelterSurvey, advanceShelterSurvey, shelterBreathLimit } from './shelter-survey.js';
 import { TASK_LIMIT, newPersonalTasks, addPersonalTask, updatePersonalTask, filterPersonalTasks } from './personal-tasks.js';
@@ -2159,9 +2160,25 @@ function renderMap() {
   // the first objective; the player still has to interact with each door.
   const routeColliders=mapRouteColliders(world.colliders,world.doors,inventory,barricades);
   const routeGrid = marker ? new NavigationGrid(routeColliders, player.floor) : null;
-  const legs=routeGrid && selected==='itinerary'?itineraryRoute(routeGrid,{x:player.pos.x,z:player.pos.z},itinerary[player.floor]):null;
-  const routeResult=legs?.length?{...legs[0],reached:legs.every(leg=>leg.reached),path:legs.flatMap(leg=>leg.path)}:routeGrid ? routeGrid.search(player.pos, {x:marker[0],z:marker[1]}) : null;
-  const route=routeResult?.path || [];
+  const safety=$('map-safety-route').checked,zones=hazardZones({floor:player.floor,powerOn,watchlights,circuits,clinic,pump});
+  const list=$('map-safety-zones');list.replaceChildren();
+  if(safety)for(const zone of zones){const item=document.createElement('li');item.textContent=zone.label;list.appendChild(item);}
+  if(safety){g.fillStyle='rgba(235,130,80,.18)';for(const zone of zones){g.beginPath();if(zone.type==='circle')g.arc(x(zone.x),z(zone.z),zone.r*25,0,Math.PI*2);else g.rect(x(zone.minX),z(zone.minZ),(zone.maxX-zone.minX)*25,(zone.maxZ-zone.minZ)*25);g.fill();}}
+  const penalty=routeGrid&&safety?hazardPenaltyGrid(routeGrid,zones):null;
+  const weighted=routeGrid&&penalty?{search:(from,to,collectAll=false)=>routeGrid.search(from,to,collectAll,penalty),toPosition:id=>routeGrid.toPosition(id)}:routeGrid;
+  const calculate=grid=>{
+    const legs=grid&&selected==='itinerary'?itineraryRoute(grid,{x:player.pos.x,z:player.pos.z},itinerary[player.floor]):null;
+    const result=legs?.length?{...legs[0],reached:legs.every(leg=>leg.reached),weighted:legs.every(leg=>leg.weighted),path:legs.flatMap(leg=>leg.path)}:grid?grid.search(player.pos,{x:marker[0],z:marker[1]}):null;
+    return {legs,result};
+  };
+  const {legs,result:routeResult}=calculate(weighted),route=routeResult?.path || [];
+  if(!safety)$('map-safety-summary').textContent='Обход опасных зон выключен; используется обычный маршрут.';
+  else if(!routeResult||routeResult.start===undefined)$('map-safety-summary').textContent=`Обозначено зон: ${zones.length}. Выбери цель для расчёта.`;
+  else{
+    const start=routeGrid.toPosition(routeResult.start),normal=calculate(routeGrid).result;
+    const saferRisk=hazardDistance(start,route,zones),normalRisk=normal?.start===undefined?null:hazardDistance(routeGrid.toPosition(normal.start),normal.path,zones);
+    $('map-safety-summary').textContent=`Обозначено зон: ${zones.length}. В зонах: выбранный путь около ${saferRisk.toFixed(1)} м${normalRisk===null?'':`, обычный около ${normalRisk.toFixed(1)} м`}. `+(routeResult.weighted?'Обход приблизительный и не гарантирует безопасность.':'Цель заблокирована или недоступна: хотя бы один участок рассчитан без обхода опасностей.');
+  }
   const routeText=$('map-directions'),routeSummary=$('map-distance');routeText.replaceChildren();
   if(!routeResult){routeSummary.textContent='Нет выбранного маршрута на этом этаже.';}
   else if(routeResult.start===undefined){routeSummary.textContent='Построить маршрут из текущего положения не удалось.';}
@@ -2254,6 +2271,7 @@ $('btn-itinerary-add').addEventListener('click',()=>{
 $('btn-itinerary-remove').addEventListener('click',()=>{itinerary=removeItineraryStop(itinerary,player.floor);renderMap();updateTrackedGoal();});
 $('map-goal').addEventListener('change',()=>{renderMap();updateTrackedGoal();});
 $('map-overlay').addEventListener('change',renderMap);
+$('map-safety-route').addEventListener('change',renderMap);
 $('map-chalk').addEventListener('change',renderMap);
 $('btn-clear-chalk-floor').addEventListener('click',()=>{
   const floor=player.floor, signature=JSON.stringify(chalkMarks), count=chalkMarks.filter(m=>m.floor===floor).length;

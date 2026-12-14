@@ -24,7 +24,8 @@
     "test:personal-tasks": "node tests/browser/personal-tasks.mjs",
     "test:shelter-survey": "node tests/browser/shelter-survey.mjs",
     "test:yard-trial": "node tests/browser/yard-trial.mjs",
-    "test:expanded-contracts": "node tests/browser/expanded-contracts.mjs"
+    "test:expanded-contracts": "node tests/browser/expanded-contracts.mjs",
+    "test:hazard-routing": "node tests/browser/hazard-routing.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"
