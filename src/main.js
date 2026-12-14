@@ -2456,7 +2456,8 @@ function updateMonster(dt) {
       monster.pathTimer=0;audio.snare();showToast('Сигнальная метка сработала: Хранитель прошёл рядом. Звонок слышен ему тоже.',5500);queueAutosave();}
   }
   if(monsterMoved && settings.guardianTracks){
-    const observed=canObserveGuardian({sameFloor:monster.floor===player.floor,active:monster.active,moving:true,hidden:player.hidden,peeking:player.peeking,flashlightOn:player.flashlightOn,battery:player.battery,visible:hasLOS(monster.pos,player.pos),player:player.pos,monster:monster.pos,yaw:player.yaw,pitch:player.pitch});
+    // Field notes can be taken while it stands still; floor tracks still require movement.
+  const observed=canObserveGuardian({sameFloor:monster.floor===player.floor,active:monster.active,moving:true,hidden:player.hidden,peeking:player.peeking,flashlightOn:player.flashlightOn,battery:player.battery,visible:hasLOS(monster.pos,player.pos),player:player.pos,monster:monster.pos,yaw:player.yaw,pitch:player.pitch});
     guardianTracks.sample({observed,floor:monster.floor,x:monster.pos.x,z:monster.pos.z,yaw:world.monster.rotation.y});
   }
   if(monsterMoved) {
@@ -2497,6 +2498,7 @@ if(import.meta.env.MODE==='browser-test') {
 
 function updateGuardianStudy(dt){
   if(guardianStudy.includes(studyRegion(player.floor))){studyPartial=null;$('guardian-study-status').classList.add('hidden');return;}
+  // Field notes can be taken while it stands still; floor tracks still require movement.
   const observed=canObserveGuardian({sameFloor:monster.floor===player.floor,active:monster.active,moving:true,hidden:player.hidden,peeking:player.peeking,flashlightOn:player.flashlightOn,battery:player.battery,visible:monster.active&&monster.floor===player.floor&&player.flashlightOn&&player.battery>0&&player.pos.distanceToSquared(monster.pos)<=TRACK_RANGE*TRACK_RANGE&&hasLOS(player.pos,monster.pos),player:player.pos,monster:monster.pos,yaw:player.yaw,pitch:player.pitch});
   if(!observed&&!studyPartial)return;
   const result=advanceGuardianStudy(guardianStudy,studyPartial,{floor:player.floor,observed,dt});guardianStudy=result.study;studyPartial=result.partial;
