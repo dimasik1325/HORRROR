@@ -50,6 +50,7 @@ test('clinic overlay distinguishes unread records and gas valves on the clinic f
  const items=[{id:'v',kind:'clinicValve',floor:6,pos:{x:6,z:3}},{id:'n',kind:'clinicNote',floor:6,pos:{x:-7,z:3}},{id:'read',kind:'clinicNote',floor:6,taken:true,pos:{x:7,z:-4}}];
  const ctx={floor:6,category:'resources',seenMemories:new Set(),usedRadios:new Set()};
  assert.deepEqual(mapMarkers(items,ctx).map(x=>x.id),['v']);
+ assert.equal(mapMarkers(items,ctx)[0].symbol,'У');
  assert.deepEqual(mapMarkers(items,{...ctx,category:'story'}).map(x=>x.id),['n']);
  assert.deepEqual(mapMarkers(items,{...ctx,floor:5}),[]);
 });

@@ -27,3 +27,11 @@ test('gas exposure warns before coughing, resets outside and never advances on i
  assert.deepEqual(advanceGasExposure(3,false,10),{elapsed:0,cough:false});
  assert.deepEqual(advanceGasExposure(1,true,NaN),{elapsed:1,cough:false});
 });
+
+test('archive reward reduces only running hearing range, not other detection rules',async()=>{
+ const {hearsRunning}=await import('../src/hearing.js');
+ const base={active:true,sameFloor:true,hidden:false,running:true,moving:true,distance:4.5,occluded:false};
+ assert.equal(hearsRunning({...base,range:clinicHearingRange(5,newClinic())}),true);
+ assert.equal(hearsRunning({...base,range:clinicHearingRange(5,{...newClinic(),solved:true})}),false);
+ assert.equal(hearsRunning({...base,distance:2,range:clinicHearingRange(5,{...newClinic(),solved:true})}),true);
+});

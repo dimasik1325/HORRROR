@@ -1,7 +1,7 @@
 // Explicit labels accompany colours, making the opt-in overlays readable
 // without relying on colour vision or requiring the player to memorise them.
 const MARKERS={
-  clinicValve:{color:'#b9d295',symbol:'Г',label:'вентили газа'},
+  clinicValve:{color:'#b9d295',symbol:'У',label:'вентили газа'},
   clinicNote:{color:'#e3d1a5',symbol:'ЗЛ',label:'записи лечебницы'},
   recharger:{color:'#93cbb8',symbol:'ЗР',label:'зарядная станция'},
   motionAlarm:{color:'#efa057',symbol:'СМ',label:'твои сигнальные метки'},
