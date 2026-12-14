@@ -24,6 +24,16 @@ try{
  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
  await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
  const checkpoint=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+ // Direct view produces an observation without exposing hidden state or
+ // teleporting: configure a legal checkpoint and keep the view facing north.
+ const observation=structuredClone(checkpoint);
+ Object.assign(observation.player,{floor:0,x:0,z:6.2,yaw:0,pitch:0,flashlightOn:true,battery:100});
+ Object.assign(observation.monster,{floor:0,x:0,z:0,active:true,enraged:false});observation.awakenTimer=-1;observation.upperTimer=-1;
+ await page.evaluate(s=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(s)),observation);
+ await page.reload({waitUntil:'domcontentloaded'});await page.locator('#menu:not(.hidden)').waitFor({timeout:45000});
+ await page.locator('#btn-continue').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+ await page.locator('#toast').filter({hasText:'Записано наблюдение: Дом'}).waitFor({timeout:60000});
+ await page.keyboard.press('KeyJ');await page.locator('#guardian-study-journal').filter({hasText:'Полевые заметки: 1/3'}).waitFor();
  Object.assign(checkpoint.player,{floor:0,x:-3.25,z:6.5,yaw:0,pitch:0,flashlightOn:true,battery:100});
  Object.assign(checkpoint.monster,{floor:0,x:3,z:0.5,active:true,enraged:false});
  checkpoint.awakenTimer=-1;checkpoint.upperTimer=-1;checkpoint.difficulty='hard';
