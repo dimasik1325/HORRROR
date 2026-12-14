@@ -1,3 +1,4 @@
+import { validItinerary } from './itinerary.js';
 import { validGuardianStudy } from './guardian-study.js';
 import { validListening } from './door-listening.js';
 import { validCircuits } from './live-circuits.js';
@@ -78,6 +79,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.usedRadios !== undefined && !validUsedRadios(data.usedRadios)) return null;
     if (data.locket !== undefined && !validLocket(data.locket)) return null;
     if (data.signalPuzzle !== undefined && !validSignalPuzzle(data.signalPuzzle)) return null;
+    if (data.itinerary !== undefined && !validItinerary(data.itinerary)) return null;
     if (data.guardianStudy !== undefined && (!validGuardianStudy(data.guardianStudy) || (data.guardianStudy.includes('depths') && !data.secret?.open))) return null;
     if (data.listening !== undefined && !validListening(data.listening)) return null;
     if (data.circuits !== undefined && (!validCircuits(data.circuits) || (data.circuits.disabled.length && !data.powerOn) || (data.circuits.disabled.includes('circuit-tunnel') && !data.secret?.open))) return null;

@@ -323,3 +323,8 @@ test('guardian notebook round-trips, validates regions and does not fabricate ol
  for(const value of [null,['house','house'],['invalid']]){d.guardianStudy=value;assert.equal(parse(d),null);}
  d.guardianStudy=['depths'];assert.equal(parse(d),null);
 });
+
+test('walking plans validate bounds and accept legacy saves',()=>{
+ const d=sample();assert.ok(parse(d));d.itinerary=Array.from({length:7},()=>[]);d.itinerary[2]=[{x:1,z:2}];assert.deepEqual(parse(d),d);
+ d.itinerary[2]=[{x:100,z:2}];assert.equal(parse(d),null);d.itinerary=Array.from({length:6},()=>[]);assert.equal(parse(d),null);
+});

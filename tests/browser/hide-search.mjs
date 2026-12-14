@@ -24,6 +24,28 @@ try{
  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
  await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
  const checkpoint=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+ // The player can build and resume a multi-stop plan without exposing extra
+ // world data. Entering the first stop advances only that floor's plan.
+ await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+ await page.keyboard.press('KeyM');await page.locator('#map-screen:not(.hidden)').waitFor();
+ await page.locator('#pin-x').fill('0');await page.locator('#pin-z').fill('2');await page.locator('#btn-pin-coordinates').click();
+ await page.locator('#btn-itinerary-add').click();await page.locator('#itinerary-status').filter({hasText:'1/4'}).waitFor();
+ await page.locator('#pin-x').fill('3');await page.locator('#pin-z').fill('2');await page.locator('#btn-pin-coordinates').click();
+ await page.locator('#btn-itinerary-add').click();await page.locator('#itinerary-status').filter({hasText:'2/4'}).waitFor();
+ await page.locator('#map-goal-status').filter({hasText:'осталось 2 точек'}).waitFor();
+ await page.locator('#btn-map-back').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+ await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+ await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+ const planned=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+ assert.equal(planned.mapGoal,'itinerary');assert.equal(planned.itinerary[0].length,2);
+ Object.assign(planned.player,planned.itinerary[0][0]);
+ await page.evaluate(s=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(s)),planned);
+ await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+ await page.locator('#toast').filter({hasText:'Точка достигнута'}).waitFor();
+ await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+ await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+ const advanced=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+ assert.deepEqual(advanced.itinerary[0],[planned.itinerary[0][1]]);
  // Direct view produces an observation without exposing hidden state or
  // teleporting: configure a legal checkpoint and keep the view facing north.
  const observation=structuredClone(checkpoint);

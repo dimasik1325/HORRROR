@@ -1,3 +1,4 @@
+import { ITINERARY_LIMIT, newItinerary, addItineraryStop, removeItineraryStop, reachItineraryStop, itineraryRoute } from './itinerary.js';
 import { STUDY_SECONDS, STUDY_REGIONS, studyRegion, newGuardianStudy, advanceGuardianStudy } from './guardian-study.js';
 import { LISTEN_SECONDS, newListening, startListening, tickListening, oppositeDoorSides } from './door-listening.js';
 import { inFlood, stepFloodNoise, SPLASH_NOISE } from './flood-noise.js';
@@ -122,6 +123,7 @@ let armedQuarantine=null;
 let floodNoiseElapsed=0;
 let listening=newListening(),activeListening=null;
 let guardianStudy=newGuardianStudy(),studyPartial=null;
+let itinerary=newItinerary();
 function milestone(id){chronicle=recordMilestone(chronicle,id,stats.seconds,player.floor);}
 function visitArea(floor){if(!stats.visited.includes(floor))milestone(`floor${floor}`);visitFloor(stats,floor);}
 let mapPins = newMapPins();
@@ -1121,7 +1123,7 @@ function startGame() {
   detector=newDetector();extras.updateDetector(detector);updateDetectorStatus();dynamos=newDynamos();extras.updateDynamos(dynamos);locket=newLocket();extras.updateLocket(locket);
   tunnelDripTimer=2; tunnelNotes=[];extras.updateTunnelNotes(tunnelNotes); wires=newWires();extras.updateWires(wires);$('alarm-status').classList.add('hidden');$('dynamo-status').classList.add('hidden');
   nursery=newNursery();extras.updateNursery(nursery);$('battery-capacity').textContent=String(batteryCapacity(nursery));
-  flashDevice=newFlashDevice(); updateFlashDevice(); autosavePending=0; autosaveElapsed=0; stats=newRunStats();chronicle=newChronicle(); mapPins=newMapPins(); barricades=newBarricades(); doorAttack=null; updateBarricades(); exploration=newExploration(); lastExplorationCell=''; $('map-goal').value='main'; traps=newTrapState(); extras.updateTraps(traps); secret=newSecretState(); extras.updateSecret(secret); $('autosave-status').textContent='';
+  flashDevice=newFlashDevice(); updateFlashDevice(); autosavePending=0; autosaveElapsed=0; stats=newRunStats();chronicle=newChronicle(); mapPins=newMapPins(); itinerary=newItinerary(); barricades=newBarricades(); doorAttack=null; updateBarricades(); exploration=newExploration(); lastExplorationCell=''; $('map-goal').value='main'; traps=newTrapState(); extras.updateTraps(traps); secret=newSecretState(); extras.updateSecret(secret); $('autosave-status').textContent='';
   restoreArmed=false; clearTimeout(restoreTimer); $('restore-status').textContent=''; refreshContinueButton();
   audio.init();
   audio.resume();
@@ -1326,7 +1328,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, contract, listening, guardianStudy, circuits, serviceLift, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, contract, listening, guardianStudy, circuits, serviceLift, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, itinerary, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -1410,7 +1412,7 @@ function continueCheckpoint(saved) {
   tunnelNotes=saved.tunnelNotes ?? []; extras.updateTunnelNotes(tunnelNotes);
   wires=saved.wires ?? newWires();extras.updateWires(wires);$('alarm-status').classList.add('hidden');
   traps=saved.traps ?? newTrapState(); extras.updateTraps(traps);
-  mapPins=normalizeMapPins(saved.mapPins);
+  mapPins=normalizeMapPins(saved.mapPins);itinerary=saved.itinerary ?? newItinerary();
   stats=saved.stats ?? newRunStats(); chronicle=saved.chronicle ?? newChronicle(); contract=saved.contract ?? newContract();updateContractStatus(); visitFloor(stats,p.floor);
   pump=saved.pump ?? newPumpState(); extras.updatePump(pump);
   attic=saved.attic ?? newAtticState(); extras.updateAttic(attic); player.breath=atticBreathDuration(attic);
@@ -1863,7 +1865,8 @@ for(const id of ['quest-search','quest-group','quest-state'])$(id).addEventListe
 function updateTrackedGoal() {
   const selected=$('map-goal').value;
   const optional=routeForOptional(selected,questContext());
-  const label=trackedGoalLabel(selected,optional,mapPins[player.floor]);
+  const stops=itinerary[player.floor];
+  const label=selected==='itinerary'?(stops.length?`Следующая точка 1/${stops.length} на этом этаже.`:'В плане этого этажа нет точек.'):trackedGoalLabel(selected,optional,mapPins[player.floor]);
   const element=$('side-objective'); element.classList.toggle('hidden',!label);
   if(label) element.textContent=`ВЫБРАННЫЙ МАРШРУТ: ${label}`;
 }
@@ -1905,13 +1908,19 @@ function renderMap() {
     const pin=mapPins[player.floor]; marker=pin?[pin.x,pin.z]:null;
     $('map-goal-status').textContent=pin?'Личная отметка на текущем этаже.':'На этом этаже отметки нет. Нажми на карту или поставь отметку у себя.';
   }
+  if(selected==='itinerary'){
+    const stops=itinerary[player.floor];marker=stops.length?[stops[0].x,stops[0].z]:null;
+    $('map-goal-status').textContent=stops.length?`План этажа: осталось ${stops.length} точек, маршрут проходит их по порядку.`:'В плане этого этажа нет точек. Поставь личную отметку и добавь её в план.';
+  }
+  $('itinerary-status').textContent=`Точек на этом этаже: ${itinerary[player.floor].length}/${ITINERARY_LIMIT}. При выбранном плане точка засчитывается при приближении; состояние сохраняется с игрой.`;
   const pin=mapPins[player.floor];
   $('map-pin-status').textContent=pin?`Отметка: X ${pin.x.toFixed(2)}, Z ${pin.z.toFixed(2)}. Сохрани игру, чтобы не потерять её.`:'Отметки на текущем этаже нет.';
   // Route treats doors that the player can unlock as passable and points to
   // the first objective; the player still has to interact with each door.
   const routeColliders=mapRouteColliders(world.colliders,world.doors,inventory,barricades);
   const routeGrid = marker ? new NavigationGrid(routeColliders, player.floor) : null;
-  const routeResult = routeGrid ? routeGrid.search(player.pos, {x:marker[0],z:marker[1]}) : null;
+  const legs=routeGrid && selected==='itinerary'?itineraryRoute(routeGrid,{x:player.pos.x,z:player.pos.z},itinerary[player.floor]):null;
+  const routeResult=legs?.length?{...legs[0],reached:legs.every(leg=>leg.reached),path:legs.flatMap(leg=>leg.path)}:routeGrid ? routeGrid.search(player.pos, {x:marker[0],z:marker[1]}) : null;
   const route=routeResult?.path || [];
   const routeText=$('map-directions'),routeSummary=$('map-distance');routeText.replaceChildren();
   if(!routeResult){routeSummary.textContent='Нет выбранного маршрута на этом этаже.';}
@@ -1964,6 +1973,9 @@ function renderMap() {
   $('map-chalk-count').textContent=`Метки на этом этаже: ${chalkMarks.filter(m=>m.floor===player.floor).length}; доступно: ${MAX_CHALK_MARKS-chalkMarks.length}. Стрелка — путь, крест — опасность, круг — проверено (не гарантия безопасности).`;
   if(pin) { g.strokeStyle='#ff90cb'; g.lineWidth=3; g.strokeRect(x(pin.x)-8,z(pin.z)-8,16,16); }
   if(marker) { g.fillStyle = '#f5c74e'; g.beginPath(); g.arc(x(marker[0]), z(marker[1]), 8, 0, Math.PI*2); g.fill(); }
+  if(selected==='itinerary')for(const [i,stop] of itinerary[player.floor].entries()){
+    g.fillStyle='#e2b7f1';g.beginPath();g.arc(x(stop.x),z(stop.z),9,0,Math.PI*2);g.fill();g.fillStyle='#17121b';g.font='bold 12px sans-serif';g.fillText(String(i+1),x(stop.x),z(stop.z)+4);
+  }
   g.fillStyle = '#fff'; g.beginPath(); g.arc(x(player.pos.x), z(player.pos.z), 7, 0, Math.PI*2); g.fill();
   g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(x(player.pos.x), z(player.pos.z)); g.lineTo(x(player.pos.x-Math.sin(player.yaw)*.65), z(player.pos.z-Math.cos(player.yaw)*.65)); g.stroke();
 }
@@ -1983,6 +1995,12 @@ $('btn-pin-coordinates').addEventListener('click',()=>{
   placePersonalPin(xs!=='' && zs!==''?{x:Number(xs),z:Number(zs)}:null);
 });
 $('btn-pin-clear').addEventListener('click',()=>{ mapPins[player.floor]=null; renderMap(); updateTrackedGoal(); });
+$('btn-itinerary-add').addEventListener('click',()=>{
+  const result=addItineraryStop(itinerary,player.floor,mapPins[player.floor]);itinerary=result.state;
+  if(result.event==='added'){$('map-goal').value='itinerary';renderMap();updateTrackedGoal();}
+  else $('itinerary-status').textContent={invalid:'Сначала поставь личную отметку на этом этаже.',duplicate:'Эта точка уже добавлена.',full:`В плане не больше ${ITINERARY_LIMIT} точек на этаж.`}[result.event];
+});
+$('btn-itinerary-remove').addEventListener('click',()=>{itinerary=removeItineraryStop(itinerary,player.floor);renderMap();updateTrackedGoal();});
 $('map-goal').addEventListener('change',()=>{renderMap();updateTrackedGoal();});
 $('map-overlay').addEventListener('change',renderMap);
 $('map-chalk').addEventListener('change',renderMap);
@@ -2006,6 +2024,10 @@ const frameLightDirection=new THREE.Vector3(), frameMonsterTarget=new THREE.Vect
 // ---------- обновление игрока ----------
 function updatePlayer(dt) {
   stats.seconds+=dt; visitArea(player.floor);
+  if($('map-goal').value==='itinerary' && itinerary[player.floor].length){
+    const result=reachItineraryStop(itinerary,player.floor,{x:player.pos.x,z:player.pos.z});itinerary=result.state;
+    if(result.event==='reached'){showToast(itinerary[player.floor].length?`Точка достигнута. Осталось: ${itinerary[player.floor].length}.`:'Все точки этого этажа достигнуты.',3500);updateTrackedGoal();queueAutosave();}
+  }
   if(activeGrounding || grounding.cooldown>0){
     const result=tickGrounding(grounding,activeGrounding,dt,groundingContext(movementPressed()));
     grounding=result.state;activeGrounding=result.active;player.sanity=result.sanity;updateGroundingStatus();
