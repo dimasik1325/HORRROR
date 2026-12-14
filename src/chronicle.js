@@ -29,6 +29,7 @@ export const CHRONICLE_EVENTS=Object.freeze({
  medicalCase:{category:'quests',text:'Восстановил историю пациентки'},
  serviceLift:{category:'quests',text:'Восстановил служебный подъёмник'},
  circuits:{category:'quests',text:'Обезопасил повреждённые кабели'},
+ smokeDevice:{category:'quests',text:'Собрал дымовую завесу'},
  gasMask:{category:'quests',text:'Собрал респиратор лечебницы'},
  guardianStudy:{category:'quests',text:'Завершил полевые наблюдения за Хранителем'},
  nursery:{category:'quests',text:'Открыл сундук детской игры'},

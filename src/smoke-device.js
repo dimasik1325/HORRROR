@@ -2,10 +2,11 @@
 // ongoing search, or a Guardian that already knows the player's last position.
 export const SMOKE_DURATION=8,SMOKE_RADIUS=2.5;
 export const SMOKE_PARTS=[
- {id:'smoke-canister',name:'Пустой баллон'},
- {id:'smoke-powder',name:'Дымовой состав'},
- {id:'smoke-igniter',name:'Запал'},
+ {id:'smoke-canister',kind:'smokePart',floor:4,x:9,z:-9,name:'Пустой баллон'},
+ {id:'smoke-powder',kind:'smokePart',floor:5,x:-3,z:-2,name:'Дымовой состав'},
+ {id:'smoke-igniter',kind:'smokePart',floor:6,x:9,z:-1,name:'Запал'},
 ];
+export const SMOKE_BENCH={id:'smoke-bench',kind:'smokeBench',floor:6,x:-9,z:-14,label:'Собрать дымовую завесу'};
 const ids=new Set(SMOKE_PARTS.map(part=>part.id));
 const within=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
 export const newSmokeDevice=()=>({parts:[],crafted:false,used:false,cloud:null});

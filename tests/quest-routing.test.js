@@ -169,3 +169,14 @@ test('respirator route follows parts, locked passage and ward bench',async()=>{
  gasMask.parts.push('mask-filter');c.floor=6;assert.match(routeForOptional('gasMask',c).label,/стол респиратора/);
  gasMask.built=true;assert.ok(routeForOptional('gasMask',c).complete);
 });
+
+test('obscurant routing visits parts, passage prerequisite and bench',async()=>{
+ const {newSmokeDevice}=await import('../src/smoke-device.js');const smokeDevice=newSmokeDevice();
+ const c=context(4,{smokeDevice,secret:{clue:false,open:false}});
+ assert.match(routeForOptional('smokeDevice',c).label,/Пустой баллон/);
+ smokeDevice.parts.push('smoke-canister');assert.match(routeForOptional('smokeDevice',c).label,/дымовой завесы/);
+ c.secret.open=true;c.floor=5;assert.match(routeForOptional('smokeDevice',c).label,/Дымовой состав/);
+ smokeDevice.parts.push('smoke-powder');c.floor=6;assert.match(routeForOptional('smokeDevice',c).label,/Запал/);
+ smokeDevice.parts.push('smoke-igniter');assert.match(routeForOptional('smokeDevice',c).label,/Собрать дымовую завесу/);
+ smokeDevice.crafted=true;assert.ok(routeForOptional('smokeDevice',c).complete);
+});

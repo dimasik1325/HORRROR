@@ -339,3 +339,13 @@ test('respirator saves validate state and tunnel access; legacy saves remain val
  d.gasMask=useMaskBench(mask,{monsterNear:false}).state;assert.deepEqual(parse(d).gasMask,d.gasMask);
  d.gasMask.active=true;d.gasMask.charge=0;assert.equal(parse(d),null);
 });
+
+test('obscurant state round-trips including cloud and rejects impossible passage access',async()=>{
+ const {newSmokeDevice,collectSmokePart,craftSmokeDevice,releaseSmoke,SMOKE_PARTS}=await import('../src/smoke-device.js');
+ const {ATTIC_SOLUTION}=await import('../src/attic-puzzle.js');const d=sample();assert.ok(parse(d));
+ let s=newSmokeDevice();s=collectSmokePart(s,SMOKE_PARTS[0].id);d.smokeDevice=s;assert.deepEqual(parse(d).smokeDevice,s);
+ s=collectSmokePart(s,SMOKE_PARTS[1].id);d.smokeDevice=s;assert.equal(parse(d),null);
+ d.secret={clue:true,open:true};d.pump={valve:true,drained:true};d.attic={clue:true,discs:[...ATTIC_SOLUTION],solved:true};d.inventory=['fuse'];d.powerOn=true;
+ s=collectSmokePart(s,SMOKE_PARTS[2].id);s=craftSmokeDevice(s,{monsterNear:false}).state;s=releaseSmoke(s,{hidden:false,floor:6,x:0,z:0}).state;d.smokeDevice=s;
+ assert.deepEqual(parse(d).smokeDevice,s);d.smokeDevice.cloud.remaining=9;assert.equal(parse(d),null);
+});
