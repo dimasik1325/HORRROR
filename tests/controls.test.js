@@ -71,3 +71,9 @@ test('old remapped controls migrate the listening action without collisions',()=
  const old={...DEFAULT_BINDINGS};delete old.listen;old.interact='KeyL';
  const migrated=normalizeBindings(old);assert.equal(migrated.interact,'KeyL');assert.notEqual(migrated.listen,'KeyL');assert.ok(validBindings(migrated));
 });
+
+test('two medical bindings migrate without replacing an existing digit remap',()=>{
+ const old={...DEFAULT_BINDINGS};delete old.aidCalm;delete old.aidStamina;old.map='Digit1';old.journal='Digit2';
+ const migrated=normalizeBindings(old);assert.equal(migrated.map,'Digit1');assert.equal(migrated.journal,'Digit2');assert.ok(validBindings(migrated));
+ assert.notEqual(migrated.aidCalm,'Digit1');assert.notEqual(migrated.aidStamina,'Digit2');
+});
