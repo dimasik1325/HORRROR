@@ -67,3 +67,9 @@ test('lift noise attracts only on the same floor while not chasing and expires',
  assert.equal(field.choose(eligible('patrol',4)),lift);assert.equal(field.choose(eligible('patrol',6)),null);assert.equal(field.choose(eligible('hunt',4)),null);
  field.tick(5);assert.equal(field.has('lift'),false);
 });
+
+test('electric shock has a distinct, floor-bound noise and cannot interrupt pursuit',()=>{
+ const f=new NoiseField(),shock=f.add(cue('electric',2,4)),stone=f.add(cue('stone',2,1));
+ const eligible=mode=>s=>canInvestigateNoise({mode,monsterFloor:2,noiseFloor:s.floor,distance:4});
+ assert.equal(f.choose(eligible('patrol')),shock);assert.equal(f.choose(eligible('hunt')),null);f.tick(1);assert.equal(f.sources.includes(stone),false);f.tick(3);assert.equal(f.has('electric'),false);
+});

@@ -1,3 +1,4 @@
+import { CIRCUITS } from './live-circuits.js';
 import { LIFT_ENDPOINTS, liftReady, liftTransitions } from './service-lift.js';
 import { CASE_FRAGMENTS, CASE_READER } from './medical-case.js';
 import { ECHO_PANEL } from './echo-memory.js';
@@ -39,7 +40,8 @@ function nextTransition(from,to,serviceLift) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits}) {
+  if(kind==='circuits' && circuits){const next=CIRCUITS.find(c=>!circuits.disabled.includes(c.id));return next?{...next,label:`Отключить кабель: ${next.name}`}:{complete:true,label:'Все повреждённые кабели отключены.'};}
   if(kind==='serviceLift' && serviceLift){if(liftReady(serviceLift))return {complete:true,label:'Служебный подъёмник работает.'};return LIFT_ENDPOINTS.find(p=>!(p.floor===4?serviceLift.yard:serviceLift.clinic));}
   if(kind==='medicalCase' && medicalCase){if(medicalCase.solved)return {complete:true,label:'История пациентки восстановлена.'};const fragment=CASE_FRAGMENTS.find(f=>!medicalCase.fragments.includes(f.id));return fragment?{...fragment,label:`Взять: ${fragment.name}`}:CASE_READER;}
   if(kind==='echo' && echo)return echo.solved?{complete:true,label:'Музыкальный код восстановлен.'}:ECHO_PANEL;
@@ -128,6 +130,10 @@ export function routeForOptional(kind,context) {
       return edge?{x:edge.x,z:edge.z,label:`${edge.label} → восстановить питание для передатчика`}:{x:context.mainMarker[0],z:context.mainMarker[1],label:'Сначала восстанови питание для передатчика.'};
     }
     if(!part && !context.clinic?.solved){const route=routeForOptional('clinic',context);return route?{...route,label:'Для аварийного сигнала: '+route.label}:null;}
+  }
+  if(kind==='circuits' && context.circuits){
+    if(!context.powerOn){const edge=context.floor===0?null:nextTransition(context.floor,0,context.serviceLift);return edge?{...edge,label:`${edge.label} → восстановить питание`}:{x:context.mainMarker[0],z:context.mainMarker[1],label:'Сначала восстанови питание для отключения кабелей.'};}
+    if(context.circuits.disabled.includes('circuit-cellar')&&context.circuits.disabled.includes('circuit-attic')&&!context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для кабеля: '+route.label}:null;}
   }
   if(kind==='serviceLift' && context.serviceLift && !liftReady(context.serviceLift)){
     if(!context.powerOn){const edge=context.floor===0?null:nextTransition(context.floor,0,context.serviceLift);return edge?{...edge,label:`${edge.label} → восстановить питание подъёмника`}:{x:context.mainMarker[0],z:context.mainMarker[1],label:'Сначала восстанови питание подъёмника.'};}

@@ -398,3 +398,15 @@ test('service lift endpoints are reachable, separated from other interactions an
  extras.updateServiceLift(newServiceLift());assert.match(extras.liftObjects[0].label,/Осмотреть/);
  extras.updateServiceLift({yard:true,clinic:true});assert.match(extras.liftObjects[0].label,/лечебницу/);assert.match(extras.liftObjects[1].label,/двор/);
 });
+
+test('live electrical controls are accessible and do not obscure other interactables',async()=>{
+ const {newCircuits}=await import('../src/live-circuits.js');const {world,extras}=makeWorld();assert.equal(extras.circuitObjects.length,3);
+ for(const item of extras.circuitObjects){
+  const entry=PORTALS.find(p=>p.to===item.floor)||{destX:0,destZ:5.5},start={x:entry.destX,z:entry.destZ},grid=new NavigationGrid(world.colliders,item.floor),reachable=new Set(grid.search(start,start,true).cells),[x,z]=grid.toCell(item.pos);
+  assert.ok(reachable.has(grid.id(x,z)),`${item.id} unreachable`);
+  for(const other of world.interactables.filter(v=>(v.floor||0)===item.floor&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+ const s=newCircuits(),item=extras.circuitObjects[0];extras.updateCircuits(s,true,6);assert.equal(item.lastPhase,'warning:false');
+ extras.updateCircuits({disabled:[item.id],nextShock:0},true,8);assert.match(item.label,/отключён/);
+ extras.updateCircuits(s,false,0);assert.match(item.label,/Отключить/);
+});

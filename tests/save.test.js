@@ -304,3 +304,11 @@ test('service lift cannot be forged without power or a route to the clinic',asyn
  d.secret={clue:true,open:true};d.pump={valve:true,drained:true};const {ATTIC_SOLUTION}=await import('../src/attic-puzzle.js');d.attic={clue:true,discs:[...ATTIC_SOLUTION],solved:true};
  assert.deepEqual(parse(d),d);d.serviceLift.clinic='true';assert.equal(parse(d),null);
 });
+
+test('electrical hazards require power and tunnel access and preserve cooldown',async()=>{
+ const d=sample();d.circuits={disabled:[],nextShock:0};assert.deepEqual(parse(d),d);
+ d.circuits.disabled=['circuit-cellar'];assert.equal(parse(d),null);d.powerOn=true;d.inventory=['fuse'];assert.deepEqual(parse(d),d);
+ d.circuits.disabled.push('circuit-tunnel');assert.equal(parse(d),null);
+ d.secret={clue:true,open:true};d.pump={valve:true,drained:true};const {ATTIC_SOLUTION}=await import('../src/attic-puzzle.js');d.attic={clue:true,discs:[...ATTIC_SOLUTION],solved:true};d.circuits.nextShock=42;
+ assert.deepEqual(parse(d),d);d.circuits.nextShock=NaN;assert.equal(parse(d),null);
+});

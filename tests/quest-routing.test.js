@@ -140,3 +140,12 @@ test('service lift routes to both controls and becomes a shorter route only when
  assert.match(routeForOptional('clinicGas',c).label,/Подъёмник.*лечебницу/);
  c.serviceLift.clinic=false;assert.doesNotMatch(routeForOptional('clinicGas',c).label,/Подъёмник/);
 });
+
+test('electrical hazard route follows power, disabled controls and tunnel prerequisites',async()=>{
+ const {newCircuits,CIRCUITS}=await import('../src/live-circuits.js');const c=context(0,{powerOn:false,circuits:newCircuits(),secret:{clue:false,open:false}});
+ assert.match(routeForOptional('circuits',c).label,/питание/);c.powerOn=true;c.floor=2;assert.equal(routeForOptional('circuits',c).x,CIRCUITS[0].x);
+ c.circuits.disabled.push(CIRCUITS[0].id);c.floor=3;assert.equal(routeForOptional('circuits',c).x,CIRCUITS[1].x);
+ c.circuits.disabled.push(CIRCUITS[1].id);assert.match(routeForOptional('circuits',c).label,/кабеля/);
+ c.secret={clue:true,open:true};c.floor=5;assert.equal(routeForOptional('circuits',c).x,CIRCUITS[2].x);
+ c.circuits.disabled.push(CIRCUITS[2].id);assert.equal(routeForOptional('circuits',c).complete,true);
+});

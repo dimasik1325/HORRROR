@@ -1,3 +1,4 @@
+import { CIRCUITS, circuitPhase } from './live-circuits.js';
 import { LIFT_ENDPOINTS, liftReady } from './service-lift.js';
 import { CASE_FRAGMENTS, CASE_READER } from './medical-case.js';
 import { ECHO_PANEL, ECHO_BUTTONS } from './echo-memory.js';
@@ -183,6 +184,18 @@ export function buildExtraAreas(scene, world) {
     }
   }
 
+  const circuitObjects=CIRCUITS.map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
+    const cable=new THREE.Mesh(new THREE.BoxGeometry(1.25,.05,.12),materials.metal);cable.position.y=.05;group.add(cable);
+    const indicator=new THREE.Mesh(new THREE.SphereGeometry(.13,8,6),new THREE.MeshStandardMaterial({color:0x6c8172,emissive:0x203527}));indicator.position.y=.18;group.add(indicator);
+    const item={...spec,label:`Отключить кабель: ${spec.name}`,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.2,group,indicator,lastPhase:null};world.interactables.push(item);return item;
+  });
+  function updateCircuits(s,powerOn,seconds){for(const item of circuitObjects){
+    const phase=circuitPhase(item,seconds,powerOn,s.disabled).phase,key=phase+':'+s.disabled.includes(item.id);if(item.lastPhase===key)continue;item.lastPhase=key;
+    const colors={off:[0x6c8172,0x203527],safe:[0x6cc183,0x164f27],warning:[0xe9bf4f,0x6e490b],live:[0xe0634f,0x792417]};
+    item.indicator.material.color.setHex(colors[phase][0]);item.indicator.material.emissive.setHex(colors[phase][1]);
+    item.label=s.disabled.includes(item.id)?`Кабель отключён: ${item.name}`:`Отключить кабель: ${item.name}`;
+  }}
   const liftObjects=LIFT_ENDPOINTS.map(spec=>{
     const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
     const platform=new THREE.Mesh(new THREE.CylinderGeometry(.7,.7,.1,12),materials.metal);platform.position.y=.06;group.add(platform);
@@ -554,5 +567,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,liftObjects,updateServiceLift,medicalCaseObjects,updateMedicalCase,echoObjects,rescueObjects,rescueDoor,updateRescue,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
+  return {groups,circuitObjects,updateCircuits,liftObjects,updateServiceLift,medicalCaseObjects,updateMedicalCase,echoObjects,rescueObjects,rescueDoor,updateRescue,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
 }

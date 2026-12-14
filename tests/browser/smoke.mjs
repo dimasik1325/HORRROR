@@ -573,6 +573,9 @@ try {
   await interactWith(-3.3,4.8,'Электрощит');
   await page.locator('#objective-text').filter({hasText:'второй этаж'}).waitFor();
   await interactWith(3.6,2.1,'Спуститься в подвал');
+  await checkpointAt(-4.1,-3.1);await page.locator('#circuit-status').filter({hasText:'БЕЗОПАСНО'}).waitFor({timeout:90000});
+  await page.locator('#prompt').filter({hasText:'Отключить кабель: Подвал'}).waitFor();await page.keyboard.press('KeyE');
+  await page.locator('#toast').filter({hasText:'Кабель отключён: 1/3'}).waitFor();
   await interactWith(-4,-8,'Включить рабочую лампу',{flashlightOn:false});
   await page.locator('#work-light-status:not(.hidden)').waitFor();
   await page.locator('#exposure-status').filter({hasText:'Рабочая лампа выдаёт'}).waitFor();
@@ -597,6 +600,9 @@ try {
   await page.locator('#pages-count').filter({hasText:'Этаж 2'}).waitFor();
   await interactWith(0,6.5,'Подняться на чердак');
   await page.locator('#pages-count').filter({hasText:'Чердак'}).waitFor();
+  await checkpointAt(2.9,-.1);await page.locator('#circuit-status').filter({hasText:'БЕЗОПАСНО'}).waitFor({timeout:90000});
+  await page.locator('#prompt').filter({hasText:'Отключить кабель: Чердак'}).waitFor();await page.keyboard.press('KeyE');
+  await page.locator('#toast').filter({hasText:'Кабель отключён: 2/3'}).waitFor();
   await interactWith(0,0,'Взять: Запись о лечении');
   await interactWith(4,-14,'Взять деталь будильника: Колокольчик');
   await interactWith(9,-2,'Прочитать фрагмент сигнала: Чердак');
@@ -784,6 +790,9 @@ try {
   await page.locator('#btn-save').click();await page.getByText('Подожди, пока звонок растяжки не затихнет.').waitFor();
   await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   await page.locator('#alarm-status').waitFor({state:'hidden',timeout:90000});
+  await checkpointAt(-4.1,2.9);await page.locator('#circuit-status').filter({hasText:'БЕЗОПАСНО'}).waitFor({timeout:90000});
+  await page.locator('#prompt').filter({hasText:'Отключить кабель: Старый ход'}).waitFor();await page.keyboard.press('KeyE');
+  await page.locator('#toast').filter({hasText:'Кабель отключён: 3/3'}).waitFor();
   await interactWith(2,0,'Взять: Последняя запись');
   await interactWith(-7,3,'Взять: Микрофон');
   await interactWith(4,2,'Прочитать: Записка у люка');
@@ -799,6 +808,7 @@ try {
   await page.locator('#prompt').filter({hasText:'Поехать на подъёмнике: в лечебницу'}).waitFor();await page.keyboard.press('KeyE');
   await page.locator('#pages-count').filter({hasText:'Забытая лечебница'}).waitFor();
   await checkpointAt(3,3);const liftSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.equal(liftSave.circuits.disabled.length,3);assert.ok(liftSave.chronicle.some(e=>e.id==='circuits'));
   assert.deepEqual(liftSave.serviceLift,{yard:true,clinic:true});assert.ok(liftSave.chronicle.some(e=>e.id==='serviceLift'));
   await checkpointAt(6,3);await page.locator('#clinic-gas-status:not(.hidden)').waitFor();
   await page.locator('#clinic-cough-status:not(.hidden)').waitFor({timeout:60000});
