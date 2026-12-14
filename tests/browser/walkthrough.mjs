@@ -97,6 +97,33 @@ try {
  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
  await walkTo('Выйти из старого хода');await page.locator('#win:not(.hidden)').waitFor();
  await page.locator('#win-text').filter({hasText:'старый ход'}).waitFor();
+ // Start in the ward from a valid optional-quest checkpoint, then perform
+ // every note on foot through normal interactions, including an error/replay.
+ await page.locator('#btn-win-menu').click();
+ const wardSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+ Object.assign(wardSave.player,{floor:6,x:0,z:5.5,yaw:0});
+ Object.assign(wardSave.monster,{active:false,floor:0});wardSave.awakenTimer=-1;wardSave.upperTimer=-1;
+ wardSave.clinic={notes:[],closed:['clinic-valve-1','clinic-valve-2','clinic-valve-3'],dials:[0,0,0],solved:false};
+ await page.evaluate(s=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(s)),wardSave);
+ await page.locator('#btn-continue').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+ const patterns=[['низкий','средний','высокий'],['высокий','низкий','средний','высокий'],['средний','высокий','низкий','высокий','средний']];
+ for(let round=0;round<patterns.length;round++){
+  await walkTo('Запустить музыкальный код');
+  await page.locator('#echo-status').filter({hasText:'ПОВТОРИ НОТЫ'}).waitFor({timeout:30000});
+  if(round===0){
+   await walkTo('Нота: высокий');await page.locator('#toast').filter({hasText:'Неверная нота шумит'}).waitFor();
+   await page.locator('#echo-status').filter({hasText:'ПОВТОРИ НОТЫ'}).waitFor({timeout:30000});
+  }
+  for(const note of patterns[round])await walkTo('Нота: '+note);
+  await page.locator('#toast').filter({hasText:round===2?'Музыкальный код восстановлен':'Раунд пройден'}).waitFor();
+ }
+ await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+ await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+ const echoSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+ assert.deepEqual(echoSave.echo,{round:3,solved:true});assert.ok(echoSave.chronicle.some(e=>e.id==='echo'));
+ await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();
+ await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+ await page.keyboard.press('KeyJ');await page.locator('#echo-journal').filter({hasText:'сокращён на 25%'}).waitFor();
  assert.deepEqual(errors,[]);
  console.log('Main quest and the old tunnel were completed on foot; optional prerequisites used a checkpoint.');
 } catch(e){console.error('::error::'+String(e.stack||e).replaceAll('\n','%0A'));process.exitCode=1;}
