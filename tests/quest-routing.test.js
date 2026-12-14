@@ -128,3 +128,15 @@ test('patient history route tracks all three pieces, tunnel access, reader and c
  c.medicalCase.fragments.push(CASE_FRAGMENTS[2].id);c.floor=6;assert.equal(routeForOptional('medicalCase',c).label,CASE_READER.label);
  c.medicalCase.solved=true;assert.equal(routeForOptional('medicalCase',c).complete,true);
 });
+
+test('service lift routes to both controls and becomes a shorter route only when ready',async()=>{
+ const {newServiceLift,LIFT_ENDPOINTS}=await import('../src/service-lift.js');const {newClinic}=await import('../src/clinic.js');
+ const c=context(0,{serviceLift:newServiceLift(),secret:{clue:false,open:false},clinic:newClinic(),powerOn:false});
+ assert.match(routeForOptional('serviceLift',c).label,/питание/);c.powerOn=true;c.floor=4;
+ assert.equal(routeForOptional('serviceLift',c).x,LIFT_ENDPOINTS[0].x);
+ c.serviceLift.yard=true;assert.match(routeForOptional('serviceLift',c).label,/подъёмника/);
+ c.secret={clue:true,open:true};c.floor=6;assert.equal(routeForOptional('serviceLift',c).x,LIFT_ENDPOINTS[1].x);
+ c.serviceLift.clinic=true;c.floor=4;assert.equal(routeForOptional('serviceLift',c).complete,true);
+ assert.match(routeForOptional('clinicGas',c).label,/Подъёмник.*лечебницу/);
+ c.serviceLift.clinic=false;assert.doesNotMatch(routeForOptional('clinicGas',c).label,/Подъёмник/);
+});

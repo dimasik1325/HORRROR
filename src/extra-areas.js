@@ -1,3 +1,4 @@
+import { LIFT_ENDPOINTS, liftReady } from './service-lift.js';
 import { CASE_FRAGMENTS, CASE_READER } from './medical-case.js';
 import { ECHO_PANEL, ECHO_BUTTONS } from './echo-memory.js';
 import { RESCUE_PARTS, RESCUE_CONSOLE, RESCUE_DOOR } from './rescue-call.js';
@@ -182,6 +183,17 @@ export function buildExtraAreas(scene, world) {
     }
   }
 
+  const liftObjects=LIFT_ENDPOINTS.map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
+    const platform=new THREE.Mesh(new THREE.CylinderGeometry(.7,.7,.1,12),materials.metal);platform.position.y=.06;group.add(platform);
+    const post=new THREE.Mesh(new THREE.BoxGeometry(.2,1.3,.2),materials.metal);post.position.set(.5,.65,0);group.add(post);
+    const indicator=new THREE.Mesh(new THREE.SphereGeometry(.11,8,6),new THREE.MeshStandardMaterial({color:0xad6f50,emissive:0x542011}));indicator.position.set(.5,1.35,0);group.add(indicator);
+    const item={...spec,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.05,group,indicator};world.interactables.push(item);return item;
+  });
+  function updateServiceLift(s){for(const item of liftObjects){
+    const enabled=item.floor===4?s.yard:s.clinic;item.label=enabled?(liftReady(s)?`Поехать на подъёмнике: ${item.floor===4?'в лечебницу':'во двор'}`:'Осмотреть включённую сторону подъёмника'):LIFT_ENDPOINTS.find(e=>e.id===item.id).label;
+    item.indicator.material.color.setHex(enabled?0x7abf91:0xad6f50);item.indicator.material.emissive.setHex(enabled?0x225b35:0x542011);
+  }}
   const medicalCaseObjects=[...CASE_FRAGMENTS,CASE_READER].map(spec=>{
     const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
     const body=new THREE.Mesh(new THREE.BoxGeometry(.55,.25,.4),spec.kind==='caseReader'?materials.metal:materials.timber);body.position.y=.6;group.add(body);
@@ -542,5 +554,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,medicalCaseObjects,updateMedicalCase,echoObjects,rescueObjects,rescueDoor,updateRescue,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
+  return {groups,liftObjects,updateServiceLift,medicalCaseObjects,updateMedicalCase,echoObjects,rescueObjects,rescueDoor,updateRescue,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
 }

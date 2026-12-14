@@ -724,6 +724,12 @@ try {
   await page.locator('#btn-continue').click();
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await interactWith(-2.3,7,'Выйти во двор');
+  await interactWith(2,1,'Осмотреть подъёмник во дворе');
+  await page.locator('#lift-noise:not(.hidden)').waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'механизм подъёмника'}).waitFor();
+  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#lift-noise').waitFor({state:'hidden',timeout:60000});
   await interactWith(9,5,'Восстановить медальон');
   await page.locator('#toast').filter({hasText:'потеря рассудка снижена'}).waitFor();
   await page.keyboard.press('KeyJ');
@@ -786,6 +792,14 @@ try {
   // linked challenges through interactions, save/reload and the journal.
   await interactWith(8,5,'Войти в забытую лечебницу');
   await page.locator('#pages-count').filter({hasText:'Забытая лечебница'}).waitFor();
+  await interactWith(3,3,'Осмотреть подъёмник лечебницы');
+  await page.locator('#lift-noise:not(.hidden)').waitFor();await page.locator('#lift-noise').waitFor({state:'hidden',timeout:60000});
+  await page.locator('#prompt').filter({hasText:'Поехать на подъёмнике: во двор'}).waitFor();await page.keyboard.press('KeyE');
+  await page.locator('#pages-count').filter({hasText:'Двор и гараж'}).waitFor();
+  await page.locator('#prompt').filter({hasText:'Поехать на подъёмнике: в лечебницу'}).waitFor();await page.keyboard.press('KeyE');
+  await page.locator('#pages-count').filter({hasText:'Забытая лечебница'}).waitFor();
+  await checkpointAt(3,3);const liftSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.deepEqual(liftSave.serviceLift,{yard:true,clinic:true});assert.ok(liftSave.chronicle.some(e=>e.id==='serviceLift'));
   await checkpointAt(6,3);await page.locator('#clinic-gas-status:not(.hidden)').waitFor();
   await page.locator('#clinic-cough-status:not(.hidden)').waitFor({timeout:60000});
   await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();

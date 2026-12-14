@@ -60,3 +60,10 @@ test('patient reader error produces independent noise only on its floor and neve
  assert.equal(field.choose(eligible('hunt',6)),null);assert.equal(field.choose(eligible('search',6)),null);
  field.tick(2);assert.equal(field.has('case'),true);field.tick(4);assert.equal(field.has('case'),false);
 });
+
+test('lift noise attracts only on the same floor while not chasing and expires',()=>{
+ const field=new NoiseField(),lift=field.add(cue('lift',4,5));
+ const eligible=(mode,floor)=>s=>canInvestigateNoise({mode,monsterFloor:floor,noiseFloor:s.floor,distance:4});
+ assert.equal(field.choose(eligible('patrol',4)),lift);assert.equal(field.choose(eligible('patrol',6)),null);assert.equal(field.choose(eligible('hunt',4)),null);
+ field.tick(5);assert.equal(field.has('lift'),false);
+});

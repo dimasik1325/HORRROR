@@ -387,3 +387,14 @@ test('patient history fragments and reader are reachable and never mask other in
   for(const other of world.interactables.filter(v=>(v.floor||0)===item.floor&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
  }
 });
+
+test('service lift endpoints are reachable, separated from other interactions and update independently',async()=>{
+ const {newServiceLift}=await import('../src/service-lift.js');const {world,extras}=makeWorld();assert.equal(extras.liftObjects.length,2);
+ for(const item of extras.liftObjects){
+  const entry=PORTALS.find(p=>p.to===item.floor),start={x:entry.destX,z:entry.destZ},grid=new NavigationGrid(world.colliders,item.floor),reachable=new Set(grid.search(start,start,true).cells),[x,z]=grid.toCell(item.pos);
+  assert.ok(reachable.has(grid.id(x,z)),`${item.id} unreachable`);
+  for(const other of world.interactables.filter(v=>(v.floor||0)===item.floor&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+ extras.updateServiceLift(newServiceLift());assert.match(extras.liftObjects[0].label,/Осмотреть/);
+ extras.updateServiceLift({yard:true,clinic:true});assert.match(extras.liftObjects[0].label,/лечебницу/);assert.match(extras.liftObjects[1].label,/двор/);
+});

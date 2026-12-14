@@ -1,3 +1,4 @@
+import { LIFT_ENDPOINTS, liftReady, liftTransitions } from './service-lift.js';
 import { CASE_FRAGMENTS, CASE_READER } from './medical-case.js';
 import { ECHO_PANEL } from './echo-memory.js';
 import { RESCUE_PARTS, RESCUE_CONSOLE, RESCUE_DOOR } from './rescue-call.js';
@@ -24,11 +25,12 @@ const TRANSITIONS = [
   {from:0,to:1,...STAIRS[0],label:'Подняться на второй этаж'},
   {from:1,to:0,...STAIRS[1],label:'Спуститься на первый этаж'},
 ];
-function nextTransition(from,to) {
+function nextTransition(from,to,serviceLift) {
+  const transitions=[...TRANSITIONS,...liftTransitions(serviceLift)];
   const queue=[{floor:from,first:null}], visited=new Set([from]);
   for(let i=0;i<queue.length;i++) {
     const current=queue[i];
-    for(const edge of TRANSITIONS.filter(e=>e.from===current.floor)) {
+    for(const edge of transitions.filter(e=>e.from===current.floor)) {
       if(visited.has(edge.to)) continue;
       const first=current.first || edge;
       if(edge.to===to) return first;
@@ -37,7 +39,8 @@ function nextTransition(from,to) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift}) {
+  if(kind==='serviceLift' && serviceLift){if(liftReady(serviceLift))return {complete:true,label:'Служебный подъёмник работает.'};return LIFT_ENDPOINTS.find(p=>!(p.floor===4?serviceLift.yard:serviceLift.clinic));}
   if(kind==='medicalCase' && medicalCase){if(medicalCase.solved)return {complete:true,label:'История пациентки восстановлена.'};const fragment=CASE_FRAGMENTS.find(f=>!medicalCase.fragments.includes(f.id));return fragment?{...fragment,label:`Взять: ${fragment.name}`}:CASE_READER;}
   if(kind==='echo' && echo)return echo.solved?{complete:true,label:'Музыкальный код восстановлен.'}:ECHO_PANEL;
   if(kind==='rescue' && rescue) {
@@ -121,10 +124,14 @@ export function routeForOptional(kind,context) {
     const part=RESCUE_PARTS.find(p=>!context.rescue.parts.includes(p.id));
     if((part?.floor===5 || !part) && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для аварийного сигнала: '+route.label}:null;}
     if(!part && !context.powerOn){
-      const edge=context.floor===0?null:nextTransition(context.floor,0);
+      const edge=context.floor===0?null:nextTransition(context.floor,0,context.serviceLift);
       return edge?{x:edge.x,z:edge.z,label:`${edge.label} → восстановить питание для передатчика`}:{x:context.mainMarker[0],z:context.mainMarker[1],label:'Сначала восстанови питание для передатчика.'};
     }
     if(!part && !context.clinic?.solved){const route=routeForOptional('clinic',context);return route?{...route,label:'Для аварийного сигнала: '+route.label}:null;}
+  }
+  if(kind==='serviceLift' && context.serviceLift && !liftReady(context.serviceLift)){
+    if(!context.powerOn){const edge=context.floor===0?null:nextTransition(context.floor,0,context.serviceLift);return edge?{...edge,label:`${edge.label} → восстановить питание подъёмника`}:{x:context.mainMarker[0],z:context.mainMarker[1],label:'Сначала восстанови питание подъёмника.'};}
+    if(context.serviceLift.yard && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для подъёмника: '+route.label}:null;}
   }
   if(kind==='medicalCase' && context.medicalCase && !context.secret?.open && context.medicalCase.fragments.includes('case-flood') && context.medicalCase.fragments.includes('case-treatment')){const route=routeForOptional('secret',context);return route?{...route,label:'Для истории пациентки: '+route.label}:null;}
   if((kind==='clinic'||kind==='clinicGas'||kind==='echo') && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для лечебницы: '+route.label}:null;}
@@ -140,14 +147,14 @@ export function routeForOptional(kind,context) {
   const {floor,powerOn,mainMarker}=context;
   if(kind==='pump' && context.pump?.valve && !powerOn) {
     if(floor===0) return {x:mainMarker[0],z:mainMarker[1],label:'Сначала восстанови питание для насоса.'};
-    const exit=nextTransition(floor,0); return {x:exit.x,z:exit.z,label:`${exit.label} → восстановить питание для насоса`};
+    const exit=nextTransition(floor,0,context.serviceLift); return {x:exit.x,z:exit.z,label:`${exit.label} → восстановить питание для насоса`};
   }
   if(kind==='nursery' && goal.kind==='nurseryChest' && !context.inventory?.has('blueKey')) {
     if(floor===0)return {x:7,z:-3.55,label:'Для детской сначала найди синий ключ на кухне.'};
-    const edge=nextTransition(floor,0);return {x:edge.x,z:edge.z,label:`${edge.label} → синий ключ для детской`};
+    const edge=nextTransition(floor,0,context.serviceLift);return {x:edge.x,z:edge.z,label:`${edge.label} → синий ключ для детской`};
   }
   if(goal.floor===floor) return {x:goal.x,z:goal.z,label:goal.label};
-  const edge=nextTransition(floor,goal.floor);
+  const edge=nextTransition(floor,goal.floor,context.serviceLift);
   if(!edge) return {complete:true,label:'Маршрут недоступен.'};
   if(edge.from===0 && edge.to===1 && !powerOn) {
     return {x:mainMarker[0],z:mainMarker[1],label:'Сначала восстанови питание, чтобы попасть на второй этаж.'};

@@ -296,3 +296,11 @@ test('contract checkpoints validate actual actions and migrate old games without
  d.contract={id:'noStones',violations:2};assert.deepEqual(parse(d),d);d.contract.violations=0;assert.equal(parse(d),null);
  d.contract={id:'noCells',violations:1};assert.deepEqual(parse(d),d);d.contract.id='forged';assert.equal(parse(d),null);
 });
+
+test('service lift cannot be forged without power or a route to the clinic',async()=>{
+ const d=sample();d.serviceLift={yard:false,clinic:false};assert.deepEqual(parse(d),d);
+ d.serviceLift.yard=true;assert.equal(parse(d),null);d.powerOn=true;d.inventory=['fuse'];assert.deepEqual(parse(d),d);
+ d.serviceLift.clinic=true;assert.equal(parse(d),null);
+ d.secret={clue:true,open:true};d.pump={valve:true,drained:true};const {ATTIC_SOLUTION}=await import('../src/attic-puzzle.js');d.attic={clue:true,discs:[...ATTIC_SOLUTION],solved:true};
+ assert.deepEqual(parse(d),d);d.serviceLift.clinic='true';assert.equal(parse(d),null);
+});

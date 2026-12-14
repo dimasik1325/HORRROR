@@ -27,6 +27,7 @@ export const CHRONICLE_EVENTS=Object.freeze({
  rescue:{category:'quests',text:'Передал аварийный сигнал'},
  echo:{category:'quests',text:'Повторил музыкальный код лечебницы'},
  medicalCase:{category:'quests',text:'Восстановил историю пациентки'},
+ serviceLift:{category:'quests',text:'Восстановил служебный подъёмник'},
  nursery:{category:'quests',text:'Открыл сундук детской игры'},
  tunnelGate:{category:'quests',text:'Поднял решётку старого хода'},
 });

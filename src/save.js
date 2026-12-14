@@ -1,3 +1,4 @@
+import { validServiceLift } from './service-lift.js';
 import { validContract } from './contracts.js';
 import { validMedicalCase } from './medical-case.js';
 import { validEcho } from './echo-memory.js';
@@ -74,6 +75,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.usedRadios !== undefined && !validUsedRadios(data.usedRadios)) return null;
     if (data.locket !== undefined && !validLocket(data.locket)) return null;
     if (data.signalPuzzle !== undefined && !validSignalPuzzle(data.signalPuzzle)) return null;
+    if (data.serviceLift !== undefined && (!validServiceLift(data.serviceLift) || ((data.serviceLift.yard || data.serviceLift.clinic) && !data.powerOn) || (data.serviceLift.clinic && !data.secret?.open))) return null;
     if (data.contract !== undefined && (!validContract(data.contract) || (data.stats && data.contract.id==='noHiding' && data.contract.violations!==data.stats.hides) || (data.stats && data.contract.id==='noStones' && data.contract.violations!==data.stats.throws))) return null;
     if (data.medicalCase !== undefined && (!validMedicalCase(data.medicalCase) || ((data.medicalCase.fragments.includes('case-silence') || data.medicalCase.sequence.length) && !data.secret?.open))) return null;
     if (data.echo !== undefined && (!validEcho(data.echo) || (data.echo.round>0 && !data.secret?.open))) return null;
