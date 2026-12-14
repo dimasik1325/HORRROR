@@ -1022,7 +1022,7 @@ function startGame() {
   playerNotes=newPlayerNotes();signalPuzzle=newSignalPuzzle();extras.updateSignal(signalPuzzle);
   grounding=newGrounding();activeGrounding=null;updateGroundingStatus();
   clinic=newClinic();gasExposure=0;extras.updateClinic(clinic);
-  medicalCase=newMedicalCase();extras.updateMedicalCase(medicalCase);
+  medicalCase=newMedicalCase();extras.updateMedicalCase(medicalCase);$('medical-case-noise').classList.add('hidden');
   echo=newEcho();activeEcho=null;updateEchoStatus();
   rescue=newRescue();activeRescue=null;extras.updateRescue(rescue);updateRescueStatus();
   recharger=newRecharger();activeRecharge=null;updateRechargerStatus();
@@ -1324,7 +1324,7 @@ function continueCheckpoint(saved) {
   awakenTimer=saved.awakenTimer; upperTimer=saved.upperTimer;
   triggeredScares.clear(); saved.scared.forEach(type=>triggeredScares.add(type));
   clinic=saved.clinic ?? newClinic();gasExposure=0;extras.updateClinic(clinic);
-  medicalCase=saved.medicalCase ?? newMedicalCase();extras.updateMedicalCase(medicalCase);
+  medicalCase=saved.medicalCase ?? newMedicalCase();extras.updateMedicalCase(medicalCase);$('medical-case-noise').classList.add('hidden');
   echo=saved.echo ?? newEcho();activeEcho=null;updateEchoStatus();
   rescue=saved.rescue ?? newRescue();activeRescue=null;extras.updateRescue(rescue);updateRescueStatus();
   recharger=saved.recharger ?? newRecharger();activeRecharge=null;updateRechargerStatus();
@@ -1930,6 +1930,7 @@ function updatePlayer(dt) {
     if(step.event==='ready'){if(player.floor===RECHARGER.floor)showToast('Зарядная станция закончила работу. Батарейку можно забрать в подвале.',5000);queueAutosave();}
     updateRechargerStatus();
   }
+  $('medical-case-noise').classList.toggle('hidden',!noiseField.onFloor('case',player.floor));
   $('clinic-cough-status').classList.toggle('hidden',!noiseField.onFloor('gas',player.floor));
   $('alarm-status').classList.toggle('hidden',!noiseField.onFloor('wire',player.floor));
   $('lamp-noise-status').classList.toggle('hidden',!noiseField.onFloor('lamp',player.floor));

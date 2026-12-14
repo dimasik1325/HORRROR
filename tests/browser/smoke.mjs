@@ -796,6 +796,14 @@ try {
   // checkpoint between choices and loading the final reward from disk.
   await interactWith(-3,3,'Восстановить историю пациентки');
   await page.locator('#medical-case-screen:not(.hidden)').waitFor();
+  await page.locator('#case-choice-case-treatment').click();
+  await page.locator('#medical-case-noise:not(.hidden)').waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'аппарат истории пациентки'}).waitFor();
+  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#medical-case-noise').waitFor({state:'hidden',timeout:60000});
+  await page.locator('#prompt').filter({hasText:'Восстановить историю пациентки'}).waitFor();await page.keyboard.press('KeyE');
+  await page.locator('#medical-case-screen:not(.hidden)').waitFor();
   await page.locator('#case-choice-case-flood').click();
   await page.locator('#medical-case-status').filter({hasText:'1/3'}).waitFor();
   await page.locator('#medical-case-close').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
