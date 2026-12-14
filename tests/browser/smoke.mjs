@@ -125,6 +125,28 @@ try {
   await page.keyboard.press('KeyO');await page.locator('#motion-alarm-count').filter({hasText:'2'}).waitFor();
   await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
   await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),saved);
+  // Use a spent cell at the powered basement station. A fabricated fixture is
+  // confined to this test and restored afterwards; exercise real UI and saves.
+  const chargerFixture=structuredClone(saved);
+  Object.assign(chargerFixture.player,{floor:2,x:2,z:-12,battery:20,flashlightOn:false});
+  chargerFixture.inventory=['fuse'];chargerFixture.powerOn=true;chargerFixture.batteries=1;
+  chargerFixture.monster.active=false;chargerFixture.awakenTimer=90;
+  await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),chargerFixture);
+  await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.keyboard.press('KeyB');await page.locator('#toast').filter({hasText:'Пустой элемент сохранён'}).waitFor();
+  await page.locator('#prompt').filter({hasText:'Зарядить пустой элемент'}).waitFor();
+  await page.keyboard.press('KeyQ');await page.locator('#recharger-status:not(.hidden)').filter({hasText:'шумит'}).waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'окончания зарядки'}).waitFor();
+  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#recharger-status').filter({hasText:'батарейка готова'}).waitFor({timeout:90000});
+  await page.keyboard.press('KeyQ');await page.locator('#toast').filter({hasText:'Заряженная батарейка забрана'}).waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+  const charged=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.deepEqual(charged.recharger,{empty:0,cycles:1,ready:false});assert.equal(charged.batteries,1);
+  await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),saved);
   // Restore a valid fixture with the Guardian 5.2 metres away, then verify
   // manual saving cannot turn the threat into a fresh patrol on reload.
   const dangerous=structuredClone(saved);
@@ -286,6 +308,8 @@ try {
   // Visit the new optional spaces using their actual transition interactions.
   await interactWith(3.6,2.1,'Спуститься в подвал');
   await page.locator('#pages-count').filter({hasText:'Подвал и мастерская'}).waitFor();
+  await interactWith(5,-13,'Подобрать дверной клин');
+  await page.locator('#wedge-count').filter({hasText:'1'}).waitFor();
   await interactWith(9,5,'Открыть личный тайник');
   await page.locator('#stash-screen:not(.hidden)').waitFor();await page.locator('#stash-put-stone').click();
   await page.locator('#stash-content').filter({hasText:'камни 1/6'}).waitFor();
@@ -459,6 +483,17 @@ try {
   await page.locator('#pages-count').filter({hasText:'Этаж 1'}).waitFor();
   await checkpointAt(0,.4);
   await page.locator('#prompt').filter({hasText:'Открыть / закрыть дверь'}).waitFor();
+  await page.keyboard.press('KeyE');await page.keyboard.press('KeyP');
+  await page.locator('#toast').filter({hasText:'Дверь зафиксирована открытой'}).waitFor();
+  await page.keyboard.press('KeyE');await page.locator('#toast').filter({hasText:'забрать клин'}).waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+  const wedgeSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.deepEqual(wedgeSave.wedges.doors,[3]);assert.equal(wedgeSave.doors[3],true);
+  await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.keyboard.press('KeyP');await page.locator('#toast').filter({hasText:'Клин забран'}).waitFor();
+  await page.keyboard.press('KeyE');
   await page.keyboard.press('KeyT');
   await page.getByText(/Дверь забаррикадирована/).waitFor();
   await page.locator('#board-count').filter({hasText:'0'}).waitFor();
