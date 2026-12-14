@@ -375,3 +375,8 @@ test('personal tasks are optional for old saves and validate all references',()=
  const d=sample();assert.ok(parse(d));d.personalTasks={nextId:2,tracked:1,items:[{id:1,title:'Вернуться',floor:2,point:{x:0,z:2},done:false}]};assert.deepEqual(parse(d),d);
  d.personalTasks.items[0].done=true;assert.equal(parse(d),null);d.personalTasks.tracked=null;assert.deepEqual(parse(d),d);d.personalTasks.items[0].title='<img>';assert.deepEqual(parse(d),d);
 });
+
+
+test('shelter survey is optional, round-trips and rejects duplicate or unknown sites',()=>{
+ const d=sample();assert.ok(parse(d));d.shelterSurvey=[2,4,3];assert.deepEqual(parse(d),d);d.shelterSurvey=[2,2];assert.equal(parse(d),null);d.shelterSurvey=[1];assert.equal(parse(d),null);
+});

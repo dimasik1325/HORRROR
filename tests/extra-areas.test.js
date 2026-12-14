@@ -467,3 +467,14 @@ test('shuffled resources remain reachable on their own floor and restore their o
  }
  extras.shuffleResources(0);assert.deepEqual(items.map(item=>[item.pos.x,item.pos.z]),original);
 });
+
+test('three survey cabinets match reachable real hiding places with clear interaction lines',async()=>{
+ const {SHELTER_SITES}=await import('../src/shelter-survey.js');const {hasLineOfSight}=await import('../src/line-of-sight.js');const {world,extras}=makeWorld();
+ for(const site of SHELTER_SITES){
+  const item=extras.extraHiding.find(i=>i.floor===site.floor);assert.ok(item);assert.equal(item.pos.x,site.x);assert.equal(item.pos.z,site.z);
+  const entry=PORTALS.find(p=>p.to===site.floor),grid=new NavigationGrid(world.colliders,site.floor),start={x:entry.destX,z:entry.destZ};
+  const positions=grid.search(start,start,true).cells.map(id=>grid.toPosition(id));
+  const candidate=positions.find(p=>Math.hypot(p.x-site.x,p.z-site.z)<item.radius-.15&&hasLineOfSight(world.colliders,site.floor,p,item.pos,item.collider)&&world.interactables.filter(i=>(i.floor||0)===site.floor&&i!==item&&(!i.group||!i.taken)&&Math.hypot(p.x-i.pos.x,p.z-i.pos.z)<i.radius).every(i=>Math.hypot(p.x-i.pos.x,p.z-i.pos.z)>=Math.hypot(p.x-site.x,p.z-site.z)));
+  assert.ok(candidate,`no reachable interaction point for ${site.name}`);console.log(`Survey ${site.floor}: ${candidate.x},${candidate.z}`);
+ }
+});

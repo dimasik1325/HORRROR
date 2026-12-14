@@ -21,7 +21,8 @@
     "test:watchlights": "node tests/browser/watchlights.mjs",
     "test:medical-kit": "node tests/browser/medical-kit.mjs",
     "test:resource-shuffle": "node tests/browser/resource-shuffle.mjs",
-    "test:personal-tasks": "node tests/browser/personal-tasks.mjs"
+    "test:personal-tasks": "node tests/browser/personal-tasks.mjs",
+    "test:shelter-survey": "node tests/browser/shelter-survey.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"

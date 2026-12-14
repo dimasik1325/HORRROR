@@ -32,6 +32,7 @@ export const CHRONICLE_EVENTS=Object.freeze({
  watchlights:{category:'quests',text:'Отключил все датчики движения'},
  smokeDevice:{category:'quests',text:'Собрал дымовую завесу'},
  gasMask:{category:'quests',text:'Собрал респиратор лечебницы'},
+ shelterSurvey:{category:'quests',text:'Изучил три убежища'},
  guardianStudy:{category:'quests',text:'Завершил полевые наблюдения за Хранителем'},
  nursery:{category:'quests',text:'Открыл сундук детской игры'},
  tunnelGate:{category:'quests',text:'Поднял решётку старого хода'},

@@ -1,3 +1,4 @@
+import { SHELTER_SITES, SURVEY_TIME, newShelterSurvey, advanceShelterSurvey, shelterBreathLimit } from './shelter-survey.js';
 import { TASK_LIMIT, newPersonalTasks, addPersonalTask, updatePersonalTask, filterPersonalTasks } from './personal-tasks.js';
 import { RESOURCE_GROUPS, validResourceSeed } from './resource-shuffle.js';
 import { MEDICAL_SUPPLIES, AID_DURATION, AID_COOLDOWN, AID_NOISE, AID_GAIN, newMedicalKit, collectMedicalSupply, startMedicalUse, tickMedicalUse } from './medical-kit.js';
@@ -141,6 +142,8 @@ let armedQuarantine=null;
 let floodNoiseElapsed=0;
 let listening=newListening(),activeListening=null;
 let guardianStudy=newGuardianStudy(),studyPartial=null;
+let shelterSurvey=newShelterSurvey(),shelterPartial=null;
+const maxHideBreath=()=>shelterBreathLimit(atticBreathDuration(attic),shelterSurvey);
 let gasMask=newGasMask();
 let smokeDevice=newSmokeDevice();
 let watchlights=newWatchlights();
@@ -666,6 +669,7 @@ function setHiding(hidden, exhausted = false) {
     Object.keys(keys).forEach(k => { keys[k] = false; });
     showToast(hideSearch?'Он видел, как ты спрятался! У тебя есть время выйти.':'Ты в укрытии. Следи за дыханием; E — выйти.', 4500);
   } else if (player.hidden) {
+    shelterPartial=null;$('shelter-survey-status').classList.add('hidden');
     hideSearch=null;$('hide-search-status').classList.add('hidden');
     player.hidden = false; player.flashlightOn = player.previousFlashlight;
     player.hideCooldown = echoHideCooldown(HIDE_COOLDOWN,echo);
@@ -852,12 +856,12 @@ function tryInteract() {
   }
   if (it.kind === 'atticClue') {
     const solved=attic.solved; attic=readAtticClue(attic); extras.updateAttic(attic);
-    if(attic.solved&&!solved) { player.breath=atticBreathDuration(attic); milestone('attic');audio.musicBox(); queueAutosave(); }
-    showToast(ATTIC_CLUE+(attic.solved&&!solved?' Мелодия восстановлена: дыхание в укрытии увеличено до 30 секунд.':''),8000); return;
+    if(attic.solved&&!solved) { player.breath=maxHideBreath(); milestone('attic');audio.musicBox(); queueAutosave(); }
+    showToast(ATTIC_CLUE+(attic.solved&&!solved?' Мелодия восстановлена: базовое дыхание в укрытии увеличено до 30 секунд.':''),8000); return;
   }
   if (it.kind === 'atticDisc') {
     const wasSolved=attic.solved; attic=turnAtticDisc(attic,it.index); extras.updateAttic(attic);
-    if(attic.solved&&!wasSolved) { player.breath=atticBreathDuration(attic); milestone('attic');audio.musicBox(); queueAutosave(); showToast('Музыкальная шкатулка заиграла. Дыхание в укрытии увеличено до 30 секунд.',7000); }
+    if(attic.solved&&!wasSolved) { player.breath=maxHideBreath(); milestone('attic');audio.musicBox(); queueAutosave(); showToast('Музыкальная шкатулка заиграла. Базовое дыхание в укрытии увеличено до 30 секунд.',7000); }
     else if(attic.solved) showToast('Диск настроен. Мелодия сестры восстановлена.');
     else { audio.doorCreak(); showToast(`Диск ${it.index+1}: ${ATTIC_SYMBOLS[attic.discs[it.index]]}. Письмо сестры подскажет порядок.`,4000); }
     return;
@@ -1206,6 +1210,7 @@ function startGame(seedOverride=null) {
   cancelActiveBenchmark('Измерение отменено: начато другое прохождение.');
   cancelContractClear();contract=newContract($('contract-choice').value);updateContractStatus();
   guardianTracks.clear();renderGuardianTracks();hideSearch=null;$('hide-search-status').classList.add('hidden');
+  shelterSurvey=newShelterSurvey();shelterPartial=null;$('shelter-survey-status').classList.add('hidden');
   guardianStudy=newGuardianStudy();studyPartial=null;$('guardian-study-status').classList.add('hidden');
   listening=newListening();activeListening=null;updateListeningStatus();
   armedQuarantine=null;floodNoiseElapsed=0;$('quarantine-status').classList.add('hidden');$('flood-status').classList.add('hidden');$('splash-status').classList.add('hidden');
@@ -1442,7 +1447,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, resourceSeed, backDoorOpen, contract, listening, guardianStudy, gasMask, smokeDevice, watchlights, medicalKit, circuits, serviceLift, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, itinerary, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, personalTasks, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, resourceSeed, backDoorOpen, contract, listening, guardianStudy, shelterSurvey, gasMask, smokeDevice, watchlights, medicalKit, circuits, serviceLift, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, itinerary, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, personalTasks, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -1531,7 +1536,7 @@ function continueCheckpoint(saved) {
   mapPins=normalizeMapPins(saved.mapPins);itinerary=saved.itinerary ?? newItinerary();
   stats=saved.stats ?? newRunStats(); chronicle=saved.chronicle ?? newChronicle(); contract=saved.contract ?? newContract();updateContractStatus(); visitFloor(stats,p.floor);
   pump=saved.pump ?? newPumpState(); extras.updatePump(pump);
-  attic=saved.attic ?? newAtticState(); extras.updateAttic(attic); player.breath=atticBreathDuration(attic);
+  attic=saved.attic ?? newAtticState(); extras.updateAttic(attic); player.breath=maxHideBreath();
   seenMemories=new Set(saved.seenMemories ?? []); extras.markMemories(seenMemories);
   batteries=saved.batteries ?? 0; collectedExtras=new Set(saved.collectedExtras ?? []);
   extras.pickups.forEach(item=>{item.taken=collectedExtras.has(item.id); item.group.visible=!item.taken;});
@@ -1542,6 +1547,7 @@ function continueCheckpoint(saved) {
   awakenTimer=saved.awakenTimer; upperTimer=saved.upperTimer;
   triggeredScares.clear(); saved.scared.forEach(type=>triggeredScares.add(type));
   clinic=saved.clinic ?? newClinic();gasExposure=0;extras.updateClinic(clinic);
+  shelterSurvey=saved.shelterSurvey ?? newShelterSurvey();shelterPartial=null;player.breath=maxHideBreath();$('shelter-survey-status').classList.add('hidden');
   guardianStudy=saved.guardianStudy ?? newGuardianStudy();studyPartial=null;$('guardian-study-status').classList.add('hidden');
   listening=saved.listening ?? newListening();activeListening=null;updateListeningStatus();
   floodNoiseElapsed=0;$('flood-status').classList.add('hidden');$('splash-status').classList.add('hidden');
@@ -1935,6 +1941,7 @@ function openJournal() {
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
   const missingQuarantine=quarantineMissing({powerOn,clinic,medicalCase,serviceLift});
   $('quarantine-journal').textContent=missingQuarantine?`Пульт карантина в лечебнице: сначала нужны ${ {power:'питание',archive:'архив лечебницы',history:'история пациентки',gas:'перекрытые утечки',lift:'обе стороны подъёмника'}[missingQuarantine]}.`:'Пульт карантина готов. Это отдельная необязательная концовка; первое нажатие показывает предупреждение, второе подтверждает выбор.';
+  $('shelter-survey-journal').textContent=`Исследовано укрытий: ${shelterSurvey.length}/3. Проведи по ${SURVEY_TIME} игровые секунды без выглядывания в шкафах подвала, чердака и двора, пока Хранитель не угрожает. Выход, выглядывание или опасность прерывают текущую попытку; укрытие не гарантирует безопасность. `+SHELTER_SITES.map(site=>`${site.name}: ${shelterSurvey.includes(site.floor)?'изучено':'ещё не изучено'}`).join(' · ')+(shelterSurvey.length===3?' · Награда: +4 секунды к пределу дыхания во всех укрытиях.':' · За все три: +4 секунды к пределу дыхания во всех укрытиях. Испытание без укрытий при входе нарушается.');
   $('guardian-study-journal').textContent=`Полевые заметки: ${guardianStudy.length}/3. Наблюдай Хранителя в луче фонаря около полутора игровых секунд в доме, хозяйственных постройках и дальних помещениях; это опасно и не показывает его сквозь стены. `+Object.entries(STUDY_REGIONS).map(([id,item])=>guardianStudy.includes(id)?`${item.title}: ${item.text}`:`${item.title}: наблюдение ещё не сделано.`).join(' ')+(guardianStudy.length===3?' Полный набор уменьшает восстановление детектора с 20 до 15 игровых секунд.':' После всех трёх наблюдений восстановление детектора сократится с 20 до 15 игровых секунд.');
   $('resource-journal').textContent=resourceSeed?`Перемешанные ресурсы: код ${resourceSeed}. Батарейка, камень и фотография поменялись местами внутри подвала, чердака и двора; сюжетные предметы и выходы не перемещаются. Раскладка сохраняется в слоте.`:'Обычная раскладка ресурсов. Для новой игры можно включить перемешивание с воспроизводимым кодом в меню.';
   $('aid-journal').textContent=`Полевая аптечка: успокаивающих ${medicalKit.calm}, стимулирующих ${medicalKit.stamina}; найдено ампул ${medicalKit.collected.length}/${MEDICAL_SUPPLIES.length}. ${keyLabel(bindings.aidCalm)} восстанавливает до ${AID_GAIN.calm}% рассудка, ${keyLabel(bindings.aidStamina)} — до ${AID_GAIN.stamina}% выносливости. Применение занимает ${AID_DURATION} игровых секунды: стой неподвижно вдали от Хранителя. После применения упаковка шумит ${AID_NOISE} секунд и требуется отдых ${AID_COOLDOWN} секунд. Движение и опасность прерывают применение без расхода.`;
@@ -2490,10 +2497,16 @@ function updatePlayer(dt) {
   setMeter('battery-fill',player.battery);
   setMeter('stamina-fill',player.stamina);
 
-  const hiding = tickHiding({hidden:player.hidden,breath:player.breath,cooldown:player.hideCooldown},dt,atticBreathDuration(attic));
+  const hiding = tickHiding({hidden:player.hidden,breath:player.breath,cooldown:player.hideCooldown},dt,maxHideBreath());
   player.breath=hiding.breath; player.hideCooldown=hiding.cooldown;
   if (hiding.exhausted) setHiding(false, true);
-  setMeter('hiding-fill',player.breath / atticBreathDuration(attic) * 100);
+  const surveyThreat=!!hideSearch||(monster.active&&monster.floor===player.floor&&(player.pos.distanceTo(monster.pos)<6||monster.mode==='hunt'||monster.mode==='search'));
+  const surveyStep=advanceShelterSurvey(shelterSurvey,shelterPartial,{floor:player.floor,hidden:player.hidden,peeking:player.peeking,unsafe:surveyThreat,dt});
+  shelterSurvey=surveyStep.state;shelterPartial=surveyStep.partial;
+  const surveyStatus=$('shelter-survey-status');surveyStatus.classList.toggle('hidden',!shelterPartial);
+  if(shelterPartial)surveyStatus.textContent=`ИССЛЕДОВАНИЕ УКРЫТИЯ: ${Math.ceil(SURVEY_TIME-shelterPartial.elapsed)} с · ${shelterSurvey.length}/3`;
+  if(surveyStep.event){showToast(`Укрытие изучено: ${SHELTER_SITES.find(site=>site.floor===surveyStep.event).name} (${shelterSurvey.length}/3).`,4500);if(shelterSurvey.length===3){milestone('shelterSurvey');showToast('Три укрытия изучены: предел дыхания увеличен на 4 секунды.',6000);}queueAutosave();}
+  setMeter('hiding-fill',player.breath / maxHideBreath() * 100);
 
   // подсказка взаимодействия
   const it = player.hidden ? null : nearestInteractable();
@@ -2717,6 +2730,7 @@ function updateMonster(dt) {
 if(import.meta.env.MODE==='browser-test') {
   window.__horrrorWalk=Object.freeze({
     garageModel:()=>Boolean(extras.garageCar.userData.sketchfab),
+    shelter:()=>({breath:player.breath,max:maxHideBreath(),survey:[...shelterSurvey]}),
     resources:()=>extras.pickups.filter(p=>RESOURCE_GROUPS.some(group=>group.includes(p.id))).map(p=>({id:p.id,floor:p.floor,x:p.pos.x,z:p.pos.z,taken:p.taken})),
     snapshot:()=>({x:player.pos.x,z:player.pos.z,floor:player.floor,yaw:player.yaw,seconds:stats.seconds,state,objective:$('objective-text').textContent,
       hidden:player.hidden,guardian:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,mode:monster.mode,grace:monster.graceTimer,visible:monster.floor===player.floor&&hasLOS(player.pos,monster.pos)}}),
