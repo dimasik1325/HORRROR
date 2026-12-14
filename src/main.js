@@ -529,9 +529,18 @@ function pauseForFocusLoss(){
 window.addEventListener('blur',pauseForFocusLoss);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseForFocusLoss();});
 
-let pointerLocked = false;
+let pointerLocked = false,lookRequestId=0;
+function requestLook(){
+  // Pointer lock can be denied (browser permissions, lost activation, or rate
+  // limiting). Never leave a running game with controls disabled or an
+  // unhandled promise rejection: pause and let the player retry explicitly.
+  const requestId=++lookRequestId;
+  const denied=()=>{if(requestId===lookRequestId&&state===GameState.PLAYING&&!pointerLocked){pauseGame();$('save-status').textContent='Не удалось захватить указатель. Нажми «Продолжить», чтобы попробовать снова.';}};
+  try { const result=canvas.requestPointerLock();if(result&&typeof result.catch==='function')result.catch(denied); }
+  catch { denied(); }
+}
 canvas.addEventListener('click', () => {
-  if (state === GameState.PLAYING && !pointerLocked) canvas.requestPointerLock();
+  if (state === GameState.PLAYING && !pointerLocked) requestLook();
 });
 document.addEventListener('pointerlockchange', () => {
   pointerLocked = document.pointerLockElement === canvas;
@@ -1216,7 +1225,7 @@ function startGame() {
   showOnly(null);
   show('hud');
   updateObjective(); updateTrackedGoal();
-  canvas.requestPointerLock();
+  requestLook();
   showToast('Найди синий ключ на кухне. M — план, J — дневник.', 6000);
 }
 
@@ -1238,7 +1247,7 @@ function resumeGame() {
   Object.keys(keys).forEach(k => { keys[k] = false; });
   state = GameState.PLAYING;
   hide('pause');
-  canvas.requestPointerLock();
+  requestLook();
 }
 
 function die(reason) {

@@ -16,7 +16,8 @@
     "test:walk": "node tests/browser/walkthrough.mjs",
     "test:hide-search": "node tests/browser/hide-search.mjs",
     "test:gas-mask": "node tests/browser/gas-mask.mjs",
-    "test:smoke-device": "node tests/browser/smoke-device.mjs"
+    "test:smoke-device": "node tests/browser/smoke-device.mjs",
+    "test:pointer-lock": "node tests/browser/pointer-lock.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"

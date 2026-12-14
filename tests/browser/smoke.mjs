@@ -284,6 +284,8 @@ try {
     snapshot.player.x=x; snapshot.player.z=z; Object.assign(snapshot.player,overrides);
     await page.evaluate(data=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(data)),snapshot);
     await page.locator('#btn-quit').click();
+    // Chromium can throttle rapid programmatic pointer-lock cycles on fast CI.
+    await page.waitForTimeout(1000);
     await page.locator('#btn-continue').click();
     await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   }
