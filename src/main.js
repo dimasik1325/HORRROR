@@ -1,4 +1,4 @@
-import { STUDY_SECONDS, STUDY_REGIONS, newGuardianStudy, advanceGuardianStudy } from './guardian-study.js';
+import { STUDY_SECONDS, STUDY_REGIONS, studyRegion, newGuardianStudy, advanceGuardianStudy } from './guardian-study.js';
 import { LISTEN_SECONDS, newListening, startListening, tickListening, oppositeDoorSides } from './door-listening.js';
 import { inFlood, stepFloodNoise, SPLASH_NOISE } from './flood-noise.js';
 import { QUARANTINE_CONSOLE, QUARANTINE_CONFIRM_SECONDS, quarantineMissing, useQuarantine, tickQuarantine } from './quarantine-ending.js';
@@ -59,7 +59,7 @@ import { WORK_LIGHT_NOISE, newWorkLights, toggleWorkLight, playerInWorkLight } f
 import { CLOCK_PARTS, CLOCK_RING, newClockDecoy, collectClockPart, craftClock, useClock, tickClock } from './clock-decoy.js';
 import { STASHES, STASH_CAPACITY, newStashes, transferStash } from './supply-stashes.js';
 import { GROUNDING_DURATION, GROUNDING_GAIN, newGrounding, startGrounding, tickGrounding } from './grounding.js';
-import { GuardianTracks, canObserveGuardian, TRACK_LIMIT } from './guardian-tracks.js';
+import { GuardianTracks, canObserveGuardian, TRACK_LIMIT, TRACK_RANGE } from './guardian-tracks.js';
 import { newWires, disarmWire, tripWire, WIRE_DURATION } from './tripwires.js';
 import { TUNNEL_NOTES, collectTunnelNote } from './tunnel-notes.js';
 import { NURSERY_NOTES, newNursery, readNurseryNote, unlockNursery, batteryCapacity } from './nursery.js';
@@ -2462,7 +2462,8 @@ if(import.meta.env.MODE==='browser-test') {
 }
 
 function updateGuardianStudy(dt){
-  const observed=canObserveGuardian({sameFloor:monster.floor===player.floor,active:monster.active,moving:true,hidden:player.hidden,peeking:player.peeking,flashlightOn:player.flashlightOn,battery:player.battery,visible:monster.active&&monster.floor===player.floor&&hasLOS(player.pos,monster.pos),player:player.pos,monster:monster.pos,yaw:player.yaw,pitch:player.pitch});
+  if(guardianStudy.includes(studyRegion(player.floor))){studyPartial=null;$('guardian-study-status').classList.add('hidden');return;}
+  const observed=canObserveGuardian({sameFloor:monster.floor===player.floor,active:monster.active,moving:true,hidden:player.hidden,peeking:player.peeking,flashlightOn:player.flashlightOn,battery:player.battery,visible:monster.active&&monster.floor===player.floor&&player.flashlightOn&&player.battery>0&&player.pos.distanceToSquared(monster.pos)<=TRACK_RANGE*TRACK_RANGE&&hasLOS(player.pos,monster.pos),player:player.pos,monster:monster.pos,yaw:player.yaw,pitch:player.pitch});
   const result=advanceGuardianStudy(guardianStudy,studyPartial,{floor:player.floor,observed,dt});guardianStudy=result.study;studyPartial=result.partial;
   const el=$('guardian-study-status');el.classList.toggle('hidden',!studyPartial);
   if(studyPartial){const label=`НАБЛЮДЕНИЕ: ${STUDY_REGIONS[studyPartial.region].title} · ${Math.ceil(STUDY_SECONDS-studyPartial.elapsed)} с`;if(el.textContent!==label)el.textContent=label;}
