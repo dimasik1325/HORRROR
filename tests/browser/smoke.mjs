@@ -276,6 +276,24 @@ try {
     await page.locator('#prompt').filter({hasText:label}).waitFor({timeout:15000});
     await page.keyboard.press('KeyE');
   }
+  // Listening uses real key input and a closed door. Releasing or pausing
+  // cancels; successful listening creates a validated, persistent cooldown.
+  await checkpointAt(0,-2,{yaw:0});
+  await page.locator('#prompt').filter({hasText:'Открыть / закрыть дверь'}).waitFor();
+  await page.keyboard.down('KeyL');await page.locator('#listen-status:not(.hidden)').filter({hasText:'держи'}).waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'прерви прислушивание'}).waitFor();
+  await page.keyboard.up('KeyL');await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#listen-status').waitFor({state:'hidden'});
+  await page.keyboard.down('KeyL');await page.locator('#listen-status:not(.hidden)').filter({hasText:'держи'}).waitFor();
+  await page.locator('#listen-status').filter({hasText:'отдых'}).waitFor({timeout:60000});await page.keyboard.up('KeyL');
+  await page.locator('#toast').filter({hasText:'Тишина не гарантирует безопасность'}).waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+  const listened=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.ok(listened.listening.cooldown>0&&listened.listening.cooldown<=20);
+  await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#listen-status:not(.hidden)').filter({hasText:'отдых'}).waitFor();
   // Journal quest board filters actual progress and transfers a selection to
   // the existing map without completing or mutating the quest itself.
   await page.keyboard.press('KeyJ');await page.locator('#journal:not(.hidden)').waitFor();
