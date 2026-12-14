@@ -40,7 +40,7 @@ try {
  await page.locator('#aid-status:not(.hidden)').filter({hasText:'1 спокойствие'}).waitFor();
  await page.keyboard.press('Digit1');await page.locator('#aid-status').filter({hasText:'используй неподвижно'}).waitFor();
  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
- await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'примени'}).waitFor();
+ await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'применение ампулы'}).waitFor();
  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
  await page.keyboard.down('KeyW');await page.locator('#toast').filter({hasText:'прервано'}).waitFor();await page.keyboard.up('KeyW');s=await save();
  assert.equal(s.medicalKit.calm,1);assert.equal(s.medicalKit.nextUse,0);
