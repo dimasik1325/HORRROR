@@ -917,6 +917,24 @@ try {
   assert.equal(caseDone.medicalCase.solved,true);assert.ok(caseDone.chronicle.some(e=>e.id==='medicalCase'));
   await page.keyboard.press('KeyJ');await page.locator('#medical-case-journal').filter({hasText:'История пациентки восстановлена'}).waitFor();
   await page.locator('#btn-journal-back').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  // A completed notebook survives loading and improves the assembled detector.
+  // Use a valid completed fixture, then restore the real quest checkpoint.
+  const studied=structuredClone(caseDone);
+  studied.guardianStudy=['house','grounds','depths'];studied.detector.remaining=0;studied.detector.cooldown=0;
+  studied.player.battery=100;studied.monster.active=false;
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),studied);
+  await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.keyboard.press('KeyJ');await page.locator('#guardian-study-journal').filter({hasText:'Полевые заметки: 3/3'}).waitFor();
+  await page.locator('#guardian-study-journal').filter({hasText:'с 20 до 15'}).waitFor();
+  await page.locator('#btn-journal-back').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.keyboard.press('KeyH');await page.locator('#detector-status').filter({hasText:'ДЕТЕКТОР ('}).waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+  const studiedSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.deepEqual(studiedSave.guardianStudy,['house','grounds','depths']);assert.ok(studiedSave.detector.cooldown>0&&studiedSave.detector.cooldown<=15);
+  await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),caseDone);
+  await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   // A separate, explicitly confirmed ending uses the archive, patient history,
   // sealed gas and both lift controls. Return to the saved game afterwards.
   await interactWith(0,1,'Осмотреть пульт карантина');
