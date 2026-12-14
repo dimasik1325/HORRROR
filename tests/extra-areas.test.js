@@ -295,3 +295,13 @@ test('clock parts and bench are reachable and do not mask other interactions',()
  const part=extras.clockObjects[0];extras.updateClockDecoy({parts:[part.id],crafted:false});assert.equal(part.group.visible,false);
  extras.updateClockDecoy({parts:[],crafted:true});assert.match(extras.clockObjects.at(-1).label,/собранный/);
 });
+
+test('personal stashes can be reached and never mask existing interactions',()=>{
+ const {world,extras}=makeWorld();assert.equal(extras.stashObjects.length,3);
+ for(const item of extras.stashObjects){
+  const portal=PORTALS.find(p=>p.to===item.floor),grid=new NavigationGrid(world.colliders,item.floor);
+  const reach=new Set(grid.search({x:portal.destX,z:portal.destZ},item.pos,true).cells),[x,z]=grid.toCell(item.pos);
+  assert.ok(reach.has(grid.id(x,z)),item.id);
+  for(const other of world.interactables.filter(i=>i!==item&&i.floor===item.floor))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+});

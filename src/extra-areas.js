@@ -6,6 +6,7 @@ import { SIGNAL_CLUES, SIGNAL_RELAYS, SIGNAL_RECEIVER, SIGNAL_SYMBOLS } from './
 import { DYNAMOS } from './dynamos.js';
 import { WORK_LIGHTS } from './work-lights.js';
 import { CLOCK_PARTS, CLOCK_BENCH } from './clock-decoy.js';
+import { STASHES } from './supply-stashes.js';
 import { MEMENTOS } from './mementos.js';
 import { SUPPLIES } from './supplies.js';
 import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
@@ -415,6 +416,13 @@ export function buildExtraAreas(scene, world) {
     world.interactables.push(item);return item;
   });
   function updateFlash(state){for(const item of flashObjects){if(item.kind==='flashPart'){item.taken=state.parts.includes(item.id);item.group.visible=!item.taken;}else item.label=state.crafted?'Осмотреть устройство вспышки':'Собрать защитную вспышку';}}
+  const stashObjects=STASHES.map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
+    const body=new THREE.Mesh(new THREE.BoxGeometry(.8,.5,.55),materials.timber);body.position.y=.25;group.add(body);
+    const band=new THREE.Mesh(new THREE.BoxGeometry(.82,.07,.57),materials.metal);band.position.y=.48;group.add(band);
+    const item={...spec,kind:'stash',label:'Открыть личный тайник',pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.1,group};
+    world.interactables.push(item);return item;
+  });
   // Objects belonging to the optional garage route have their own saved state.
   const partGeometries=[new THREE.CylinderGeometry(.08,.08,.35,10),new THREE.TorusGeometry(.12,.035,8,16),new THREE.BoxGeometry(.26,.34,.16)];
   const partMaterial=new THREE.MeshStandardMaterial({color:0xd3b071,emissive:0x5b3e1c,roughness:.65});
@@ -451,5 +459,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,garageCar,carReady};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
 }

@@ -42,6 +42,9 @@ import { SIGNAL_CLUES, SIGNAL_SYMBOLS, newSignalPuzzle, collectSignalClue, tuneS
 import { DYNAMO_NOISE_SECONDS, newDynamos, useDynamo } from './dynamos.js';
 import { WORK_LIGHT_NOISE, newWorkLights, toggleWorkLight, playerInWorkLight } from './work-lights.js';
 import { CLOCK_PARTS, CLOCK_RING, newClockDecoy, collectClockPart, craftClock, useClock, tickClock } from './clock-decoy.js';
+import { STASHES, STASH_CAPACITY, newStashes, transferStash } from './supply-stashes.js';
+import { GROUNDING_DURATION, GROUNDING_GAIN, newGrounding, startGrounding, tickGrounding } from './grounding.js';
+import { GuardianTracks, canObserveGuardian, TRACK_LIMIT } from './guardian-tracks.js';
 import { newWires, disarmWire, tripWire, WIRE_DURATION } from './tripwires.js';
 import { TUNNEL_NOTES, collectTunnelNote } from './tunnel-notes.js';
 import { NURSERY_NOTES, newNursery, readNurseryNote, unlockNursery, batteryCapacity } from './nursery.js';
@@ -106,6 +109,8 @@ let detector=newDetector();
 let dynamos=newDynamos();
 let workLights=newWorkLights(),areaLit=false;
 let clockDecoy=newClockDecoy(),activeClock=null;
+let stashes=newStashes(),currentStash=null;
+let grounding=newGrounding(),activeGrounding=null;
 let locket=newLocket();
 let playerNotes=newPlayerNotes();
 let signalPuzzle=newSignalPuzzle();
@@ -251,6 +256,21 @@ function triggerClockDecoy(){
   showToast(messages[result.event],5500);
 }
 
+// Fixed pool: no shadows, per-frame geometry creation, or live tracking behind walls.
+const guardianTracks=new GuardianTracks(),trackGeometry=new THREE.CircleGeometry(.12,10);
+const trackMeshes=Array.from({length:TRACK_LIMIT},()=>{
+  const material=new THREE.MeshBasicMaterial({color:0x7b4b38,transparent:true,opacity:.42,depthWrite:false,side:THREE.DoubleSide});
+  const group=new THREE.Group();
+  for(const x of [-.12,.12]){const mark=new THREE.Mesh(trackGeometry,material);mark.rotation.x=-Math.PI/2;mark.scale.set(.7,1.5,1);mark.position.set(x,.02,x<0?.1:-.1);group.add(mark);}
+  group.visible=false;scene.add(group);return {group,material};
+});
+function renderGuardianTracks(){
+  for(let i=0;i<trackMeshes.length;i++){
+    const {group,material}=trackMeshes[i],mark=guardianTracks.marks[i];
+    group.visible=!!mark&&settings.guardianTracks&&mark.floor===player.floor;
+    if(group.visible){group.position.set(mark.x,mark.floor*3.4,mark.z);group.rotation.y=mark.yaw;material.opacity=.42*Math.min(1,mark.remaining/4);}
+  }
+}
 // фонарь
 const flashlight = new THREE.SpotLight(0xfff2d0, 60, 26, 0.42, 0.45, 1.6);
 flashlight.castShadow = false;
@@ -307,6 +327,18 @@ function updateDetectorStatus(){
   else message=`ДЕТЕКТОР [${key}]: готов · заряд −${DETECTOR_COST}%`;
   if(el.textContent!==message)el.textContent=message;
 }
+function groundingContext(moving=false){return {hidden:player.hidden,flashlightOn:player.flashlightOn,moving,sanity:player.sanity,floor:player.floor,monsterActive:monster.active,sameFloor:monster.floor===player.floor,monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)};}
+function movementPressed(){return ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(key=>Boolean(keys[key]));}
+function updateGroundingStatus(){
+  const el=$('grounding-status');el.classList.toggle('hidden',!activeGrounding&&grounding.cooldown<=0);
+  const text=activeGrounding?`СПОКОЙСТВИЕ: стой с выключенным фонарём ещё ${Math.ceil(activeGrounding.remaining)} с`:`СПОКОЙСТВИЕ: отдых ${Math.ceil(grounding.cooldown)} с`;
+  if(el.textContent!==text)el.textContent=text;
+}
+function triggerGrounding(){
+  const result=startGrounding(grounding,activeGrounding,groundingContext(movementPressed()));grounding=result.state;activeGrounding=result.active;updateGroundingStatus();
+  const messages={active:'Упражнение уже идёт. Движение или включение фонаря его прервёт.',hidden:'В укрытии упражнение выполнять нельзя.',light:'Выключи фонарь перед упражнением.',moving:'Остановись перед упражнением.',cooldown:`Отдыхай ещё ${Math.ceil(grounding.cooldown)} с.`,calm:'Ты достаточно спокоен; упражнение доступно при рассудке 82% или ниже.',danger:'Сначала оторвись от Хранителя.',invalid:'Упражнение сейчас недоступно.',start:`Стой неподвижно с выключенным фонарём ${GROUNDING_DURATION} игровых секунд. Движение, фонарь и приближение Хранителя прервут упражнение.`};
+  showToast(messages[result.event],5500);
+}
 // ---------- ввод ----------
 const keys = {};
 let sprintLatched=false;
@@ -336,6 +368,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === bindings.chalk && state === GameState.PLAYING) togglePlayerChalk();
   if (e.code === bindings.chalkType && state === GameState.PLAYING) cyclePlayerChalk();
   if (e.code === bindings.clock && state === GameState.PLAYING) triggerClockDecoy();
+  if (e.code === bindings.grounding && state === GameState.PLAYING) triggerGrounding();
   if (e.code === bindings.crouch && state === GameState.PLAYING && !player.hidden) player.crouch = !player.crouch;
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -495,6 +528,12 @@ function tryInteract() {
       showToast('Генератор дал 35% заряда, но шум может привлечь Хранителя.',6000);
     } else showToast({spent:'Этот генератор разряжен.',full:'В фонаре достаточно заряда: генератор полезен при 65% или меньше.',busy:'Дождись, пока утихнет другой шум или упадёт камень.',invalid:'Генератор недоступен.'}[result.event],4500);
     return;
+  }
+  if(it.kind==='stash'){
+    if(monsterSaveDanger({monsterActive:monster.active,sameFloor:monster.floor===player.floor,monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})){
+      showToast('Сначала оторвись от Хранителя: сейчас пользоваться тайником опасно.',4500);return;
+    }
+    currentStash=it.id;$('stash-status').textContent='';state=GameState.PAUSED;document.exitPointerLock?.();audio.stopHeartbeat();renderStash();showOnly('stash-screen');return;
   }
   if(it.kind==='clockPart'){
     clockDecoy=collectClockPart(clockDecoy,it.id);extras.updateClockDecoy(clockDecoy);audio.pickup();queueAutosave();
@@ -818,7 +857,7 @@ function scare(type) {
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 function showOnly(id) {
-  ['menu', 'help', 'settings', 'journal', 'inventory-screen', 'map-screen', 'nursery-screen', 'credits', 'pause', 'death', 'win', 'ending-scene', 'ending-archive', 'loading'].forEach((x) => { if (x !== id) hide(x); });
+  ['menu', 'help', 'settings', 'journal', 'inventory-screen', 'map-screen', 'nursery-screen', 'stash-screen', 'credits', 'pause', 'death', 'win', 'ending-scene', 'ending-archive', 'loading'].forEach((x) => { if (x !== id) hide(x); });
   if (id) show(id);
 }
 
@@ -829,9 +868,12 @@ function cancelActiveBenchmark(reason){
 }
 function startGame() {
   cancelActiveBenchmark('Измерение отменено: начато другое прохождение.');
+  guardianTracks.clear();renderGuardianTracks();
   endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
   playerNotes=newPlayerNotes();signalPuzzle=newSignalPuzzle();extras.updateSignal(signalPuzzle);
+  grounding=newGrounding();activeGrounding=null;updateGroundingStatus();
+  stashes=newStashes();currentStash=null;
   clockDecoy=newClockDecoy();activeClock=null;extras.updateClockDecoy(clockDecoy);updateClockStatus();
   workLights=newWorkLights();areaLit=false;extras.updateWorkLights(workLights);$('work-light-status').classList.add('hidden');$('lamp-noise-status').classList.add('hidden');
   chalkMarks=newChalkMarks();
@@ -1034,12 +1076,12 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
 function attemptAutosave() {
-  if(!autosavePending || activeClock || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
+  if(!autosavePending || activeGrounding || activeClock || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
     radio:noiseField.has('radio','wire','dynamo','signal','lamp','clock'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
     monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) return;
   const slot=autosavePending; autosavePending=0; autosaveElapsed=0;
@@ -1054,6 +1096,7 @@ function saveCheckpoint() {
   if (state !== GameState.PAUSED) return;
   if (player.hidden) { $('save-status').textContent = 'Перед сохранением выйди из укрытия.'; return; }
   if (projectile) { $('save-status').textContent = 'Подожди, пока камень упадёт.'; return; }
+  if (activeGrounding) { $('save-status').textContent='Дождись окончания упражнения или прерви его движением.'; return; }
   if (activeClock || noiseField.has('clock')) { $('save-status').textContent = 'Подожди, пока будильник не закончит звонить, или забери его до звонка.'; return; }
   if (doorAttack) { $('save-status').textContent = 'Подожди, пока Хранитель закончит ломать баррикаду.'; return; }
   if (monster.stunTimer>0) { $('save-status').textContent = 'Подожди, пока ловушка перестанет действовать.'; return; }
@@ -1079,6 +1122,7 @@ function continueCheckpoint(saved) {
   if (!saved) { refreshContinueButton(); return; }
   startGame();
   const p=saved.player, m=saved.monster;
+  guardianTracks.clear();renderGuardianTracks();
   player.pos.set(p.x,0,p.z); player.floor=p.floor; player.yaw=p.yaw; player.pitch=p.pitch;
   player.stamina=p.stamina; player.sanity=p.sanity; player.battery=p.battery;
   player.flashlightOn=p.flashlightOn; player.crouch=p.crouch;
@@ -1094,6 +1138,8 @@ function continueCheckpoint(saved) {
   playerNotes=saved.playerNotes ?? newPlayerNotes();
   chalkMarks=saved.chalkMarks ?? newChalkMarks();
   signalPuzzle=saved.signalPuzzle ?? newSignalPuzzle();extras.updateSignal(signalPuzzle);
+  grounding=saved.grounding ?? newGrounding();activeGrounding=null;updateGroundingStatus();
+  stashes=saved.stashes ?? newStashes();currentStash=null;
   clockDecoy=saved.clockDecoy ?? newClockDecoy();activeClock=null;extras.updateClockDecoy(clockDecoy);updateClockStatus();
   workLights=saved.workLights ?? newWorkLights();areaLit=false;extras.updateWorkLights(workLights);$('work-light-status').classList.add('hidden');$('lamp-noise-status').classList.add('hidden');
   dynamos=saved.dynamos ?? newDynamos();extras.updateDynamos(dynamos);$('dynamo-status').classList.add('hidden');
@@ -1269,6 +1315,7 @@ function applySettings() {
   $('exposure-status').classList.toggle('hidden',!settings.exposureHints);
   $('antialias-status').textContent=settings.antialias===startupAntialias?'':'Изменение сглаживания применится после перезапуска игры. Перед выходом сохрани прогресс.';
   $('map-discovery').checked=Boolean(settings.mapFog);
+  if(!settings.guardianTracks){guardianTracks.clear();renderGuardianTracks();}
   if(!settings.soundCaptions) { $('sound-caption').classList.add('hidden');clearAmbientCaptions(); }
   if(settings.scareLevel==='off') $('event-scare').classList.add('hidden');
   for (const key of Object.keys(defaults)) {
@@ -1356,6 +1403,24 @@ function openInventory() {
 }
 $('btn-use-battery').addEventListener('click',()=>{ consumeBattery(); refreshInventory(); });
 $('btn-inventory-back').addEventListener('click',()=>{ hide('inventory-screen'); resumeGame(); });
+function renderStash(){
+  const spec=STASHES.find(s=>s.id===currentStash),stored=stashes[currentStash];if(!spec||!stored)return;
+  $('stash-location').textContent=spec.name+' · отдельный тайник';
+  $('stash-inventory').textContent=`При себе: батарейки ${batteries}/${batteryCapacity(nursery)} · камни ${distractions}/${MAX_DISTRACTIONS}`;
+  $('stash-content').textContent=`В тайнике: батарейки ${stored.batteries}/${STASH_CAPACITY.batteries} · камни ${stored.stones}/${STASH_CAPACITY.stones}`;
+}
+function changeStash(resource,direction){
+  if(!currentStash || state!==GameState.PAUSED || $('stash-screen').classList.contains('hidden'))return;
+  const carried=resource==='batteries'?batteries:distractions,capacity=resource==='batteries'?batteryCapacity(nursery):MAX_DISTRACTIONS;
+  const result=transferStash(stashes,currentStash,resource,direction,carried,capacity);
+  stashes=result.stashes;if(resource==='batteries')batteries=result.carried;else distractions=result.carried;
+  $('battery-count').textContent=String(batteries);$('distraction-count').textContent=String(distractions);
+  if(result.event==='deposit'||result.event==='withdraw')queueAutosave();
+  $('stash-status').textContent={deposit:'Вещь положена в этот тайник.',withdraw:'Вещь взята из тайника.','empty-player':'При себе нет этой вещи.','full-stash':'В тайнике больше нет места для этого типа.','empty-stash':'В тайнике нет этой вещи.','full-player':'В инвентаре нет места.',invalid:'Действие недоступно.'}[result.event];renderStash();
+}
+for(const [id,type,direction] of [['stash-put-battery','batteries','deposit'],['stash-take-battery','batteries','withdraw'],['stash-put-stone','stones','deposit'],['stash-take-stone','stones','withdraw']])$(id).addEventListener('click',()=>changeStash(type,direction));
+$('stash-close').addEventListener('click',()=>{currentStash=null;hide('stash-screen');resumeGame();});
+
 for(let i=1;i<=3;i++) for(let n=0;n<=9;n++){const option=document.createElement('option');option.value=String(n);option.textContent=String(n);$('nursery-digit-'+i).appendChild(option);}
 $('btn-nursery-close').addEventListener('click',()=>{hide('nursery-screen');resumeGame();});
 $('btn-nursery-unlock').addEventListener('click',()=>{
@@ -1411,6 +1476,8 @@ function openJournal() {
   $('barricade-journal').textContent=`Доски: ${barricades.boards} / ${MAX_BOARDS}. Баррикад на дверях: ${barricades.doors.length}. Доски можно найти в подвале, на чердаке и во дворе. У закрытой обычной двери используй ${keyLabel(bindings.barricade)}.`;
   $('signal-journal').textContent=(signalPuzzle.solved?'Сигнал восстановлен: восстановление выносливости +15%. ':`Фрагменты сигнала: ${signalPuzzle.clues.length}/3. Найди их в подвале, на чердаке и во дворе; настрой реле в подвале, на чердаке и во дворе; затем проверь приёмник в подвале. Ошибка вызовет шум. Реле: ${signalPuzzle.relays.map((n,i)=>`${i+1}: ${SIGNAL_SYMBOLS[n]}`).join(', ')}. `)+SIGNAL_CLUES.filter(c=>signalPuzzle.clues.includes(c.id)).map(c=>c.text).join(' ');
   $('locket-journal').textContent=(locket.assembled?'Медальон восстановлен. Потеря рассудка снижена на 25%; Хранитель видит и слышит тебя как прежде. ':`Найдено частей ${locket.pieces.length}/2. Восстановить медальон можно на садовом столике во дворе. `)+LOCKET_PIECES.filter(p=>locket.pieces.includes(p.id)).map(p=>`${p.name}: ${p.text}`).join(' ');
+  $('grounding-journal').textContent=`${keyLabel(bindings.grounding)} — с выключенным фонарём и неподвижно в течение ${GROUNDING_DURATION} игровых секунд восстановить ${GROUNDING_GAIN}% рассудка. Доступно при 82% и ниже; движение, фонарь или приближение Хранителя прерывают упражнение. Затем отдых 90 игровых секунд. Пауза останавливает время.`;
+  $('stash-journal').textContent=STASHES.map(spec=>`${spec.name}: батареек ${stashes[spec.id].batteries}, камней ${stashes[spec.id].stones}`).join(' · ')+'. Тайники раздельные. Изменения сохраняются вместе с игрой.';
   $('clock-journal').textContent=clockDecoy.crafted?`Механический будильник собран. ${keyLabel(bindings.clock)} — поставить: звонок начнётся через 5 игровых секунд и продлится 12. Забрать до звонка можно рядом той же клавишей; после звонка требуется подготовка. Не прерывает погоню.`:`Будильник: деталей ${clockDecoy.parts.length}/3. Осталось найти: ${CLOCK_PARTS.filter(p=>!clockDecoy.parts.includes(p.id)).map(p=>p.name).join(', ')}. Сборка в подвале.`;
   $('work-light-journal').textContent=`Рабочие лампы: включено ${workLights.length}/3. После восстановления питания их можно переключать в подвале, на чердаке и во дворе. В зоне света темнота не снижает рассудок, но Хранитель лучше видит игрока; щелчок реле слышен четыре игровых секунды.`;
   $('dynamo-journal').textContent=`Ручные генераторы: использовано ${dynamos.length}/3. Дают 35% заряда, но шум привлекает Хранителя. Ищи в подвале, на чердаке и во дворе.`;
@@ -1611,6 +1678,12 @@ const frameLightDirection=new THREE.Vector3(), frameMonsterTarget=new THREE.Vect
 // ---------- обновление игрока ----------
 function updatePlayer(dt) {
   stats.seconds+=dt; visitArea(player.floor);
+  if(activeGrounding || grounding.cooldown>0){
+    const result=tickGrounding(grounding,activeGrounding,dt,groundingContext(movementPressed()));
+    grounding=result.state;activeGrounding=result.active;player.sanity=result.sanity;updateGroundingStatus();
+    if(result.event==='cancel')showToast('Упражнение прервано; рассудок не восстановлен.',3500);
+    if(result.event==='complete'){showToast('Ты собрался с мыслями: рассудок +18%. Дальше нужен отдых.',4500);queueAutosave();}
+  }
   const timedSave=tickAutosaveInterval(autosaveElapsed,dt,settings.autosaveInterval,!!autosavePending);
   autosaveElapsed=timedSave.elapsed; if(timedSave.due) queueAutosave();
   if(detector.remaining>0||detector.cooldown>0) detector=tickDetector(detector,dt);
@@ -1928,6 +2001,10 @@ function updateMonster(dt) {
       world.monster.rotation.y = Math.atan2(direction.x, direction.z);
     }
   }
+  if(monsterMoved && settings.guardianTracks){
+    const observed=canObserveGuardian({sameFloor:monster.floor===player.floor,active:monster.active,moving:true,hidden:player.hidden,peeking:player.peeking,flashlightOn:player.flashlightOn,battery:player.battery,visible:hasLOS(monster.pos,player.pos),player:player.pos,monster:monster.pos,yaw:player.yaw,pitch:player.pitch});
+    guardianTracks.sample({observed,floor:monster.floor,x:monster.pos.x,z:monster.pos.z,yaw:world.monster.rotation.y});
+  }
   if(monsterMoved) {
     monster.stepTimer=(monster.stepTimer || 0)-dt;
     if(monster.stepTimer<=0) {
@@ -2002,7 +2079,7 @@ function loop(now = performance.now()) {
   if (state === GameState.PLAYING) {
     updatePlayer(dt);
     if (state === GameState.PLAYING) updateMonster(dt);
-    if (state === GameState.PLAYING) attemptAutosave();
+    if (state === GameState.PLAYING) {guardianTracks.tick(dt);renderGuardianTracks();attemptAutosave();}
   } else if (state === GameState.ENDING && endingScene) {
     const frame=endingFrame(endingScene.ending,(now-endingScene.start)/1000);applyEndingFrame(frame);
     if(frame.done)finishEnding();

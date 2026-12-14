@@ -45,6 +45,8 @@ try {
   await page.locator('#setting-hudTextScale').selectOption('1.5');
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-settings')).hudTextScale),1.5);
   assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('#prompt')).fontSize),'19.5px');
+  await page.locator('#setting-guardianTracks').uncheck();await page.locator('#setting-guardianTracks').check();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-settings')).guardianTracks),true);
   await page.locator('#setting-soundCaptions').check();
   await page.locator('#setting-exposureHints').check();
   await page.locator('#setting-toggleSprint').check();
@@ -123,6 +125,31 @@ try {
   const beforeDangerSave=await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1'));
   await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'Хранитель слишком близко'}).waitFor();
   assert.equal(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')),beforeDangerSave);
+  await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),saved);
+  await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  // A real grounding session may be canceled, cannot be saved mid-action,
+  // and writes its cooldown with the checkpoint after it finishes.
+  const restFixture=structuredClone(saved);restFixture.player.sanity=50;restFixture.player.flashlightOn=false;
+  restFixture.monster.active=false;restFixture.awakenTimer=90;
+  await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),restFixture);
+  await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.keyboard.press('KeyN');await page.locator('#grounding-status:not(.hidden)').filter({hasText:'стой'}).waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'окончания упражнения'}).waitFor();
+  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.keyboard.down('KeyW');await page.locator('#toast').filter({hasText:'Упражнение прервано'}).waitFor();await page.keyboard.up('KeyW');
+  await page.keyboard.press('KeyN');await page.locator('#grounding-status').filter({hasText:'отдых'}).waitFor({timeout:90000});
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+  const rested=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.ok(rested.player.sanity>60);assert.ok(rested.grounding.cooldown>80);
+  await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#grounding-status').filter({hasText:'отдых'}).waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
   await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),saved);
   await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();
   await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
@@ -247,6 +274,16 @@ try {
   // Visit the new optional spaces using their actual transition interactions.
   await interactWith(3.6,2.1,'Спуститься в подвал');
   await page.locator('#pages-count').filter({hasText:'Подвал и мастерская'}).waitFor();
+  await interactWith(9,5,'Открыть личный тайник');
+  await page.locator('#stash-screen:not(.hidden)').waitFor();await page.locator('#stash-put-stone').click();
+  await page.locator('#stash-content').filter({hasText:'камни 1/6'}).waitFor();
+  await page.locator('#stash-close').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await interactWith(9,5,'Открыть личный тайник');
+  const stashSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.equal(stashSave.stashes['stash-basement'].stones,1);assert.equal(stashSave.distractions,1);
+  await page.locator('#stash-content').filter({hasText:'камни 1/6'}).waitFor();
+  await page.locator('#stash-take-stone').click();await page.locator('#stash-inventory').filter({hasText:'камни 2/3'}).waitFor();
+  await page.locator('#stash-close').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   await interactWith(-2,-14,'Взять деталь будильника: Пружина');
   await interactWith(-4,-8,'Включить рабочую лампу');
   await page.locator('#toast').filter({hasText:'Рабочие лампы требуют питания'}).waitFor();

@@ -228,3 +228,14 @@ test('chronicle round-trips and legacy saves load; malformed events reject the c
  d.chronicle.push({id:'blueKey',time:23,floor:0});assert.equal(parse(d),null);
  d.chronicle=[{id:'<script>',time:1,floor:0}];assert.equal(parse(d),null);
 });
+
+test('stash state is validated and old saves remain compatible',async()=>{
+ const {newStashes}=await import('../src/supply-stashes.js');const d=sample();assert.ok(parse(d));
+ d.stashes=newStashes();d.stashes['stash-basement'].stones=2;assert.deepEqual(parse(d),d);
+ d.stashes['stash-basement'].stones=999;assert.equal(parse(d),null);
+});
+
+test('grounding cooldown round-trips and old checkpoints remain valid',()=>{
+ const d=sample();assert.ok(parse(d));d.grounding={cooldown:89.5};assert.deepEqual(parse(d),d);
+ d.grounding={cooldown:91};assert.equal(parse(d),null);d.grounding={cooldown:-1};assert.equal(parse(d),null);
+});

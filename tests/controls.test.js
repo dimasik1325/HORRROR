@@ -56,3 +56,8 @@ test('clock binding migrates old settings when its default is already taken',()=
  const {clock,...old}=DEFAULT_BINDINGS;old.map='KeyU';
  const migrated=normalizeBindings(old);assert.equal(migrated.map,'KeyU');assert.notEqual(migrated.clock,'KeyU');assert.ok(validBindings(migrated));
 });
+
+test('grounding key migrates a previous mapping without overwriting KeyN',()=>{
+ const {grounding,...previous}=DEFAULT_BINDINGS;previous.map='KeyN';
+ const migrated=normalizeBindings(previous);assert.equal(migrated.map,'KeyN');assert.notEqual(migrated.grounding,'KeyN');assert.ok(validBindings(migrated));
+});
