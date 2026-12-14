@@ -277,6 +277,16 @@ export class HorrorAudio {
     osc.connect(gain); gain.connect(this.effectsGain); osc.start(t); osc.stop(t+.55);
   }
 
+  // A short filtered breath, local to the player; uses the shared noise buffer.
+  cough() {
+    if(!this.ctx || !this.effectsGain)return;
+    const t=this.ctx.currentTime, source=this.ctx.createBufferSource();source.buffer=this._noiseBuffer(.35);
+    const filter=this.ctx.createBiquadFilter();filter.type='bandpass';filter.frequency.value=620;filter.Q.value=.7;
+    const gain=this.ctx.createGain();gain.gain.setValueAtTime(.0001,t);
+    gain.gain.exponentialRampToValueAtTime(.10,t+.03);gain.gain.exponentialRampToValueAtTime(.0001,t+.32);
+    source.connect(filter);filter.connect(gain);gain.connect(this.effectsGain);source.start(t);source.stop(t+.35);
+  }
+
   tunnelDrip() {
     if(!this.ctx) return;
     const t=this.ctx.currentTime,osc=this.ctx.createOscillator(),gain=this.ctx.createGain();

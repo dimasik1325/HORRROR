@@ -1,4 +1,4 @@
-import { CLINIC_NOTES, CLINIC_SYMBOLS, GAS_DRAIN, newClinic, readClinicNote, closeClinicValve, tuneClinicDial, openClinicArchive, clinicGasAt, clinicHearingRange } from './clinic.js';
+import { CLINIC_NOTES, CLINIC_SYMBOLS, GAS_DRAIN, GAS_COUGH_NOISE, advanceGasExposure, newClinic, readClinicNote, closeClinicValve, tuneClinicDial, openClinicArchive, clinicGasAt, clinicHearingRange } from './clinic.js';
 import { hasLineOfSight } from './line-of-sight.js';
 // HORRROR — Дом на холме. Хоррор от первого лица.
 // Управление: WASD + мышь, Shift — бег, C — красться, F — фонарь, E — действие, Esc — пауза.
@@ -116,7 +116,7 @@ let clockDecoy=newClockDecoy(),activeClock=null;
 let stashes=newStashes(),currentStash=null;
 let wedges=newWedges(),motionAlarms=newMotionAlarms();
 let recharger=newRecharger(),activeRecharge=null;
-let clinic=newClinic();
+let clinic=newClinic(),gasExposure=0;
 let grounding=newGrounding(),activeGrounding=null;
 let locket=newLocket();
 let playerNotes=newPlayerNotes();
@@ -912,6 +912,7 @@ function environmentSound(kind,source){
   if(sound?.gain>0)showAmbientCaption(kind,sound.text);
   return sound;
 }
+function isPlayerInClinicGas(){return clinicGasAt(clinic,{floor:player.floor,position:player.pos,visible:hasLOS});}
 function updateObjective() {
   let objective;
   if (!inventory.has('blueKey')) objective = '1. Найди синий ключ на кухонном столе.';
@@ -953,7 +954,7 @@ function startGame() {
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
   playerNotes=newPlayerNotes();signalPuzzle=newSignalPuzzle();extras.updateSignal(signalPuzzle);
   grounding=newGrounding();activeGrounding=null;updateGroundingStatus();
-  clinic=newClinic();extras.updateClinic(clinic);
+  clinic=newClinic();gasExposure=0;extras.updateClinic(clinic);
   recharger=newRecharger();activeRecharge=null;updateRechargerStatus();
   motionAlarms=newMotionAlarms();updateMotionAlarms();wedges=newWedges();updateWedges();
   stashes=newStashes();currentStash=null;
@@ -1165,7 +1166,7 @@ function createCheckpoint() {
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
 function attemptAutosave() {
   if(!autosavePending || activeRecharge || activeGrounding || activeClock || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
-    radio:noiseField.has('radio','wire','dynamo','signal','lamp','clock','charger'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
+    radio:isPlayerInClinicGas() || noiseField.has('gas','radio','wire','dynamo','signal','lamp','clock','charger'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
     monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) return;
   const slot=autosavePending; autosavePending=0; autosaveElapsed=0;
   try {
@@ -1179,6 +1180,7 @@ function saveCheckpoint() {
   if (state !== GameState.PAUSED) return;
   if (player.hidden) { $('save-status').textContent = 'Перед сохранением выйди из укрытия.'; return; }
   if (projectile) { $('save-status').textContent = 'Подожди, пока камень упадёт.'; return; }
+  if (isPlayerInClinicGas() || noiseField.has('gas')) { $('save-status').textContent='Сначала отойди от утечки и дождись, пока затихнет кашель.'; return; }
   if (activeRecharge || noiseField.has('charger')) { $('save-status').textContent='Дождись окончания зарядки и шума зарядной станции.'; return; }
   if (activeGrounding) { $('save-status').textContent='Дождись окончания упражнения или прерви его движением.'; return; }
   if (activeClock || noiseField.has('clock')) { $('save-status').textContent = 'Подожди, пока будильник не закончит звонить, или забери его до звонка.'; return; }
@@ -1247,7 +1249,7 @@ function continueCheckpoint(saved) {
   doorUnlocked=inventory.has('exitKey');
   awakenTimer=saved.awakenTimer; upperTimer=saved.upperTimer;
   triggeredScares.clear(); saved.scared.forEach(type=>triggeredScares.add(type));
-  clinic=saved.clinic ?? newClinic();extras.updateClinic(clinic);
+  clinic=saved.clinic ?? newClinic();gasExposure=0;extras.updateClinic(clinic);
   recharger=saved.recharger ?? newRecharger();activeRecharge=null;updateRechargerStatus();
   motionAlarms=saved.motionAlarms ?? newMotionAlarms();updateMotionAlarms();
   wedges=saved.wedges ?? newWedges();updateWedges();
@@ -1819,6 +1821,7 @@ function updatePlayer(dt) {
     if(step.event==='ready'){if(player.floor===RECHARGER.floor)showToast('Зарядная станция закончила работу. Батарейку можно забрать в подвале.',5000);queueAutosave();}
     updateRechargerStatus();
   }
+  $('clinic-cough-status').classList.toggle('hidden',!noiseField.onFloor('gas',player.floor));
   $('alarm-status').classList.toggle('hidden',!noiseField.onFloor('wire',player.floor));
   $('lamp-noise-status').classList.toggle('hidden',!noiseField.onFloor('lamp',player.floor));
   const dynamoNoise=noiseField.onFloor('dynamo',player.floor),signalNoise=noiseField.onFloor('signal',player.floor);
@@ -1914,9 +1917,14 @@ function updatePlayer(dt) {
   // рассудок
   const distToMonster = player.floor === monster.floor ? player.pos.distanceTo(monster.pos) : Infinity;
   let drain = darknessSanityDrain({flashlightOn:player.flashlightOn,battery:player.battery,areaLit});
-  const inGas=clinicGasAt(clinic,{floor:player.floor,position:player.pos,visible:hasLOS});
+  const inGas=isPlayerInClinicGas();
   $('clinic-gas-status').classList.toggle('hidden',!inGas);
   if(inGas)drain+=GAS_DRAIN;
+  const gasStep=advanceGasExposure(gasExposure,inGas,dt);gasExposure=gasStep.elapsed;
+  if(gasStep.cough){
+    noiseField.add({kind:'gas',floor:player.floor,x:player.pos.x,z:player.pos.z,life:GAS_COUGH_NOISE});
+    monster.pathTimer=0;audio.cough();showToast('Кашель может привлечь Хранителя. Отойди от газа или перекрой вентиль.',4500);
+  }
   if (monster.active && distToMonster < 6) drain += (6 - distToMonster) * 1.6;
   if (monster.active && distToMonster < 14 && hasLOS(player.pos, monster.pos)) drain += 1.4;
   if (drain > 0) player.sanity = Math.max(15, player.sanity - locketSanityDrain(drain,locket) * dt);

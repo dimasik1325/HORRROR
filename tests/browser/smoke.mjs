@@ -761,8 +761,13 @@ try {
   await interactWith(8,5,'Войти в забытую лечебницу');
   await page.locator('#pages-count').filter({hasText:'Забытая лечебница'}).waitFor();
   await checkpointAt(6,3);await page.locator('#clinic-gas-status:not(.hidden)').waitFor();
+  await page.locator('#clinic-cough-status:not(.hidden)').waitFor({timeout:60000});
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'отойди от утечки'}).waitFor();
+  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   await page.locator('#prompt').filter({hasText:'Перекрыть вентиль приёмной'}).waitFor();await page.keyboard.press('KeyE');
   await page.locator('#clinic-gas-status').waitFor({state:'hidden'});
+  await page.locator('#clinic-cough-status').waitFor({state:'hidden',timeout:60000});
   await interactWith(-7,3,'Прочитать запись приёмной');
   await interactWith(-6,-4,'Перекрыть вентиль палаты');
   await interactWith(7,-4,'Прочитать запись палаты');

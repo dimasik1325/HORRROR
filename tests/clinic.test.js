@@ -18,3 +18,11 @@ test('invalid and forged progress is rejected without mutating existing state',(
  const s=newClinic();assert.equal(readClinicNote(s,'unknown'),s);assert.equal(closeClinicValve(s,'unknown'),s);assert.equal(tuneClinicDial(s,4),s);
  for(const bad of [null,{...s,solved:true},{...s,notes:['clinic-note-1','clinic-note-1']},{...s,closed:['no']},{...s,dials:[0,0,4]},{...s,extra:1}])assert.equal(validClinic(bad),false);
 });
+
+test('gas exposure warns before coughing, resets outside and never advances on invalid time',async()=>{
+ const {advanceGasExposure,GAS_COUGH_DELAY}=await import('../src/clinic.js');
+ assert.deepEqual(advanceGasExposure(0,true,2),{elapsed:2,cough:false});
+ assert.deepEqual(advanceGasExposure(2,true,GAS_COUGH_DELAY-2),{elapsed:0,cough:true});
+ assert.deepEqual(advanceGasExposure(3,false,10),{elapsed:0,cough:false});
+ assert.deepEqual(advanceGasExposure(1,true,NaN),{elapsed:1,cough:false});
+});
