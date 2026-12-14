@@ -1,7 +1,7 @@
-export const FLOOR_COUNT=6;
+export const FLOOR_COUNT=7;
 export const newMapPins=()=>Array(FLOOR_COUNT).fill(null);
 export function validMapPins(pins){
- return Array.isArray(pins) && (pins.length===FLOOR_COUNT||pins.length===FLOOR_COUNT-1) && pins.every(p=>p===null ||
+ return Array.isArray(pins) && (pins.length>=5&&pins.length<=FLOOR_COUNT) && pins.every(p=>p===null ||
   (typeof p==='object'&&!Array.isArray(p)&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&p.x>=-10.5&&p.x<=10.5&&p.z>=-15.5&&p.z<=7.5));
 }
 export function normalizeMapPins(pins){return validMapPins(pins)?[...pins,...Array(FLOOR_COUNT-pins.length).fill(null)]:newMapPins();}

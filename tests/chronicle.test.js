@@ -5,7 +5,7 @@ test('milestones are unique, bounded to known kinds, ordered by active playtime 
  let events=newChronicle();events=recordMilestone(events,'blueKey',61.9,0);events=recordMilestone(events,'floor2',65,2);events=recordMilestone(events,'clock',70,2);
  assert.ok(validChronicle(events));assert.equal(chronicleText(events[0]),'0:01:01 · Нашёл синий ключ');
  assert.equal(recordMilestone(events,'blueKey',100,0),events);assert.equal(recordMilestone(events,'not-real',100,0),events);
- assert.equal(recordMilestone(events,'power',NaN,0),events);assert.equal(recordMilestone(events,'power',100,6),events);
+ assert.equal(recordMilestone(events,'power',NaN,0),events);assert.equal(recordMilestone(events,'power',100,7),events);
  assert.deepEqual(filterChronicle(events).map(e=>e.id),['clock','floor2','blueKey']);
  assert.deepEqual(filterChronicle(events,'places').map(e=>e.id),['floor2']);
  assert.deepEqual(filterChronicle(events,'quests').map(e=>e.id),['clock']);

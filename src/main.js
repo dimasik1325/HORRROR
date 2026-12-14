@@ -1,3 +1,4 @@
+import { CLINIC_NOTES, CLINIC_SYMBOLS, GAS_DRAIN, newClinic, readClinicNote, closeClinicValve, tuneClinicDial, openClinicArchive, clinicGasAt, clinicHearingRange } from './clinic.js';
 import { hasLineOfSight } from './line-of-sight.js';
 // HORRROR — Дом на холме. Хоррор от первого лица.
 // Управление: WASD + мышь, Shift — бег, C — красться, F — фонарь, E — действие, Esc — пауза.
@@ -37,7 +38,7 @@ import { encodeTransfer, decodeTransfer, TRANSFER_MAX_BYTES } from './save-trans
 import { DEFAULT_BINDINGS, ACTION_LABELS, ALLOWED_CODES, normalizeBindings, bindAction, keyLabel } from './controls.js';
 import { DETECTOR_PARTS, DETECTOR_COST, newDetector, collectDetectorPart, assembleDetector, activateDetector, tickDetector, detectorReading } from './detector.js';
 import { LOCKET_PIECES, newLocket, collectLocketPiece, assembleLocket, locketSanityDrain } from './locket.js';
-import { newPlayerNotes, setPlayerNote, NOTE_LIMIT } from './player-notes.js';
+import { newPlayerNotes, normalizePlayerNotes, setPlayerNote, NOTE_LIMIT } from './player-notes.js';
 import { SIGNAL_CLUES, SIGNAL_SYMBOLS, newSignalPuzzle, collectSignalClue, tuneSignalRelay, checkSignalPuzzle, signalStaminaRecovery } from './signal-puzzle.js';
 import { DYNAMO_NOISE_SECONDS, newDynamos, useDynamo } from './dynamos.js';
 import { WORK_LIGHT_NOISE, newWorkLights, toggleWorkLight, playerInWorkLight } from './work-lights.js';
@@ -115,6 +116,7 @@ let clockDecoy=newClockDecoy(),activeClock=null;
 let stashes=newStashes(),currentStash=null;
 let wedges=newWedges(),motionAlarms=newMotionAlarms();
 let recharger=newRecharger(),activeRecharge=null;
+let clinic=newClinic();
 let grounding=newGrounding(),activeGrounding=null;
 let locket=newLocket();
 let playerNotes=newPlayerNotes();
@@ -757,6 +759,25 @@ function tryInteract() {
     if(result.event==='reward') { milestone('workshop');audio.pickup(); queueAutosave(); } else audio.doorCreak();
     showToast(messages[result.event],5500); return;
   }
+  if(it.kind==='clinicNote'){
+    clinic=readClinicNote(clinic,it.id);extras.updateClinic(clinic);audio.pickup();queueAutosave();
+    showToast(`${it.text} Записано в дневник.`,9000);return;
+  }
+  if(it.kind==='clinicValve'){
+    const before=clinic.closed.length;clinic=closeClinicValve(clinic,it.id);extras.updateClinic(clinic);
+    if(clinic.closed.length>before){audio.doorCreak();queueAutosave();showToast(`Вентиль перекрыт. Утечек устранено: ${clinic.closed.length}/3.`,5000);}
+    else showToast('Этот вентиль уже перекрыт.');return;
+  }
+  if(it.kind==='clinicDial'){
+    if(clinic.solved){showToast('Архив открыт, диски больше не нужны.');return;}
+    clinic=tuneClinicDial(clinic,it.index);extras.updateClinic(clinic);audio.creak();queueAutosave();
+    showToast(`Диск ${it.index+1}: ${CLINIC_SYMBOLS[clinic.dials[it.index]]}. Подсказки — в найденных записях.`,4500);return;
+  }
+  if(it.kind==='clinicArchive'){
+    const result=openClinicArchive(clinic);clinic=result.state;extras.updateClinic(clinic);
+    if(result.event==='opened'){milestone('clinic');audio.pickup();queueAutosave();}
+    showToast({gas:'Сначала перекрой три видимые утечки газа в палатах.',notes:'Найди три врачебные записи: подсказки к дискам сохранены в дневнике.',wrong:'Диски настроены неверно. Перечитай записи.',opened:'Архив открыт: отец защищал семью, а не Хранителя. Его заметки помогают двигаться тише: дальность слышимости бега снижена на 20%.',solved:'Архив открыт. История и действие находки записаны в дневнике.'}[result.event],8000);return;
+  }
   if (it.kind === 'memory') {
     seenMemories.add(it.id); extras.markMemories(seenMemories);
     showToast(`${it.spec.title}: ${it.spec.text} (${seenMemories.size}/${MEMENTOS.length})`,6500); return;
@@ -932,6 +953,7 @@ function startGame() {
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
   playerNotes=newPlayerNotes();signalPuzzle=newSignalPuzzle();extras.updateSignal(signalPuzzle);
   grounding=newGrounding();activeGrounding=null;updateGroundingStatus();
+  clinic=newClinic();extras.updateClinic(clinic);
   recharger=newRecharger();activeRecharge=null;updateRechargerStatus();
   motionAlarms=newMotionAlarms();updateMotionAlarms();wedges=newWedges();updateWedges();
   stashes=newStashes();currentStash=null;
@@ -1137,7 +1159,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, clinic, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -1197,7 +1219,7 @@ function continueCheckpoint(saved) {
   flashDevice=saved.flashDevice ?? newFlashDevice(); updateFlashDevice();
   detector=saved.detector ?? newDetector();extras.updateDetector(detector);updateDetectorStatus();
   locket=saved.locket ?? newLocket();extras.updateLocket(locket);
-  playerNotes=saved.playerNotes ?? newPlayerNotes();
+  playerNotes=normalizePlayerNotes(saved.playerNotes);
   chalkMarks=saved.chalkMarks ?? newChalkMarks();
   signalPuzzle=saved.signalPuzzle ?? newSignalPuzzle();extras.updateSignal(signalPuzzle);
   grounding=saved.grounding ?? newGrounding();activeGrounding=null;updateGroundingStatus();
@@ -1225,6 +1247,7 @@ function continueCheckpoint(saved) {
   doorUnlocked=inventory.has('exitKey');
   awakenTimer=saved.awakenTimer; upperTimer=saved.upperTimer;
   triggeredScares.clear(); saved.scared.forEach(type=>triggeredScares.add(type));
+  clinic=saved.clinic ?? newClinic();extras.updateClinic(clinic);
   recharger=saved.recharger ?? newRecharger();activeRecharge=null;updateRechargerStatus();
   motionAlarms=saved.motionAlarms ?? newMotionAlarms();updateMotionAlarms();
   wedges=saved.wedges ?? newWedges();updateWedges();
@@ -1539,6 +1562,9 @@ function openJournal() {
   $('nursery-journal').textContent=nursery.opened?'Сундук детской открыт. Можно нести четыре батарейки.':`Детская игра: найдено записок ${nursery.notes.length}/3. `+NURSERY_NOTES.map(n=>nursery.notes.includes(n.id)?`Записка ${n.order}: ${n.text}`:`Записка ${n.order} ещё не найдена (${n.area}).`).join(' ');
   $('detector-journal').textContent=detector.built?`Детектор собран. ${keyLabel(bindings.detector)} — сигнал на 6 секунд за ${DETECTOR_COST}% заряда, затем восстановление 20 секунд.`:`Детектор: деталей ${detector.parts.length}/2. Осталось найти: ${DETECTOR_PARTS.filter(p=>!detector.parts.includes(p.id)).map(p=>p.name).join(', ')}. Собери его в открытом тайнике мастерской.`;
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
+  $('clinic-journal').textContent=`Лечебница: записей ${clinic.notes.length}/3, перекрыто утечек ${clinic.closed.length}/3. `+
+    CLINIC_NOTES.filter(n=>clinic.notes.includes(n.id)).map(n=>n.text).join(' ')+
+    (clinic.solved?' Архив открыт: отец удерживал дверь ради семьи. Дальность, с которой Хранитель слышит бег, снижена на 20%; зрение и остальные шумы не изменились.':' Диски находятся у архива; сначала перекрой утечки и найди все записи. Вход — из старого хода.');
   $('recharger-journal').textContent=`Пустых элементов: ${recharger.empty}/${MAX_EMPTY_CELLS}; использовано циклов: ${recharger.cycles}/${MAX_RECHARGE_CYCLES}. ${recharger.ready?'Заряженная батарейка ждёт в станции.':'Станция в подвале требует электричества и пустой элемент после использования батарейки.'} Один цикл длится ${RECHARGE_SECONDS} игровых секунд и шумит; сохранение ждёт окончания.`;
   $('motion-alarm-journal').textContent=`Свободно: ${motionAlarms.spare}/${ALARM_COUNT}; установлено: ${motionAlarms.armed.length}; сработало: ${motionAlarms.spent}. ${keyLabel(bindings.motionAlarm)} — поставить или забрать рядом. При приближении Хранителя метка звонит ${ALARM_SECONDS} секунд и расходуется, но не оглушает его; звук слышен ему тоже.`;
   $('wedge-journal').textContent=`Клинья: ${wedges.carried}/${MAX_WEDGES}; зафиксировано дверей: ${wedges.doors.length}. Открой обычную дверь и нажми ${keyLabel(bindings.wedge)}. Клин удерживает её открытой для всех, включая Хранителя.`;
@@ -1607,7 +1633,7 @@ function mainObjectiveMarker() {
 }
 function updateTrackedGoal() {
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic});
   const label=trackedGoalLabel(selected,optional,mapPins[player.floor]);
   const element=$('side-objective'); element.classList.toggle('hidden',!label);
   if(label) element.textContent=`ВЫБРАННЫЙ МАРШРУТ: ${label}`;
@@ -1642,7 +1668,7 @@ function renderMap() {
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
   let marker=mainObjectiveMarker();
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic});
   $('map-goal-status').textContent=optional ? optional.label : 'Основная цель: '+$('objective-text').textContent;
   if(optional && !optional.complete) marker=[optional.x,optional.z];
   if(optional?.complete) marker=null;
@@ -1888,6 +1914,9 @@ function updatePlayer(dt) {
   // рассудок
   const distToMonster = player.floor === monster.floor ? player.pos.distanceTo(monster.pos) : Infinity;
   let drain = darknessSanityDrain({flashlightOn:player.flashlightOn,battery:player.battery,areaLit});
+  const inGas=clinicGasAt(clinic,{floor:player.floor,position:player.pos,visible:hasLOS});
+  $('clinic-gas-status').classList.toggle('hidden',!inGas);
+  if(inGas)drain+=GAS_DRAIN;
   if (monster.active && distToMonster < 6) drain += (6 - distToMonster) * 1.6;
   if (monster.active && distToMonster < 14 && hasLOS(player.pos, monster.pos)) drain += 1.4;
   if (drain > 0) player.sanity = Math.max(15, player.sanity - locketSanityDrain(drain,locket) * dt);
@@ -2029,7 +2058,7 @@ function updateMonster(dt) {
     setHiding(false);showToast('Ты выглянул слишком близко — Хранитель заметил тебя!',4000);
   }
   const seesPlayer = spottedPeek || guardianSeesPlayer({hidden:player.hidden,distance:dist,sightRange:difficulty.sight,visible:sightLine,flashlightOn:player.flashlightOn,battery:player.battery,areaLit});
-  const hearsPlayer=hearsRunning({active:monster.active,sameFloor:true,hidden:player.hidden,running:player.running,moving:player.moving,distance:dist,range:difficulty.hearing,occluded:!sightLine});
+  const hearsPlayer=hearsRunning({active:monster.active,sameFloor:true,hidden:player.hidden,running:player.running,moving:player.moving,distance:dist,range:clinicHearingRange(difficulty.hearing,clinic),occluded:!sightLine});
   footsteps=stepFootstepMemory(footsteps,{audible:hearsPlayer && !seesPlayer && monster.graceTimer<=0,position:player.pos,floor:player.floor,dt});
   const previousMode=monster.mode;
   const awareness=awarenessStep(monster,{

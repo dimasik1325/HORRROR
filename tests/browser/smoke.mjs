@@ -756,6 +756,31 @@ try {
   await page.locator('#alarm-status').waitFor({state:'hidden',timeout:90000});
   await interactWith(4,2,'Прочитать: Записка у люка');
   await page.getByText(/Не верь тому, кто зовёт/).waitFor();
+  // Enter the separate ward from the actual tunnel, then solve its three
+  // linked challenges through interactions, save/reload and the journal.
+  await interactWith(8,5,'Войти в забытую лечебницу');
+  await page.locator('#pages-count').filter({hasText:'Забытая лечебница'}).waitFor();
+  await checkpointAt(6,3);await page.locator('#clinic-gas-status:not(.hidden)').waitFor();
+  await page.locator('#prompt').filter({hasText:'Перекрыть вентиль приёмной'}).waitFor();await page.keyboard.press('KeyE');
+  await page.locator('#clinic-gas-status').waitFor({state:'hidden'});
+  await interactWith(-7,3,'Прочитать запись приёмной');
+  await interactWith(-6,-4,'Перекрыть вентиль палаты');
+  await interactWith(7,-4,'Прочитать запись палаты');
+  await interactWith(6,-11,'Перекрыть вентиль кабинета');
+  await interactWith(-7,-11,'Прочитать запись кабинета');
+  await interactWith(0,-10,'Открыть архив лечебницы');await page.locator('#toast').filter({hasText:'Диски настроены неверно'}).waitFor();
+  await interactWith(-3,-14,'Диск 1: круг');await page.locator('#prompt').filter({hasText:'Диск 1: солнце'}).waitFor();
+  await interactWith(0,-14,'Диск 2: круг');await page.keyboard.press('KeyE');await page.locator('#prompt').filter({hasText:'Диск 2: волна'}).waitFor();
+  await interactWith(3,-14,'Диск 3: круг');await page.keyboard.press('KeyE');await page.keyboard.press('KeyE');
+  await page.locator('#prompt').filter({hasText:'Диск 3: ключ'}).waitFor();
+  await interactWith(0,-10,'Открыть архив лечебницы');await page.locator('#toast').filter({hasText:'Архив открыт'}).waitFor();
+  await checkpointAt(0,5.4);const clinicSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.equal(clinicSave.player.floor,6);assert.equal(clinicSave.clinic.solved,true);
+  assert.equal(clinicSave.clinic.notes.length,3);assert.equal(clinicSave.clinic.closed.length,3);assert.deepEqual(clinicSave.clinic.dials,[1,2,3]);
+  await page.keyboard.press('KeyJ');await page.locator('#clinic-journal').filter({hasText:'Архив открыт'}).waitFor();
+  await page.locator('#note-area').selectOption('6');await page.locator('#player-note').fill('Запись лечебницы');
+  await page.locator('#btn-journal-back').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await interactWith(0,6.4,'Вернуться в старый ход');await page.locator('#pages-count').filter({hasText:'Старый ход'}).waitFor();
   await interactWith(8,-2,'Спрятаться в шкафу');
   await page.locator('#hiding-status:not(.hidden)').waitFor();await page.keyboard.press('KeyE');
   await page.locator('#hiding-status').waitFor({state:'hidden'});

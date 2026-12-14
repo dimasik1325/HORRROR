@@ -89,3 +89,14 @@ test('mechanical clock route points to missing parts then bench across areas',as
  clockDecoy.parts.push(CLOCK_PARTS[2].id);c.floor=2;assert.match(routeForOptional('clock',c).label,/Собрать/);
  clockDecoy.crafted=true;assert.ok(routeForOptional('clock',c).complete);
 });
+
+test('clinic guidance follows tunnel prerequisites and tracks valves, clues and dials',async()=>{
+ const {newClinic,CLINIC_VALVES,CLINIC_NOTES}=await import('../src/clinic.js');
+ const context={floor:0,powerOn:false,mainMarker:[0,0],secret:{clue:false,open:false},clinic:newClinic()};
+ assert.match(routeForOptional('clinic',context).label,/лечебницы/);
+ context.secret={clue:true,open:true};context.floor=6;
+ assert.equal(routeForOptional('clinic',context).label,CLINIC_VALVES[0].label);
+ context.clinic.closed=CLINIC_VALVES.map(v=>v.id);assert.equal(routeForOptional('clinic',context).label,CLINIC_NOTES[0].label);
+ context.clinic.notes=CLINIC_NOTES.map(n=>n.id);assert.match(routeForOptional('clinic',context).label,/диск 1/);
+ context.floor=5;assert.match(routeForOptional('clinic',context).label,/лечебницу/);
+});

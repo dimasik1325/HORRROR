@@ -10,7 +10,7 @@ export class PerformanceTrial {
  frame(now,active,scale,floor){
   if(!this.running)return null;
   if(!active||!Number.isFinite(now)){this.suspend();return null;}
-  if(Number.isInteger(floor)&&floor>=0&&floor<=5)this.floors.add(floor);
+  if(Number.isInteger(floor)&&floor>=0&&floor<=6)this.floors.add(floor);
   if(Number.isFinite(scale)&&scale>0){
    if(!this.scales.length)this.scales=[scale,scale];
    else{this.scales[0]=Math.min(this.scales[0],scale);this.scales[1]=Math.max(this.scales[1],scale);}

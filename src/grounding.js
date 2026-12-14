@@ -11,7 +11,7 @@ export function startGrounding(s,active,{hidden,flashlightOn,moving,sanity,floor
  if(s.cooldown>0)return {state:s,active:null,event:'cooldown'};
  if(sanity>100-GROUNDING_GAIN)return {state:s,active:null,event:'calm'};
  if(monsterActive&&sameFloor&&(distance<GROUNDING_RANGE||monsterMode==='hunt'||monsterMode==='search'))return {state:s,active:null,event:'danger'};
- if(!Number.isInteger(floor)||floor<0||floor>5)return {state:s,active:null,event:'invalid'};
+ if(!Number.isInteger(floor)||floor<0||floor>6)return {state:s,active:null,event:'invalid'};
  return {state:s,active:{floor,remaining:GROUNDING_DURATION},event:'start'};
 }
 export function tickGrounding(s,active,dt,{hidden,flashlightOn,moving,floor,monsterActive,sameFloor,monsterMode,distance,sanity}){

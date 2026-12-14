@@ -1,3 +1,4 @@
+import { CLINIC_NOTES, CLINIC_VALVES, CLINIC_DIALS, CLINIC_ARCHIVE, CLINIC_ANSWER } from './clinic.js';
 import { LOCKET_PIECES, LOCKET_TABLE } from './locket.js';
 import { SIGNAL_CLUES, SIGNAL_RELAYS, SIGNAL_RECEIVER, SIGNAL_ANSWER } from './signal-puzzle.js';
 import { CLOCK_PARTS, CLOCK_BENCH } from './clock-decoy.js';
@@ -16,6 +17,7 @@ import { WORKSHOP_OBJECTS, WORKSHOP_ORDER } from './workshop-puzzle.js';
 const STAIRS = {0:{x:1.1,z:6.1},1:{x:1.1,z:1.3}};
 const TRANSITIONS = [
   ...PORTALS.map(p=>({from:p.from,to:p.to,x:p.x,z:p.z,label:p.label})),
+  {from:2,to:5,x:SECRET_HATCH.x,z:SECRET_HATCH.z,label:'Спуститься в старый ход'},
   {from:0,to:1,...STAIRS[0],label:'Подняться на второй этаж'},
   {from:1,to:0,...STAIRS[1],label:'Спуститься на первый этаж'},
 ];
@@ -32,7 +34,14 @@ function nextTransition(from,to) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic}) {
+  if(kind==='clinic' && clinic) {
+    if(clinic.solved)return {complete:true,label:'Архив лечебницы открыт.'};
+    const valve=CLINIC_VALVES.find(v=>!clinic.closed.includes(v.id));if(valve)return valve;
+    const note=CLINIC_NOTES.find(n=>!clinic.notes.includes(n.id));if(note)return note;
+    const dial=CLINIC_DIALS.find(d=>clinic.dials[d.index]!==CLINIC_ANSWER[d.index]);
+    return dial?{...dial,label:`Настроить диск ${dial.index+1} по записям`}:CLINIC_ARCHIVE;
+  }
   if(kind==='clock' && clockDecoy) {
     if(clockDecoy.crafted)return {complete:true,label:'Механический будильник собран.'};
     const part=CLOCK_PARTS.find(p=>!clockDecoy.parts.includes(p.id));
@@ -96,6 +105,7 @@ export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice
   return null;
 }
 export function routeForOptional(kind,context) {
+  if(kind==='clinic' && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для лечебницы: '+route.label}:null;}
   if(kind==='detector' && context.detector?.parts.length===DETECTOR_PARTS.length && !context.workshop?.claimed) {
     const route=routeForOptional('workshop',context);return route?{...route,label:'Для детектора: '+route.label}:null;
   }

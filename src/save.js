@@ -1,3 +1,4 @@
+import { validClinic } from './clinic.js';
 // One explicit checkpoint, stored locally. Invalid or incompatible data is
 // rejected before it can mutate the live world.
 export const SAVE_KEY = 'horrror-checkpoint-v1';
@@ -46,7 +47,7 @@ const items = new Set(['blueKey','fuse','redKey','exitKey']);
 const scares = new Set(['shadow','static','face','upstairs']);
 const finiteRange = (n, min, max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
 const bools = (v, n) => Array.isArray(v) && v.length === n && v.every(x => typeof x === 'boolean');
-const position = p => p && Number.isInteger(p.floor) && p.floor >= 0 && p.floor <= 5 && finiteRange(p.x,-10.6,10.6) && finiteRange(p.z,-15.6,7.6);
+const position = p => p && Number.isInteger(p.floor) && p.floor >= 0 && p.floor <= 6 && finiteRange(p.x,-10.6,10.6) && finiteRange(p.z,-15.6,7.6);
 const list = (value, allowed) => Array.isArray(value) && new Set(value).size === value.length && value.every(v => allowed.has(v));
 
 export function parseCheckpoint(raw, doorCount, pageCount) {
@@ -69,6 +70,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.usedRadios !== undefined && !validUsedRadios(data.usedRadios)) return null;
     if (data.locket !== undefined && !validLocket(data.locket)) return null;
     if (data.signalPuzzle !== undefined && !validSignalPuzzle(data.signalPuzzle)) return null;
+    if (data.clinic !== undefined && (!validClinic(data.clinic) || ((data.clinic.notes.length || data.clinic.closed.length || data.clinic.dials.some(Boolean)) && !data.secret?.open))) return null;
     if (data.playerNotes !== undefined && !validPlayerNotes(data.playerNotes)) return null;
     if (data.dynamos !== undefined && !validDynamos(data.dynamos)) return null;
     if (data.workLights !== undefined && (!validWorkLights(data.workLights) || (data.workLights.length && !data.powerOn))) return null;
@@ -82,16 +84,16 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.flashDevice !== undefined && !validFlashDevice(data.flashDevice)) return null;
     if (data.barricades !== undefined && (!validBarricades(data.barricades) || data.barricades.doors.some(i=>data.doors[i]))) return null;
     if (data.wedges !== undefined && (!validWedges(data.wedges) || data.wedges.doors.some(i=>!data.doors[i]))) return null;
-    if (data.motionAlarms !== undefined && (!validMotionAlarms(data.motionAlarms) || (data.motionAlarms.armed.some(a=>a.floor===5) && !data.secret?.open))) return null;
+    if (data.motionAlarms !== undefined && (!validMotionAlarms(data.motionAlarms) || (data.motionAlarms.armed.some(a=>a.floor>=5) && !data.secret?.open))) return null;
     if (data.recharger !== undefined && (!validRecharger(data.recharger) || (data.recharger.cycles>0 && !data.powerOn))) return null;
     if (data.exploration !== undefined && !validExploration(data.exploration)) return null;
     if (data.mapGoal !== undefined && !validGoal(data.mapGoal)) return null;
     if (data.secret !== undefined && !validSecretState(data.secret)) return null;
     if (data.secret?.open && (!data.pump?.drained || !data.attic?.solved)) return null;
-    if ((data.player.floor===5 || data.monster.floor===5) && !data.secret?.open) return null;
+    if ((data.player.floor>=5 || data.monster.floor>=5) && !data.secret?.open) return null;
     if (data.traps !== undefined && !validTrapState(data.traps)) return null;
     if (data.mapPins !== undefined && !validMapPins(data.mapPins)) return null;
-    if (data.chalkMarks !== undefined && (!validChalkMarks(data.chalkMarks) || (data.chalkMarks.some(m=>m.floor===5) && !data.secret?.open))) return null;
+    if (data.chalkMarks !== undefined && (!validChalkMarks(data.chalkMarks) || (data.chalkMarks.some(m=>m.floor>=5) && !data.secret?.open))) return null;
     if (data.stats !== undefined && !validRunStats(data.stats)) return null;
     if (data.chronicle !== undefined && !validChronicle(data.chronicle)) return null;
     if (data.pump !== undefined && !validPumpState(data.pump)) return null;

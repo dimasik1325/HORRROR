@@ -1,6 +1,8 @@
 // Explicit labels accompany colours, making the opt-in overlays readable
 // without relying on colour vision or requiring the player to memorise them.
 const MARKERS={
+  clinicValve:{color:'#b9d295',symbol:'Г',label:'вентили газа'},
+  clinicNote:{color:'#e3d1a5',symbol:'ЗЛ',label:'записи лечебницы'},
   recharger:{color:'#93cbb8',symbol:'ЗР',label:'зарядная станция'},
   motionAlarm:{color:'#efa057',symbol:'СМ',label:'твои сигнальные метки'},
   wedgeSupply:{color:'#d9bd8e',symbol:'КЛ',label:'дверные клинья'},
@@ -22,8 +24,8 @@ export function mapMarkers(items,{floor,category,seenMemories,usedRadios}) {
   const result=[];
   for(const item of items) {
     if((item.floor||0)!==floor || item.taken) continue;
-    const isResource=['recharger','motionAlarm','wedgeSupply','stash','workLight','dynamo','tripwire','board','battery','stoneSupply','calmSupply'].includes(item.kind) || (item.kind==='radio'&&!usedRadios.has(item.id));
-    const isStory=(item.kind==='memory'&&!seenMemories.has(item.id)) || item.kind==='recording' || item.kind==='tunnelNote';
+    const isResource=['clinicValve','recharger','motionAlarm','wedgeSupply','stash','workLight','dynamo','tripwire','board','battery','stoneSupply','calmSupply'].includes(item.kind) || (item.kind==='radio'&&!usedRadios.has(item.id));
+    const isStory=item.kind==='clinicNote' || (item.kind==='memory'&&!seenMemories.has(item.id)) || item.kind==='recording' || item.kind==='tunnelNote';
     if(!(category==='resources'&&isResource || category==='story'&&isStory))continue;
     const mark=MARKERS[item.kind];
     result.push({x:item.pos.x,z:item.pos.z,...mark,id:item.id});

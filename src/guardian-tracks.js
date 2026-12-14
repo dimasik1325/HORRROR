@@ -17,7 +17,7 @@ export class GuardianTracks {
  }
  sample({observed,floor,x,z,yaw}){
   if(!observed){this.last=null;return false;}
-  if(!Number.isInteger(floor)||floor<0||floor>5||![x,z,yaw].every(Number.isFinite))return false;
+  if(!Number.isInteger(floor)||floor<0||floor>6||![x,z,yaw].every(Number.isFinite))return false;
   if(this.last&&this.last.floor===floor&&Math.hypot(x-this.last.x,z-this.last.z)<TRACK_SPACING)return false;
   const mark={floor,x,z,yaw,remaining:TRACK_LIFETIME};this.marks.push(mark);this.last={floor,x,z};
   if(this.marks.length>TRACK_LIMIT)this.marks.shift();return true;

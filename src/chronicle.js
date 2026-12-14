@@ -8,6 +8,7 @@ export const CHRONICLE_EVENTS=Object.freeze({
  floor3:{category:'places',text:'Впервые оказался на чердаке'},
  floor4:{category:'places',text:'Впервые вышел во двор и к гаражу'},
  floor5:{category:'places',text:'Впервые спустился в старый ход'},
+ floor6:{category:'places',text:'Впервые вошёл в забытую лечебницу'},
  blueKey:{category:'story',text:'Нашёл синий ключ'},
  fuse:{category:'story',text:'Нашёл предохранитель'},
  power:{category:'story',text:'Восстановил питание дома'},
@@ -22,6 +23,7 @@ export const CHRONICLE_EVENTS=Object.freeze({
  signal:{category:'quests',text:'Восстановил сигнал сестры'},
  locket:{category:'quests',text:'Восстановил семейный медальон'},
  clock:{category:'quests',text:'Собрал механический будильник'},
+ clinic:{category:'quests',text:'Открыл архив лечебницы'},
  nursery:{category:'quests',text:'Открыл сундук детской игры'},
  tunnelGate:{category:'quests',text:'Поднял решётку старого хода'},
 });
@@ -31,12 +33,12 @@ export function validChronicle(entries){
  const ids=new Set();let last=-1;
  return entries.every(e=>{
   if(!e||typeof e!=='object'||Array.isArray(e)||Object.keys(e).length!==3||!Object.hasOwn(CHRONICLE_EVENTS,e.id)||ids.has(e.id)||
-    !Number.isSafeInteger(e.time)||e.time<0||e.time<last||e.time>100000000||!Number.isInteger(e.floor)||e.floor<0||e.floor>5)return false;
+    !Number.isSafeInteger(e.time)||e.time<0||e.time<last||e.time>100000000||!Number.isInteger(e.floor)||e.floor<0||e.floor>6)return false;
   ids.add(e.id);last=e.time;return true;
  });
 }
 export function recordMilestone(entries,id,seconds,floor){
- if(!Object.hasOwn(CHRONICLE_EVENTS,id)||entries.some(e=>e.id===id)||!Number.isFinite(seconds)||seconds<0||seconds>100000000||!Number.isInteger(floor)||floor<0||floor>5)return entries;
+ if(!Object.hasOwn(CHRONICLE_EVENTS,id)||entries.some(e=>e.id===id)||!Number.isFinite(seconds)||seconds<0||seconds>100000000||!Number.isInteger(floor)||floor<0||floor>6)return entries;
  const time=Math.max(entries.at(-1)?.time??0,Math.floor(seconds));
  return [...entries,{id,time,floor}].slice(-CHRONICLE_LIMIT);
 }

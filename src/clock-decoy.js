@@ -23,7 +23,7 @@ export function craftClock(s){
 export function useClock(s,active,{hidden,floor,x,z,visible=true}){
  if(!s.crafted)return {state:s,active,event:'missing'};
  if(hidden)return {state:s,active,event:'hidden'};
- if(!Number.isInteger(floor)||floor<0||floor>5||!Number.isFinite(x)||!Number.isFinite(z))return {state:s,active,event:'invalid'};
+ if(!Number.isInteger(floor)||floor<0||floor>6||!Number.isFinite(x)||!Number.isFinite(z))return {state:s,active,event:'invalid'};
  if(active){
   if(active.phase==='waiting'&&visible&&active.floor===floor&&Math.hypot(active.x-x,active.z-z)<CLOCK_RETRIEVE_RANGE)
    return {state:{...s,cooldown:0},active:null,event:'cancelled'};

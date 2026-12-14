@@ -15,5 +15,5 @@ test('only a nearby Guardian on the matching floor trips an alarm, once',()=>{
  assert.equal(tripMotionAlarm(fired.state,{floor:2,x:0,z:0}).alarm,null);
 });
 test('rejects forged inventories, duplicated or out-of-bounds alarms',()=>{
- for(const bad of [{spare:2,armed:[],spent:1},{spare:1,armed:[{floor:2,x:NaN,z:0}],spent:0},{spare:0,spent:0,armed:[{floor:0,x:0,z:0},{floor:0,x:0,z:0}]},{spare:1,armed:[{floor:6,x:0,z:0}],spent:0}])assert.equal(validMotionAlarms(bad),false);
+ for(const bad of [{spare:2,armed:[],spent:1},{spare:1,armed:[{floor:2,x:NaN,z:0}],spent:0},{spare:0,spent:0,armed:[{floor:0,x:0,z:0},{floor:0,x:0,z:0}]},{spare:1,armed:[{floor:7,x:0,z:0}],spent:0}])assert.equal(validMotionAlarms(bad),false);
 });

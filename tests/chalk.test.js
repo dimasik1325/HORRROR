@@ -16,7 +16,7 @@ test('capacity, malformed marks and bad positions are rejected',()=>{
  assert.equal(toggleChalkMark(marks,at(99,0)).event,'invalid');
  assert.equal(validChalkMarks([...marks,marks[0]]),false);
  assert.equal(validChalkMarks([{...marks[0],yaw:Infinity}]),false);
- assert.equal(validChalkMarks([{...marks[0],floor:6}]),false);
+ assert.equal(validChalkMarks([{...marks[0],floor:7}]),false);
 });
 
 
@@ -38,5 +38,5 @@ test('clearing one floor leaves marks on other floors unchanged',()=>{
  let marks=toggleChalkMark([],at(0,0,0)).marks;
  marks=toggleChalkMark(marks,at(0,0,1)).marks;
  const result=clearChalkFloor(marks,0);assert.equal(marks.length,2);assert.equal(result.length,1);assert.equal(result[0].floor,1);
- assert.equal(clearChalkFloor(marks,6),marks);
+ assert.equal(clearChalkFloor(marks,7),marks);
 });

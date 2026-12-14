@@ -315,3 +315,16 @@ test('new tactical supplies and charger are reachable without overlapping intera
   for(const other of world.interactables.filter(i=>i!==item&&i.floor===item.floor))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
  }
 });
+
+test('clinic has a navigable return, three wards and non-overlapping reachable interactions',()=>{
+ const {world,extras}=makeWorld();const items=extras.clinicObjects;
+ assert.equal(items.length,10);const entry=PORTALS.find(p=>p.to===6),exit=PORTALS.find(p=>p.from===6);
+ assert.ok(entry&&exit);const start={x:entry.destX,z:entry.destZ},grid=new NavigationGrid(world.colliders,6);
+ const reachable=new Set(grid.search(start,start,true).cells);
+ for(const item of [...items,{id:'clinic-exit',pos:{x:exit.x,z:exit.z}}]){
+  const [x,z]=grid.toCell(item.pos);assert.ok(reachable.has(grid.id(x,z)),`${item.id} is unreachable`);
+ }
+ for(const item of items){
+  for(const other of world.interactables.filter(v=>v.floor===6&&v!==item))assert.ok(Math.hypot(item.pos.x-other.pos.x,item.pos.z-other.pos.z)>2,`${item.id} overlaps ${other.id}`);
+ }
+});

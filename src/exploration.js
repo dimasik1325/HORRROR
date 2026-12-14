@@ -1,8 +1,8 @@
 // Coarse 2m map cells. Discovery is optional, and does not gate movement.
-export const MAP_COLS=11, MAP_ROWS=12, MAP_FLOORS=6;
+export const MAP_COLS=11, MAP_ROWS=12, MAP_FLOORS=7;
 export const newExploration=()=>Array.from({length:MAP_FLOORS},()=>[]);
 export function validExploration(e){
- return Array.isArray(e)&&(e.length===MAP_FLOORS||e.length===MAP_FLOORS-1)&&e.every(f=>Array.isArray(f)&&f.length<=MAP_COLS*MAP_ROWS&&new Set(f).size===f.length&&f.every(i=>Number.isInteger(i)&&i>=0&&i<MAP_COLS*MAP_ROWS));
+ return Array.isArray(e)&&(e.length>=5&&e.length<=MAP_FLOORS)&&e.every(f=>Array.isArray(f)&&f.length<=MAP_COLS*MAP_ROWS&&new Set(f).size===f.length&&f.every(i=>Number.isInteger(i)&&i>=0&&i<MAP_COLS*MAP_ROWS));
 }
 export function normalizeExploration(e){return validExploration(e)?[...e.map(layer=>layer.slice()),...Array.from({length:MAP_FLOORS-e.length},()=>[])]:newExploration();}
 export function explorationCell(point){

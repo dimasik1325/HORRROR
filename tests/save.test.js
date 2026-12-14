@@ -249,3 +249,16 @@ test('wedges, alarms and charger are bounded, cross-checked and legacy-compatibl
  d.motionAlarms=newMotionAlarms();d.recharger={empty:0,cycles:1,ready:true};assert.equal(parse(d),null);
  d.inventory=['fuse'];d.powerOn=true;assert.deepEqual(parse(d),d);
 });
+
+test('new clinic progress is validated and requires the tunnel; old checkpoints still load',async()=>{
+ const {newClinic}=await import('../src/clinic.js');const {newPlayerNotes,normalizePlayerNotes}=await import('../src/player-notes.js');
+ const d=sample();d.clinic=newClinic();d.playerNotes=newPlayerNotes().slice(0,6);assert.deepEqual(parse(d),d);
+ assert.equal(normalizePlayerNotes(d.playerNotes).length,7);
+ d.clinic.notes=['clinic-note-1'];assert.equal(parse(d),null);
+ d.secret={clue:true,open:true};d.pump={valve:true,drained:true};d.powerOn=true;d.inventory=['fuse'];
+ d.attic={clue:true,discs:[1,2,3],solved:true};
+ // Use the canonical attic solution rather than an invented unlock state.
+ const {ATTIC_SOLUTION}=await import('../src/attic-puzzle.js');d.attic.discs=[...ATTIC_SOLUTION];
+ assert.deepEqual(parse(d),d);d.player.floor=6;assert.deepEqual(parse(d),d);
+ d.clinic.solved=true;assert.equal(parse(d),null);d.clinic=newClinic();d.secret.open=false;assert.equal(parse(d),null);
+});

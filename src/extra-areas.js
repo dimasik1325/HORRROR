@@ -1,3 +1,4 @@
+import { CLINIC_NOTES, CLINIC_VALVES, CLINIC_DIALS, CLINIC_ARCHIVE, CLINIC_SYMBOLS } from './clinic.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { fitGarageModel } from './garage-model.js';
@@ -27,7 +28,7 @@ import { ATTIC_OBJECTS, ATTIC_SYMBOLS } from './attic-puzzle.js';
 
 // Additional spaces use separate collision/render layers. Transfers are
 // explicit interactions, like the existing staircase, not physical slopes.
-export const AREA_NAMES = {0:'Этаж 1',1:'Этаж 2',2:'Подвал и мастерская',3:'Чердак',4:'Двор и гараж',5:'Старый ход'};
+export const AREA_NAMES = {0:'Этаж 1',1:'Этаж 2',2:'Подвал и мастерская',3:'Чердак',4:'Двор и гараж',5:'Старый ход',6:'Забытая лечебница'};
 export const PORTALS = [
   {from:0, to:2, x:3.6, z:2.1, destX:0, destZ:5.5, label:'Спуститься в подвал'},
   {from:2, to:0, x:0, z:6.4, destX:3.6, destZ:2.1, label:'Вернуться в прихожую'},
@@ -36,6 +37,8 @@ export const PORTALS = [
   {from:0, to:4, x:-2.3, z:7, destX:0, destZ:5.5, label:'Открыть заднюю дверь', requiresOpen:true},
   {from:4, to:0, x:0, z:6.4, destX:-2.3, destZ:6.6, label:'Вернуться в дом'},
   {from:5, to:2, x:0, z:6.4, destX:-9, destZ:-6.7, label:'Вернуться к люку в подвале'},
+  {from:5, to:6, x:8, z:5, destX:0, destZ:5.5, label:'Войти в забытую лечебницу'},
+  {from:6, to:5, x:0, z:6.4, destX:8, destZ:5, label:'Вернуться в старый ход'},
 ];
 export const RECORDINGS = [
   {id:'rec-basement',floor:2,x:-6,z:-10,title:'Запись 1: Подвал',text:'Если ты слышишь это, я уже ушла. Папа прятал в подвале записи о Хранителе. Я нашла его мастерскую, но не нашла самого папу. Не верь голосу за стеной.'},
@@ -140,6 +143,41 @@ export function buildExtraAreas(scene, world) {
   }
   const tunnelPipe=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,22,8),materials.metal);
   tunnelPipe.rotation.x=Math.PI/2;tunnelPipe.position.set(-10.5,2.45,-4);tunnel.add(tunnelPipe);
+
+  // Three connected wards with alternating doorways and an unobstructed exit.
+  // The ward is a distinct collision and visibility layer, not a teleporting prop.
+  const clinic=room(6,materials.concrete,materials.plaster);
+  for(const [z,leftEnd,rightStart] of [[0,-2,2],[-7,-2,2]]){
+    box(clinic,6,(-11+leftEnd)/2,z,leftEnd+11,3.2,.3,materials.concrete,1.6,true);
+    box(clinic,6,(rightStart+11)/2,z,11-rightStart,3.2,.3,materials.concrete,1.6,true);
+  }
+  for(const [x,z] of [[-9,5],[9,5],[-9,-3],[9,-3],[-9,-10],[9,-10]]){
+    box(clinic,6,x,z,1.4,.5,2,materials.metal,.25,true);
+    box(clinic,6,x,z,1.3,.12,1.9,materials.plaster,.56,false);
+  }
+  for(const z of [3,-4,-11]) box(clinic,6,0,z,.1,.1,20,materials.metal,2.8,false);
+  const clinicObjects=[...CLINIC_NOTES,...CLINIC_VALVES,...CLINIC_DIALS,CLINIC_ARCHIVE].map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,0,spec.z);clinic.add(group);
+    const indicator=new THREE.Mesh(new THREE.SphereGeometry(.10,8,6),new THREE.MeshStandardMaterial({color:0xd4a968,emissive:0x694112}));
+    const body=new THREE.Mesh(spec.kind==='clinicValve'?new THREE.TorusGeometry(.25,.06,8,16):new THREE.BoxGeometry(.55,.35,.3),materials.metal);
+    body.position.y=.8;group.add(body);indicator.position.set(0,1.08,.12);group.add(indicator);
+    if(spec.kind==='clinicValve'){
+      const plume=new THREE.Mesh(new THREE.ConeGeometry(.65,1.5,10,1,true),new THREE.MeshBasicMaterial({color:0x96aa8a,transparent:true,opacity:.2,depthWrite:false,side:THREE.DoubleSide}));
+      plume.position.y=1.4;group.add(plume);group.userData.plume=plume;
+    }
+    const item={...spec,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.2,group,indicator,taken:false};world.interactables.push(item);return item;
+  });
+  function updateClinic(state){
+    for(const item of clinicObjects){
+      if(item.kind==='clinicNote'){item.taken=state.notes.includes(item.id);item.group.visible=!item.taken;}
+      if(item.kind==='clinicValve'){
+        const closed=state.closed.includes(item.id);item.label=closed?'Вентиль перекрыт':CLINIC_VALVES.find(v=>v.id===item.id).label;
+        item.group.userData.plume.visible=!closed;item.indicator.material.color.setHex(closed?0x78bb8b:0xd4a968);
+      }
+      if(item.kind==='clinicDial')item.label=`Диск ${item.index+1}: ${CLINIC_SYMBOLS[state.dials[item.index]]}`;
+      if(item.kind==='clinicArchive')item.label=state.solved?'Архив лечебницы открыт':CLINIC_ARCHIVE.label;
+    }
+  }
 
   const gateMesh=box(tunnel,5,0,-12,2.2,2.5,.18,materials.metal,1.25,false);
   const gateCollider={minX:-1.1,maxX:1.1,minZ:-12.09,maxZ:-11.91,floor:5,disabled:false};world.colliders.push(gateCollider);
@@ -472,5 +510,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
+  return {groups,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
 }

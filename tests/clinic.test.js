@@ -1,0 +1,20 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {newClinic,validClinic,readClinicNote,closeClinicValve,tuneClinicDial,openClinicArchive,clinicGasAt,clinicHearingRange,CLINIC_NOTES,CLINIC_VALVES,CLINIC_ANSWER} from '../src/clinic.js';
+test('records, valves, symbols and archive form a gated, persistent investigation',()=>{
+ let s=newClinic();assert.ok(validClinic(s));assert.equal(openClinicArchive(s).event,'gas');
+ for(const valve of CLINIC_VALVES)s=closeClinicValve(s,valve.id);
+ assert.equal(openClinicArchive(s).event,'notes');for(const note of CLINIC_NOTES)s=readClinicNote(s,note.id);
+ assert.equal(openClinicArchive(s).event,'wrong');
+ for(let i=0;i<3;i++)for(let j=0;j<CLINIC_ANSWER[i];j++)s=tuneClinicDial(s,i);
+ const done=openClinicArchive(s);assert.equal(done.event,'opened');assert.ok(validClinic(done.state));assert.equal(openClinicArchive(done.state).event,'solved');
+ assert.equal(tuneClinicDial(done.state,0),done.state);assert.equal(clinicHearingRange(10,done.state),8);assert.equal(clinicHearingRange(10,s),10);
+});
+test('gas is local, unobstructed, non-stacking and permanently removed by its valve',()=>{
+ const s=newClinic(),v=CLINIC_VALVES[0],point={floor:6,position:{x:v.x,z:v.z},visible:()=>true};
+ assert.ok(clinicGasAt(s,point));assert.equal(clinicGasAt(s,{...point,floor:5}),false);assert.equal(clinicGasAt(s,{...point,visible:()=>false}),false);
+ assert.equal(clinicGasAt(closeClinicValve(s,v.id),point),false);assert.equal(clinicGasAt(s,{...point,position:{x:v.x+5,z:v.z}}),false);
+});
+test('invalid and forged progress is rejected without mutating existing state',()=>{
+ const s=newClinic();assert.equal(readClinicNote(s,'unknown'),s);assert.equal(closeClinicValve(s,'unknown'),s);assert.equal(tuneClinicDial(s,4),s);
+ for(const bad of [null,{...s,solved:true},{...s,notes:['clinic-note-1','clinic-note-1']},{...s,closed:['no']},{...s,dials:[0,0,4]},{...s,extra:1}])assert.equal(validClinic(bad),false);
+});
