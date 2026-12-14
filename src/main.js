@@ -1,3 +1,4 @@
+import { RUN_HISTORY_KEY, RUN_HISTORY_LIMIT, parseRunHistory, makeHistoryEntry, recordRunHistory, filterRunHistory, clearRunHistory } from './run-history.js';
 import { ACHIEVEMENTS, ACHIEVEMENTS_KEY, parseAchievements, recordAchievement, filterAchievements, clearAchievements } from './achievements.js';
 import { ITINERARY_LIMIT, ITINERARY_RADIUS, newItinerary, addItineraryStop, removeItineraryStop, reachItineraryStop, itineraryRoute } from './itinerary.js';
 import { STUDY_SECONDS, STUDY_REGIONS, studyRegion, newGuardianStudy, advanceGuardianStudy } from './guardian-study.js';
@@ -96,6 +97,7 @@ const $ = (id) => document.getElementById(id);
 let unlockedEndings=[];
 try { unlockedEndings=parseEndingArchive(localStorage.getItem(ENDING_ARCHIVE_KEY)); } catch { /* in-memory archive */ }
 let unlockedAchievements=[];try{unlockedAchievements=parseAchievements(localStorage.getItem(ACHIEVEMENTS_KEY));}catch{/* in-memory only */}
+let runHistory=[],pendingRuns=[];try{runHistory=parseRunHistory(localStorage.getItem(RUN_HISTORY_KEY));}catch{/* in-memory only */}
 let achievementNoticeTimer=null;
 function awardAchievement(event){
  if(!ACHIEVEMENTS.some(a=>a.event===event&&!unlockedAchievements.includes(a.id)))return;
@@ -1097,7 +1099,7 @@ $('contract-clear-confirm').addEventListener('click',()=>{
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 function showOnly(id) {
-  ['menu', 'help', 'settings', 'journal', 'inventory-screen', 'map-screen', 'nursery-screen', 'stash-screen', 'medical-case-screen', 'credits', 'pause', 'death', 'win', 'ending-scene', 'ending-archive', 'achievement-screen', 'loading'].forEach((x) => { if (x !== id) hide(x); });
+  ['menu', 'help', 'settings', 'journal', 'inventory-screen', 'map-screen', 'nursery-screen', 'stash-screen', 'medical-case-screen', 'credits', 'pause', 'death', 'win', 'ending-scene', 'ending-archive', 'achievement-screen', 'history-screen', 'loading'].forEach((x) => { if (x !== id) hide(x); });
   if (id) show(id);
 }
 
@@ -1224,6 +1226,9 @@ function winGame(ending='front') {
   document.exitPointerLock?.();audio.stopHeartbeat();
   $('win-stats').textContent=formatRunStats(stats);
   const contractOutcome=contractResult(contract);
+  const historyEntry=makeHistoryEntry({ending,difficulty:settings.difficulty,stats,contract,outcome:contractOutcome});
+  let historyResult;try{historyResult=recordRunHistory(localStorage,runHistory,historyEntry,pendingRuns);}catch{historyResult=recordRunHistory(null,runHistory,historyEntry,pendingRuns);}
+  runHistory=historyResult.entries;pendingRuns=historyResult.pending;$('win-history-status').textContent=historyResult.persisted?'Результат добавлен в локальную историю прохождений.':'История недоступна в хранилище: результат остаётся только в этом сеансе.';
   if(contractOutcome==='success'){
     awardAchievement('contract');
     let result;try{result=recordContract(localStorage,contract,stats.seconds,ending,settings.difficulty);}catch{result=recordContract(null,contract,stats.seconds,ending,settings.difficulty);}
@@ -1505,6 +1510,30 @@ function renderEndingArchive(){
     article.append(title,description);list.append(article);
   }
 }
+let historyClearExpected=null,historyClearArmed=false;
+function cancelHistoryClear(){historyClearExpected=null;historyClearArmed=false;$('history-confirm-clear').classList.add('hidden');$('history-cancel-clear').classList.add('hidden');}
+function renderRunHistory(){
+ const entries=filterRunHistory(runHistory,{ending:$('history-ending').value,difficulty:$('history-difficulty').value});
+ $('history-count').textContent=`Показано ${entries.length} из ${runHistory.length}; хранятся последние ${RUN_HISTORY_LIMIT} завершённых прохождений.`;
+ const list=$('history-list');list.replaceChildren();
+ const endings={front:'Парадная дверь',garage:'Гараж',secret:'Старый ход',rescue:'Аварийный сигнал',quarantine:'Карантин'},difficulties={easy:'лёгкая',normal:'обычная',hard:'сложная'};
+ for(const e of entries){const article=document.createElement('article'),title=document.createElement('strong'),description=document.createElement('p');
+  title.textContent=`${endings[e.ending]} · ${formatContractDuration(e.seconds)} · ${difficulties[e.difficulty]}`;
+  description.textContent=`Расстояние: ${e.distance} м · локации: ${e.visited}/7 · укрытия: ${e.hides} · камни: ${e.throws}`+(e.contract==='none'?'':` · испытание «${CONTRACTS[e.contract].title}»: ${e.outcome==='success'?'выполнено':'нарушено'}`);
+  article.append(title,description);list.appendChild(article);}
+ if(!entries.length)list.textContent='По этому фильтру завершённых прохождений нет.';
+}
+for(const id of ['history-ending','history-difficulty'])$(id).addEventListener('change',renderRunHistory);
+$('btn-run-history').addEventListener('click',()=>{cancelHistoryClear();$('history-status').textContent='';renderRunHistory();showOnly('history-screen');});
+$('history-back').addEventListener('click',()=>{cancelHistoryClear();showOnly('menu');});
+$('history-clear').addEventListener('click',()=>{try{historyClearExpected=localStorage.getItem(RUN_HISTORY_KEY);historyClearArmed=true;$('history-confirm-clear').classList.remove('hidden');$('history-cancel-clear').classList.remove('hidden');$('history-status').textContent='Удалить только историю прохождений? Сохранения и другие архивы не изменятся.';}catch{$('history-status').textContent='Хранилище недоступно.';}});
+$('history-cancel-clear').addEventListener('click',()=>{cancelHistoryClear();$('history-status').textContent='Очистка отменена.';});
+$('history-confirm-clear').addEventListener('click',()=>{
+ if(!historyClearArmed)return;let result;try{result=clearRunHistory(localStorage,historyClearExpected);}catch{result='unavailable';}cancelHistoryClear();
+ if(result==='cleared'){runHistory=[];pendingRuns=[];}else if(result==='changed'){try{runHistory=[...pendingRuns,...parseRunHistory(localStorage.getItem(RUN_HISTORY_KEY))].slice(0,RUN_HISTORY_LIMIT);}catch{/* retain in-memory history */}}
+ renderRunHistory();$('history-status').textContent={cleared:'История очищена; сохранения и другие архивы не затронуты.',changed:'Данные изменились в другой вкладке. Проверь и подтверди заново.',unavailable:'Хранилище недоступно.'}[result];
+});
+window.addEventListener('storage',event=>{if(event.key===RUN_HISTORY_KEY||event.key===null){runHistory=[...pendingRuns,...parseRunHistory(event.newValue)].slice(0,RUN_HISTORY_LIMIT);if(!$('history-screen').classList.contains('hidden'))renderRunHistory();}});
 let achievementClearExpected=null,achievementClearArmed=false;
 function cancelAchievementClear(){achievementClearExpected=null;achievementClearArmed=false;$('achievement-confirm-clear').classList.add('hidden');$('achievement-cancel-clear').classList.add('hidden');}
 function renderAchievements(){
