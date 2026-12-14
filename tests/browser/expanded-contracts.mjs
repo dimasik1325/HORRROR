@@ -38,6 +38,9 @@ try {
  await resumeAt(s);await page.keyboard.press('Digit1');await page.locator('#aid-status').filter({hasText:'используй неподвижно'}).waitFor();await page.keyboard.down('KeyW');await page.locator('#toast').filter({hasText:'прервано'}).waitFor();await page.keyboard.up('KeyW');s=await save();assert.equal(s.contract.violations,0);
  await resumeAt(s);await page.keyboard.press('Digit1');await page.locator('#contract-status').filter({hasText:'нарушено'}).waitFor({timeout:90000});
  await page.locator('#aid-status').filter({hasText:'упаковка шумит'}).waitFor({state:'hidden',timeout:90000});s=await save();assert.equal(s.contract.violations,1);assert.equal(s.medicalKit.calm,0);
+ s.contract.violations=0;s.player.sanity=35;s.player.flashlightOn=false;s.grounding={cooldown:0};
+ await resumeAt(s);await page.keyboard.press('KeyN');await page.locator('#grounding-status').filter({hasText:'стой с выключенным фонарём'}).waitFor();
+ await page.locator('#contract-status').filter({hasText:'нарушено'}).waitFor({timeout:90000});s=await save();assert.equal(s.contract.violations,1);assert.ok(s.grounding.cooldown>0);
  assert.deepEqual(errors,[]);console.log('Additional challenges: dark start, running, photo, cancelled and completed treatment passed.');
 }catch(error){console.error('::error::'+String(error.stack||error).replaceAll('\n','%0A'));process.exitCode=1;}
 finally{if(browser)await browser.close();server.kill('SIGTERM');}

@@ -20,3 +20,9 @@ test('unreachable targets still return a valid partial path without claiming saf
  const grid=new NavigationGrid([{floor:0,minX:-.3,maxX:.3,minZ:-16,maxZ:8}],0),zones=[{type:'circle',x:-4,z:0,r:1}];
  const r=grid.search({x:-6,z:0},{x:6,z:0},false,hazardPenaltyGrid(grid,zones));assert.equal(r.reached,false);assert.equal(r.weighted,false);assert.ok(r.path.length>0);
 });
+
+
+test('blocked goal fallback is explicitly not marked as weighted even if nearby',()=>{
+ const grid=new NavigationGrid([{floor:0,minX:-.2,maxX:.2,minZ:-.2,maxZ:.2}],0),zones=[{type:'circle',x:1,z:0,r:2}];
+ const result=grid.search({x:3,z:0},{x:0,z:0},false,hazardPenaltyGrid(grid,zones));assert.equal(result.weighted,false);
+});
