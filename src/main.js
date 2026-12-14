@@ -776,7 +776,7 @@ function tryInteract() {
   if(it.kind==='clinicArchive'){
     const result=openClinicArchive(clinic);clinic=result.state;extras.updateClinic(clinic);
     if(result.event==='opened'){milestone('clinic');audio.pickup();queueAutosave();}
-    showToast({gas:'Сначала перекрой три видимые утечки газа в палатах.',notes:'Найди три врачебные записи: подсказки к дискам сохранены в дневнике.',wrong:'Диски настроены неверно. Перечитай записи.',opened:'Архив открыт: отец защищал семью, а не Хранителя. Его заметки помогают двигаться тише: дальность слышимости бега снижена на 20%.',solved:'Архив открыт. История и действие находки записаны в дневнике.'}[result.event],8000);return;
+    showToast({notes:'Найди три врачебные записи: подсказки к дискам сохранены в дневнике.',wrong:'Диски настроены неверно. Перечитай записи.',opened:'Архив открыт: отец защищал семью, а не Хранителя. Его заметки помогают двигаться тише: дальность слышимости бега снижена на 20%.',solved:'Архив открыт. История и действие находки записаны в дневнике.'}[result.event],8000);return;
   }
   if (it.kind === 'memory') {
     seenMemories.add(it.id); extras.markMemories(seenMemories);
@@ -1566,7 +1566,7 @@ function openJournal() {
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
   $('clinic-journal').textContent=`Лечебница: записей ${clinic.notes.length}/3, перекрыто утечек ${clinic.closed.length}/3. `+
     CLINIC_NOTES.filter(n=>clinic.notes.includes(n.id)).map(n=>n.text).join(' ')+
-    (clinic.solved?' Архив открыт: отец удерживал дверь ради семьи. Дальность, с которой Хранитель слышит бег, снижена на 20%; зрение и остальные шумы не изменились.':' Диски находятся у архива; сначала перекрой утечки и найди все записи. Вход — из старого хода.');
+    (clinic.solved?' Архив открыт: отец удерживал дверь ради семьи. Дальность, с которой Хранитель слышит бег, снижена на 20%; зрение и остальные шумы не изменились.':' Диски находятся у архива; найди все записи. Утечки можно перекрыть отдельно. Вход — из старого хода.');
   $('recharger-journal').textContent=`Пустых элементов: ${recharger.empty}/${MAX_EMPTY_CELLS}; использовано циклов: ${recharger.cycles}/${MAX_RECHARGE_CYCLES}. ${recharger.ready?'Заряженная батарейка ждёт в станции.':'Станция в подвале требует электричества и пустой элемент после использования батарейки.'} Один цикл длится ${RECHARGE_SECONDS} игровых секунд и шумит; сохранение ждёт окончания.`;
   $('motion-alarm-journal').textContent=`Свободно: ${motionAlarms.spare}/${ALARM_COUNT}; установлено: ${motionAlarms.armed.length}; сработало: ${motionAlarms.spent}. ${keyLabel(bindings.motionAlarm)} — поставить или забрать рядом. При приближении Хранителя метка звонит ${ALARM_SECONDS} секунд и расходуется, но не оглушает его; звук слышен ему тоже.`;
   $('wedge-journal').textContent=`Клинья: ${wedges.carried}/${MAX_WEDGES}; зафиксировано дверей: ${wedges.doors.length}. Открой обычную дверь и нажми ${keyLabel(bindings.wedge)}. Клин удерживает её открытой для всех, включая Хранителя.`;

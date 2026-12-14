@@ -1,13 +1,14 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {newClinic,validClinic,readClinicNote,closeClinicValve,tuneClinicDial,openClinicArchive,clinicGasAt,clinicHearingRange,CLINIC_NOTES,CLINIC_VALVES,CLINIC_ANSWER} from '../src/clinic.js';
 test('records, valves, symbols and archive form a gated, persistent investigation',()=>{
- let s=newClinic();assert.ok(validClinic(s));assert.equal(openClinicArchive(s).event,'gas');
+ let s=newClinic();assert.ok(validClinic(s));assert.equal(openClinicArchive(s).event,'notes');
  for(const valve of CLINIC_VALVES)s=closeClinicValve(s,valve.id);
  assert.equal(openClinicArchive(s).event,'notes');for(const note of CLINIC_NOTES)s=readClinicNote(s,note.id);
  assert.equal(openClinicArchive(s).event,'wrong');
  for(let i=0;i<3;i++)for(let j=0;j<CLINIC_ANSWER[i];j++)s=tuneClinicDial(s,i);
  const done=openClinicArchive(s);assert.equal(done.event,'opened');assert.ok(validClinic(done.state));assert.equal(openClinicArchive(done.state).event,'solved');
- assert.equal(tuneClinicDial(done.state,0),done.state);assert.equal(clinicHearingRange(10,done.state),8);assert.equal(clinicHearingRange(10,s),10);
+ assert.equal(tuneClinicDial(done.state,0),done.state);
+ const independent={...done.state,closed:[]};assert.ok(validClinic(independent));assert.equal(openClinicArchive(independent).event,'solved');assert.equal(clinicHearingRange(10,done.state),8);assert.equal(clinicHearingRange(10,s),10);
 });
 test('gas is local, unobstructed, non-stacking and permanently removed by its valve',()=>{
  const s=newClinic(),v=CLINIC_VALVES[0],point={floor:6,position:{x:v.x,z:v.z},visible:()=>true};

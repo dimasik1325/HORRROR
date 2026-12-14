@@ -95,8 +95,9 @@ test('clinic guidance follows tunnel prerequisites and tracks valves, clues and 
  const context={floor:0,powerOn:false,mainMarker:[0,0],secret:{clue:false,open:false},clinic:newClinic()};
  assert.match(routeForOptional('clinic',context).label,/лечебницы/);
  context.secret={clue:true,open:true};context.floor=6;
- assert.equal(routeForOptional('clinic',context).label,CLINIC_VALVES[0].label);
- context.clinic.closed=CLINIC_VALVES.map(v=>v.id);assert.equal(routeForOptional('clinic',context).label,CLINIC_NOTES[0].label);
+ assert.equal(routeForOptional('clinicGas',context).label,CLINIC_VALVES[0].label);
+ assert.equal(routeForOptional('clinic',context).label,CLINIC_NOTES[0].label);
+ context.clinic.closed=CLINIC_VALVES.map(v=>v.id);assert.equal(routeForOptional('clinicGas',context).complete,true);
  context.clinic.notes=CLINIC_NOTES.map(n=>n.id);assert.match(routeForOptional('clinic',context).label,/диск 1/);
  context.floor=5;assert.match(routeForOptional('clinic',context).label,/лечебницу/);
 });

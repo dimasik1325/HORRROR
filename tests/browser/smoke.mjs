@@ -769,9 +769,7 @@ try {
   await page.locator('#clinic-gas-status').waitFor({state:'hidden'});
   await page.locator('#clinic-cough-status').waitFor({state:'hidden',timeout:60000});
   await interactWith(-7,3,'Прочитать запись приёмной');
-  await interactWith(-6,-4,'Перекрыть вентиль палаты');
   await interactWith(7,-4,'Прочитать запись палаты');
-  await interactWith(6,-11,'Перекрыть вентиль кабинета');
   await interactWith(-7,-11,'Прочитать запись кабинета');
   await interactWith(0,-10,'Открыть архив лечебницы');await page.locator('#toast').filter({hasText:'Диски настроены неверно'}).waitFor();
   await interactWith(-3,-14,'Диск 1: круг');await page.locator('#prompt').filter({hasText:'Диск 1: солнце'}).waitFor();
@@ -781,7 +779,11 @@ try {
   await interactWith(0,-10,'Открыть архив лечебницы');await page.locator('#toast').filter({hasText:'Архив открыт'}).waitFor();
   await checkpointAt(0,5.4);const clinicSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
   assert.equal(clinicSave.player.floor,6);assert.equal(clinicSave.clinic.solved,true);
-  assert.equal(clinicSave.clinic.notes.length,3);assert.equal(clinicSave.clinic.closed.length,3);assert.deepEqual(clinicSave.clinic.dials,[1,2,3]);
+  assert.equal(clinicSave.clinic.notes.length,3);assert.equal(clinicSave.clinic.closed.length,1);assert.deepEqual(clinicSave.clinic.dials,[1,2,3]);
+  await interactWith(-6,-4,'Перекрыть вентиль палаты');
+  await interactWith(6,-11,'Перекрыть вентиль кабинета');
+  await checkpointAt(0,5.4);const ventsSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.equal(ventsSave.clinic.closed.length,3);assert.equal(ventsSave.clinic.solved,true);
   await page.keyboard.press('KeyJ');await page.locator('#clinic-journal').filter({hasText:'Архив открыт'}).waitFor();
   await page.locator('#note-area').selectOption('6');await page.locator('#player-note').fill('Запись лечебницы');
   await page.locator('#btn-journal-back').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});

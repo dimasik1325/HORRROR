@@ -3,7 +3,7 @@
 export const CLINIC_NOTES=[
  {id:'clinic-note-1',kind:'clinicNote',floor:6,x:-7,z:3,label:'Прочитать запись приёмной',text:'Запись врача: «Сначала он отвечал на свет. Первый символ — солнце. Не позволяйте детям смотреть на него».'},
  {id:'clinic-note-2',kind:'clinicNote',floor:6,x:7,z:-4,label:'Прочитать запись палаты',text:'Запись сестры: «Я слышала воду за стеной. Второй символ — волна. Отец не удерживал Хранителя, он удерживал дверь».'},
- {id:'clinic-note-3',kind:'clinicNote',floor:6,x:-7,z:-11,label:'Прочитать запись кабинета',text:'Последняя запись: «Третий символ — ключ. Если он позовёт моим голосом, не отвечай. Открой архив только после перекрытия газа».'},
+ {id:'clinic-note-3',kind:'clinicNote',floor:6,x:-7,z:-11,label:'Прочитать запись кабинета',text:'Последняя запись: «Третий символ — ключ. Если он позовёт моим голосом, не отвечай. Газ можно перекрыть вентилями; берегись кашля».'},
 ];
 export const CLINIC_VALVES=[
  {id:'clinic-valve-1',kind:'clinicValve',floor:6,x:6,z:3,label:'Перекрыть вентиль приёмной'},
@@ -25,7 +25,7 @@ const uniqueIds=(values,ids)=>Array.isArray(values)&&new Set(values).size===valu
 export function validClinic(s){
  return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).length===4&&uniqueIds(s.notes,noteIds)&&uniqueIds(s.closed,valveIds)&&
   Array.isArray(s.dials)&&s.dials.length===3&&s.dials.every(d=>Number.isInteger(d)&&d>=0&&d<CLINIC_SYMBOLS.length)&&typeof s.solved==='boolean'&&
-  (!s.solved||(s.notes.length===3&&s.closed.length===3&&s.dials.every((d,i)=>d===CLINIC_ANSWER[i])));
+  (!s.solved||(s.notes.length===3&&s.dials.every((d,i)=>d===CLINIC_ANSWER[i])));
 }
 export function readClinicNote(s,id){return noteIds.has(id)&&!s.notes.includes(id)?{...s,notes:[...s.notes,id]}:s;}
 export function closeClinicValve(s,id){return valveIds.has(id)&&!s.closed.includes(id)?{...s,closed:[...s.closed,id]}:s;}
@@ -35,7 +35,6 @@ export function tuneClinicDial(s,index){
 }
 export function openClinicArchive(s){
  if(s.solved)return {state:s,event:'solved'};
- if(s.closed.length<3)return {state:s,event:'gas'};
  if(s.notes.length<3)return {state:s,event:'notes'};
  if(!s.dials.every((d,i)=>d===CLINIC_ANSWER[i]))return {state:s,event:'wrong'};
  return {state:{...s,solved:true},event:'opened'};

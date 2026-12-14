@@ -35,9 +35,11 @@ function nextTransition(from,to) {
   return null;
 }
 export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic}) {
+  if(kind==='clinicGas' && clinic) {
+    return CLINIC_VALVES.find(v=>!clinic.closed.includes(v.id)) ?? {complete:true,label:'Все утечки лечебницы перекрыты.'};
+  }
   if(kind==='clinic' && clinic) {
     if(clinic.solved)return {complete:true,label:'Архив лечебницы открыт.'};
-    const valve=CLINIC_VALVES.find(v=>!clinic.closed.includes(v.id));if(valve)return valve;
     const note=CLINIC_NOTES.find(n=>!clinic.notes.includes(n.id));if(note)return note;
     const dial=CLINIC_DIALS.find(d=>clinic.dials[d.index]!==CLINIC_ANSWER[d.index]);
     return dial?{...dial,label:`Настроить диск ${dial.index+1} по записям`}:CLINIC_ARCHIVE;
@@ -105,7 +107,7 @@ export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice
   return null;
 }
 export function routeForOptional(kind,context) {
-  if(kind==='clinic' && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для лечебницы: '+route.label}:null;}
+  if((kind==='clinic'||kind==='clinicGas') && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для лечебницы: '+route.label}:null;}
   if(kind==='detector' && context.detector?.parts.length===DETECTOR_PARTS.length && !context.workshop?.claimed) {
     const route=routeForOptional('workshop',context);return route?{...route,label:'Для детектора: '+route.label}:null;
   }
