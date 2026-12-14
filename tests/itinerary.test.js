@@ -29,3 +29,11 @@ test('real navigation does not invent a second leg through an impassable wall',a
  const legs=itineraryRoute(grid,p(-2,0),[p(-1,0),p(2,0),p(-3,0)]);
  assert.equal(legs.length,2);assert.equal(legs[0].reached,true);assert.equal(legs[1].reached,false);
 });
+
+test('a stop cannot be completed through a closed door despite proximity',async()=>{
+ const {hasLineOfSight}=await import('../src/line-of-sight.js');
+ const player=p(-.3,0),stop=p(.3,0),wall={minX:-.08,maxX:.08,minZ:-.8,maxZ:.8,floor:0};
+ const state=addItineraryStop(newItinerary(),0,stop).state;
+ assert.equal(reachItineraryStop(state,0,player,hasLineOfSight([wall],0,player,stop)).event,null);
+ wall.disabled=true;assert.equal(reachItineraryStop(state,0,player,hasLineOfSight([wall],0,player,stop)).event,'reached');
+});

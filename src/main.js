@@ -2037,8 +2037,10 @@ function updatePlayer(dt) {
   stats.seconds+=dt; visitArea(player.floor);
   if($('map-goal').value==='itinerary' && itinerary[player.floor].length){
     const stop=itinerary[player.floor][0],near=Math.hypot(player.pos.x-stop.x,player.pos.z-stop.z)<ITINERARY_RADIUS;
-    const result=reachItineraryStop(itinerary,player.floor,{x:player.pos.x,z:player.pos.z},near&&hasLOS(player.pos,stop));itinerary=result.state;
-    if(result.event==='reached'){showToast(itinerary[player.floor].length?`Точка достигнута. Осталось: ${itinerary[player.floor].length}.`:'Все точки этого этажа достигнуты.',3500);updateTrackedGoal();queueAutosave();}
+    if(near&&hasLOS(player.pos,stop)){
+      const result=reachItineraryStop(itinerary,player.floor,{x:player.pos.x,z:player.pos.z});itinerary=result.state;
+      if(result.event==='reached'){showToast(itinerary[player.floor].length?`Точка достигнута. Осталось: ${itinerary[player.floor].length}.`:'Все точки этого этажа достигнуты.',3500);updateTrackedGoal();queueAutosave();}
+    }
   }
   if(activeGrounding || grounding.cooldown>0){
     const result=tickGrounding(grounding,activeGrounding,dt,groundingContext(movementPressed()));
