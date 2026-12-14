@@ -52,3 +52,11 @@ test('cough noise coexists with independent distractions and expires normally',(
  assert.equal(field.choose(()=>true),gas);field.tick(2);assert.equal(field.has('gas'),true);assert.equal(field.sources.includes(stone),false);
  field.tick(2);assert.equal(field.has('gas'),false);
 });
+
+test('patient reader error produces independent noise only on its floor and never overrides pursuit',()=>{
+ const field=new NoiseField(),reader=field.add(cue('case',6,6));field.add(cue('stone',6,2));
+ const eligible=(mode,floor)=>s=>canInvestigateNoise({mode,monsterFloor:floor,noiseFloor:s.floor,distance:5});
+ assert.equal(field.choose(eligible('patrol',6)),reader);assert.equal(field.choose(eligible('patrol',5)),null);
+ assert.equal(field.choose(eligible('hunt',6)),null);assert.equal(field.choose(eligible('search',6)),null);
+ field.tick(2);assert.equal(field.has('case'),true);field.tick(4);assert.equal(field.has('case'),false);
+});
