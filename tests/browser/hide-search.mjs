@@ -1,0 +1,58 @@
+// Observed hiding uses a normal checkpoint and real keyboard interactions.
+// Diagnostics are read-only and exist exclusively in browser-test mode.
+import {chromium} from 'playwright';
+import {spawn} from 'node:child_process';
+import assert from 'node:assert/strict';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','0.0.0.0','--port','5191','--strictPort','--mode','browser-test'],{stdio:['ignore','pipe','pipe']});
+server.stdout.pipe(process.stdout);server.stderr.pipe(process.stderr);
+let browser;
+try{
+ await new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(Error('Vite startup timed out')),30000);
+  server.stdout.on('data',data=>{if(String(data).replace(/\x1b\[[0-9;]*m/g,'').includes('Local:')){clearTimeout(timer);resolve();}});
+  server.on('exit',code=>reject(Error(`Vite exited ${code}`)));
+ });
+ browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ const page=await browser.newPage({viewport:{width:800,height:600}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('http://127.0.0.1:5191/',{waitUntil:'domcontentloaded'});
+ await page.locator('#menu:not(.hidden)').waitFor({timeout:45000});
+ await page.locator('#btn-settings').click();await page.locator('#setting-quality').selectOption('low');
+ await page.locator('#setting-renderScale').fill('0.5');await page.locator('#setting-difficulty').selectOption('hard');
+ await page.locator('#setting-scareLevel').selectOption('off');await page.locator('#btn-settings-back').click();
+ await page.locator('#btn-play').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+ await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+ await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+ const checkpoint=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+ Object.assign(checkpoint.player,{floor:0,x:-3.25,z:6.5,yaw:0,pitch:0,flashlightOn:true,battery:100});
+ Object.assign(checkpoint.monster,{floor:0,x:3,z:0.5,active:true,enraged:false});
+ checkpoint.awakenTimer=-1;checkpoint.upperTimer=-1;checkpoint.difficulty='hard';
+ async function enterObservedHide(){
+  // Each retry restores the same legal checkpoint. Patrol points are chosen
+  // dynamically; only proceed when sight and the six-metre entry rule agree.
+  for(let attempt=0;attempt<3;attempt++){
+   await page.evaluate(s=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(s)),checkpoint);
+   await page.reload({waitUntil:'domcontentloaded'});await page.locator('#menu:not(.hidden)').waitFor({timeout:45000});
+   await page.locator('#btn-continue').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+   try{
+    await page.waitForFunction(()=>{
+     const p=window.__horrrorWalk.snapshot(),g=p.guardian,d=Math.hypot(g.x-p.x,g.z-p.z);
+     return p.state==='playing'&&g.active&&g.mode==='hunt'&&g.grace<=0&&g.visible&&d>=6.2&&d<10;
+    },null,{timeout:35000});
+    await page.locator('#prompt').filter({hasText:'Спрятаться в шкафу'}).waitFor({timeout:5000});
+    await page.keyboard.press('KeyE');
+    await page.locator('#hide-search-status:not(.hidden)').waitFor({timeout:5000});return;
+   }catch(error){console.log('Retry observed hiding',attempt+1,await page.evaluate(()=>window.__horrrorWalk.snapshot()));if(attempt===2)throw error;}
+  }
+ }
+ await enterObservedHide();
+ await page.locator('#hide-search-status').filter({hasText:'ОСМАТРИВАЕТ УКРЫТИЕ'}).waitFor({timeout:90000});
+ await page.keyboard.press('KeyE');await page.locator('#hiding-status').waitFor({state:'hidden'});
+ await page.locator('#hide-search-status').waitFor({state:'hidden'});
+ await enterObservedHide();
+ await page.locator('#hide-search-status').filter({hasText:'ОСМАТРИВАЕТ УКРЫТИЕ'}).waitFor({timeout:90000});
+ await page.locator('#hiding-status').waitFor({state:'hidden',timeout:90000});
+ await page.locator('#toast').filter({hasText:'Хранитель открыл укрытие'}).waitFor({timeout:5000});
+ assert.deepEqual(errors,[]);console.log('Observed hiding: warning, escape and discovery passed.');
+}catch(error){console.error('::error::'+String(error.stack||error).replaceAll('\n','%0A'));process.exitCode=1;}
+finally{if(browser)await browser.close();server.kill('SIGTERM');}

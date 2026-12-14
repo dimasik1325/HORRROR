@@ -2450,7 +2450,8 @@ function updateMonster(dt) {
 if(import.meta.env.MODE==='browser-test') {
   window.__horrrorWalk=Object.freeze({
     garageModel:()=>Boolean(extras.garageCar.userData.sketchfab),
-    snapshot:()=>({x:player.pos.x,z:player.pos.z,floor:player.floor,yaw:player.yaw,state,objective:$('objective-text').textContent}),
+    snapshot:()=>({x:player.pos.x,z:player.pos.z,floor:player.floor,yaw:player.yaw,state,objective:$('objective-text').textContent,
+      hidden:player.hidden,guardian:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,mode:monster.mode,grace:monster.graceTimer,visible:monster.floor===player.floor&&hasLOS(player.pos,monster.pos)}}),
     path:(label)=>{
       const item=world.interactables.find(i=>(i.floor||0)===player.floor && i.label===label && !(i.group&&i.taken));
       if(!item) return null;
