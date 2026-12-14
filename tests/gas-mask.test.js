@@ -18,5 +18,5 @@ test('replacement consumes the one spare and never refills a usable filter',()=>
  assert.equal(useMaskBench({...r.state,charge:0},{monsterNear:false}).event,'empty');
 });
 test('mask checkpoint validation rejects inconsistent or forged state',()=>{
- const base=newGasMask();for(const v of [null,{...base,built:true},{...base,charge:1},{...base,active:true},{...base,spareAvailable:true},{...base,parts:['bad']},{...base,parts:['mask-shell','mask-shell']},{...base,charge:NaN}])assert.equal(validGasMask(v),false);
+ const base=newGasMask();for(const v of [null,{...base,built:true},{...base,charge:1},{...base,active:true},{...base,spareAvailable:true},{...base,spareFound:true,spareAvailable:false},{...base,parts:['bad']},{...base,parts:['mask-shell','mask-shell']},{...base,charge:NaN}])assert.equal(validGasMask(v),false);
 });

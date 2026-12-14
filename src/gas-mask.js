@@ -9,7 +9,7 @@ export const MASK_SPARE={id:'mask-spare',kind:'maskSpare',floor:6,x:-8,z:-1,name
 export const MASK_BENCH={id:'mask-bench',kind:'maskBench',floor:6,x:-4,z:-9,label:'Осмотреть стол респиратора'};
 const ids=new Set(MASK_PARTS.map(p=>p.id));
 export const newGasMask=()=>({parts:[],built:false,charge:0,active:false,spareFound:false,spareAvailable:false});
-export function validGasMask(s){return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).length===6&&Array.isArray(s.parts)&&new Set(s.parts).size===s.parts.length&&s.parts.every(id=>ids.has(id))&&typeof s.built==='boolean'&&Number.isFinite(s.charge)&&s.charge>=0&&s.charge<=MASK_CAPACITY&&typeof s.active==='boolean'&&typeof s.spareFound==='boolean'&&typeof s.spareAvailable==='boolean'&&(!s.built?s.charge===0&&!s.active:s.parts.length===ids.size)&&(!s.active||s.charge>0)&&(!s.spareAvailable||s.spareFound);}
+export function validGasMask(s){return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).length===6&&Array.isArray(s.parts)&&new Set(s.parts).size===s.parts.length&&s.parts.every(id=>ids.has(id))&&typeof s.built==='boolean'&&Number.isFinite(s.charge)&&s.charge>=0&&s.charge<=MASK_CAPACITY&&typeof s.active==='boolean'&&typeof s.spareFound==='boolean'&&typeof s.spareAvailable==='boolean'&&(!s.built?s.charge===0&&!s.active:s.parts.length===ids.size)&&(!s.active||s.charge>0)&&(!s.spareAvailable||s.spareFound)&&(!s.spareFound||s.spareAvailable||s.built);}
 export function collectMaskItem(s,id){
  if(id===MASK_SPARE.id)return s.spareFound?s:{...s,spareFound:true,spareAvailable:true};
  return ids.has(id)&&!s.parts.includes(id)?{...s,parts:[...s.parts,id]}:s;
