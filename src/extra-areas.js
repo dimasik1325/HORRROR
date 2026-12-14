@@ -1,3 +1,4 @@
+import { MEDICAL_SUPPLIES } from './medical-kit.js';
 import { WATCHLIGHTS, WATCH_RANGE, WATCH_HALF_ANGLE, watchAngle } from './watchlights.js';
 import { SMOKE_PARTS, SMOKE_BENCH } from './smoke-device.js';
 import { MASK_PARTS, MASK_SPARE, MASK_BENCH } from './gas-mask.js';
@@ -217,6 +218,13 @@ export function buildExtraAreas(scene, world) {
     const enabled=item.floor===4?s.yard:s.clinic;item.label=enabled?(liftReady(s)?`Поехать на подъёмнике: ${item.floor===4?'в лечебницу':'во двор'}`:'Осмотреть включённую сторону подъёмника'):LIFT_ENDPOINTS.find(e=>e.id===item.id).label;
     item.indicator.material.color.setHex(enabled?0x7abf91:0xad6f50);item.indicator.material.emissive.setHex(enabled?0x225b35:0x542011);
   }}
+  const medicalSupplies=MEDICAL_SUPPLIES.map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
+    const body=new THREE.Mesh(new THREE.BoxGeometry(.42,.27,.28),materials.metal);body.position.y=.55;group.add(body);
+    const marker=new THREE.Mesh(new THREE.SphereGeometry(.1,8,6),spec.type==='calm'?materials.blue:materials.glow);marker.position.y=.76;group.add(marker);
+    const item={...spec,label:`Взять: ${spec.name}`,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.05,group,taken:false};world.interactables.push(item);return item;
+  });
+  function updateMedicalSupplies(state){for(const item of medicalSupplies){item.taken=state.collected.includes(item.id);item.group.visible=!item.taken;}}
   const watchObjects=WATCHLIGHTS.map(spec=>{
     const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
     const post=new THREE.Mesh(new THREE.CylinderGeometry(.09,.12,1.2,8),materials.metal);post.position.y=.6;group.add(post);
@@ -601,5 +609,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,watchObjects,updateWatchlights,smokeObjects,updateSmokeParts,maskObjects,updateGasMask,quarantineDoor,circuitObjects,updateCircuits,liftObjects,updateServiceLift,medicalCaseObjects,updateMedicalCase,echoObjects,rescueObjects,rescueDoor,updateRescue,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
+  return {groups,medicalSupplies,updateMedicalSupplies,watchObjects,updateWatchlights,smokeObjects,updateSmokeParts,maskObjects,updateGasMask,quarantineDoor,circuitObjects,updateCircuits,liftObjects,updateServiceLift,medicalCaseObjects,updateMedicalCase,echoObjects,rescueObjects,rescueDoor,updateRescue,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
 }

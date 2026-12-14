@@ -447,3 +447,13 @@ test('sweeping detector controls are reachable, independent and do not mask othe
  const state=newWatchlights();extras.updateWatchlights(state,true,0);assert.ok(extras.watchObjects.every(o=>o.beam.visible));
  state.disabled.push(extras.watchObjects[0].id);extras.updateWatchlights(state,true,0);assert.equal(extras.watchObjects[0].beam.visible,false);assert.equal(extras.watchObjects[1].beam.visible,true);
 });
+
+test('portable medical supplies are accessible without masking other interactions',()=>{
+ const {world,extras}=makeWorld();assert.equal(extras.medicalSupplies.length,4);
+ for(const item of extras.medicalSupplies){
+  const entry=PORTALS.find(p=>p.to===item.floor),grid=new NavigationGrid(world.colliders,item.floor),start={x:entry.destX,z:entry.destZ};
+  const reachable=new Set(grid.search(start,start,true).cells),[x,z]=grid.toCell(item.pos);
+  assert.ok(reachable.has(grid.id(x,z)),`${item.id} unreachable`);
+  for(const other of world.interactables.filter(v=>(v.floor||0)===item.floor&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+});

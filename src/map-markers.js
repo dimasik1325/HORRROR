@@ -1,6 +1,7 @@
 // Explicit labels accompany colours, making the opt-in overlays readable
 // without relying on colour vision or requiring the player to memorise them.
 const MARKERS={
+  medicalSupply:{color:'#a9ddc9',symbol:'АП',label:'медицинские ампулы'},
   watchlight:{color:'#efc180',symbol:'ДВ',label:'датчики движения'},
   smokePart:{color:'#c7c7b9',symbol:'ДЧ',label:'детали дымовой завесы'},
   smokeBench:{color:'#c7c7b9',symbol:'ДС',label:'стол дымовой завесы'},
@@ -39,7 +40,7 @@ export function mapMarkers(items,{floor,category,seenMemories,usedRadios}) {
   const result=[];
   for(const item of items) {
     if((item.floor||0)!==floor || item.taken) continue;
-    const isResource=['watchlight','smokePart','smokeBench','maskPart','maskSpare','maskBench','quarantine','circuit','lift','caseReader','echoPanel','rescuePart','rescueConsole','rescueDoor','clinicValve','recharger','motionAlarm','wedgeSupply','stash','workLight','dynamo','tripwire','board','battery','stoneSupply','calmSupply'].includes(item.kind) || (item.kind==='radio'&&!usedRadios.has(item.id));
+    const isResource=['medicalSupply','watchlight','smokePart','smokeBench','maskPart','maskSpare','maskBench','quarantine','circuit','lift','caseReader','echoPanel','rescuePart','rescueConsole','rescueDoor','clinicValve','recharger','motionAlarm','wedgeSupply','stash','workLight','dynamo','tripwire','board','battery','stoneSupply','calmSupply'].includes(item.kind) || (item.kind==='radio'&&!usedRadios.has(item.id));
     const isStory=item.kind==='caseFragment' || item.kind==='clinicNote' || (item.kind==='memory'&&!seenMemories.has(item.id)) || item.kind==='recording' || item.kind==='tunnelNote';
     if(!(category==='resources'&&isResource || category==='story'&&isStory))continue;
     const mark=MARKERS[item.kind];

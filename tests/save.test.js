@@ -356,3 +356,11 @@ test('detector progress requires power and access and preserves alarm cooldown',
  d.watchlights.disabled.push('watch-tunnel');assert.equal(parse(d),null);d.secret={clue:true,open:true};d.pump={valve:true,drained:true};d.attic={clue:true,discs:[...ATTIC_SOLUTION],solved:true};d.watchlights.nextAlarm=20;
  assert.deepEqual(parse(d).watchlights,d.watchlights);d.watchlights.nextAlarm=-1;assert.equal(parse(d),null);
 });
+
+test('medical doses and cooldown survive checkpoints and inaccessible supplies are rejected',async()=>{
+ const {newMedicalKit,collectMedicalSupply}=await import('../src/medical-kit.js'),{ATTIC_SOLUTION}=await import('../src/attic-puzzle.js');const d=sample();assert.ok(parse(d));
+ let kit=collectMedicalSupply(newMedicalKit(),'aid-calm-cellar');d.medicalKit=kit;assert.deepEqual(parse(d).medicalKit,kit);
+ kit=collectMedicalSupply(kit,'aid-calm-tunnel');d.medicalKit=kit;assert.equal(parse(d),null);
+ d.powerOn=true;d.inventory=['fuse'];d.pump={valve:true,drained:true};d.attic={clue:true,discs:[...ATTIC_SOLUTION],solved:true};d.secret={clue:true,open:true};kit.nextUse=42;
+ assert.deepEqual(parse(d).medicalKit,kit);d.medicalKit.calm=3;assert.equal(parse(d),null);
+});
