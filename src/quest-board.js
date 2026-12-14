@@ -5,6 +5,7 @@ export const QUEST_CATALOG=Object.freeze([
  {id:'garage',title:'Побег через гараж',group:'escape'},
  {id:'secret',title:'Старый ход',group:'escape'},
  {id:'rescue',title:'Аварийный сигнал',group:'escape'},
+ {id:'quarantine',title:'Карантин лечебницы',group:'escape'},
  {id:'workshop',title:'Тайник мастерской',group:'equipment'},
  {id:'flash',title:'Защитная вспышка',group:'equipment'},
  {id:'detector',title:'Детектор Хранителя',group:'equipment'},

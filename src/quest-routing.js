@@ -1,3 +1,4 @@
+import { QUARANTINE_CONSOLE, quarantineMissing } from './quarantine-ending.js';
 import { CIRCUITS } from './live-circuits.js';
 import { LIFT_ENDPOINTS, liftReady, liftTransitions } from './service-lift.js';
 import { CASE_FRAGMENTS, CASE_READER } from './medical-case.js';
@@ -41,6 +42,7 @@ function nextTransition(from,to,serviceLift) {
   return null;
 }
 export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits}) {
+  if(kind==='quarantine')return QUARANTINE_CONSOLE;
   if(kind==='circuits' && circuits){const next=CIRCUITS.find(c=>!circuits.disabled.includes(c.id));return next?{...next,label:`Отключить кабель: ${next.name}`}:{complete:true,label:'Все повреждённые кабели отключены.'};}
   if(kind==='serviceLift' && serviceLift){if(liftReady(serviceLift))return {complete:true,label:'Служебный подъёмник работает.'};return LIFT_ENDPOINTS.find(p=>!(p.floor===4?serviceLift.yard:serviceLift.clinic));}
   if(kind==='medicalCase' && medicalCase){if(medicalCase.solved)return {complete:true,label:'История пациентки восстановлена.'};const fragment=CASE_FRAGMENTS.find(f=>!medicalCase.fragments.includes(f.id));return fragment?{...fragment,label:`Взять: ${fragment.name}`}:CASE_READER;}
@@ -130,6 +132,12 @@ export function routeForOptional(kind,context) {
       return edge?{x:edge.x,z:edge.z,label:`${edge.label} → восстановить питание для передатчика`}:{x:context.mainMarker[0],z:context.mainMarker[1],label:'Сначала восстанови питание для передатчика.'};
     }
     if(!part && !context.clinic?.solved){const route=routeForOptional('clinic',context);return route?{...route,label:'Для аварийного сигнала: '+route.label}:null;}
+  }
+  if(kind==='quarantine'){
+    const missing=quarantineMissing(context);
+    if(missing==='power'){const edge=context.floor===0?null:nextTransition(context.floor,0,context.serviceLift);return edge?{...edge,label:`${edge.label} → восстановить питание`}:{x:context.mainMarker[0],z:context.mainMarker[1],label:'Для карантина сначала восстанови питание.'};}
+    const prerequisite={archive:'clinic',history:'medicalCase',gas:'clinicGas',lift:'serviceLift'}[missing];
+    if(prerequisite){const route=routeForOptional(prerequisite,context);return route?{...route,label:'Для карантина: '+route.label}:null;}
   }
   if(kind==='circuits' && context.circuits){
     if(!context.powerOn){const edge=context.floor===0?null:nextTransition(context.floor,0,context.serviceLift);return edge?{...edge,label:`${edge.label} → восстановить питание`}:{x:context.mainMarker[0],z:context.mainMarker[1],label:'Сначала восстанови питание для отключения кабелей.'};}

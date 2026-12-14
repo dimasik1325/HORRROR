@@ -1,3 +1,4 @@
+import { QUARANTINE_CONSOLE, QUARANTINE_CONFIRM_SECONDS, quarantineMissing, useQuarantine, tickQuarantine } from './quarantine-ending.js';
 import { buildQuestBoard } from './quest-board.js';
 import { CIRCUITS, CIRCUIT_NOISE, CIRCUIT_STAMINA, newCircuits, circuitPhase, circuitContact, disableCircuit, stepCircuits } from './live-circuits.js';
 import { LIFT_ENDPOINTS, LIFT_NOISE, newServiceLift, liftReady, useServiceLift, liftTransitions } from './service-lift.js';
@@ -114,6 +115,7 @@ let stats = newRunStats(), chronicle = newChronicle();
 let contract=newContract();
 let serviceLift=newServiceLift();
 let circuits=newCircuits();
+let armedQuarantine=null;
 function milestone(id){chronicle=recordMilestone(chronicle,id,stats.seconds,player.floor);}
 function visitArea(floor){if(!stats.visited.includes(floor))milestone(`floor${floor}`);visitFloor(stats,floor);}
 let mapPins = newMapPins();
@@ -795,6 +797,12 @@ function tryInteract() {
     if(result.event==='reward') { milestone('workshop');audio.pickup(); queueAutosave(); } else audio.doorCreak();
     showToast(messages[result.event],5500); return;
   }
+  if(it.kind==='quarantine'){
+    const result=useQuarantine(armedQuarantine,{seconds:stats.seconds,powerOn,clinic,medicalCase,serviceLift,monsterNear:monster.active&&monster.floor===player.floor&&player.pos.distanceTo(monster.pos)<6});armedQuarantine=result.armed;
+    if(result.event==='confirm'){audio.doorCreak();winGame('quarantine');return;}
+    const messages={danger:'Хранитель слишком близко: пульт опасно использовать.',power:'Для карантина необходимо восстановить питание.',archive:'Сначала открой архив лечебницы.',history:'Сначала восстанови историю пациентки.',gas:'Сначала перекрой все три утечки лечебницы.',lift:'Сначала включи обе стороны служебного подъёмника.',invalid:'Пульт недоступен.',armed:`Это отдельная концовка: лечебница будет запечатана. Нажми E ещё раз в течение ${QUARANTINE_CONFIRM_SECONDS} игровых секунд или отойди, чтобы отменить.`};
+    showToast(messages[result.event],7500);return;
+  }
   if(it.kind==='circuit'){
     const result=disableCircuit(circuits,it.id,{powerOn,seconds:stats.seconds});circuits=result.state;extras.updateCircuits(circuits,powerOn,stats.seconds);
     if(result.event==='disabled-now'){audio.doorCreak();queueAutosave();if(circuits.disabled.length===CIRCUITS.length)milestone('circuits');}
@@ -1039,7 +1047,7 @@ function updateContractStatus(){
 }
 function renderContracts(){
  let entries=[];try{entries=parseContractArchive(localStorage.getItem(CONTRACT_ARCHIVE_KEY));}catch{/* optional local storage */}
- const endings={front:'парадная дверь',garage:'гараж',secret:'старый ход',rescue:'аварийный выход'},difficulties={easy:'лёгкая',normal:'обычная',hard:'сложная'};
+ const endings={front:'парадная дверь',garage:'гараж',secret:'старый ход',rescue:'аварийный выход',quarantine:'карантин'},difficulties={easy:'лёгкая',normal:'обычная',hard:'сложная'};
  $('contract-description').textContent=CONTRACTS[$('contract-choice').value]?.description||CONTRACTS.none.description;
  $('contract-records').textContent=entries.length?entries.map(e=>`${CONTRACTS[e.id].title}: ${formatContractDuration(e.seconds)} · ${endings[e.ending]} · ${difficulties[e.difficulty]}`).join(' | '):'Завершённых испытаний пока нет.';
 }
@@ -1073,7 +1081,8 @@ function startGame() {
   cancelActiveBenchmark('Измерение отменено: начато другое прохождение.');
   cancelContractClear();contract=newContract($('contract-choice').value);updateContractStatus();
   guardianTracks.clear();renderGuardianTracks();hideSearch=null;$('hide-search-status').classList.add('hidden');
-  endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.rescueDoor.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
+  armedQuarantine=null;$('quarantine-status').classList.add('hidden');
+  endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.rescueDoor.group.rotation.y=0;extras.quarantineDoor.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
   playerNotes=newPlayerNotes();signalPuzzle=newSignalPuzzle();extras.updateSignal(signalPuzzle);
   grounding=newGrounding();activeGrounding=null;updateGroundingStatus();
@@ -1167,6 +1176,7 @@ function applyEndingFrame(frame){
   if(frame.type==='front')world.frontDoor.rotation.y=frame.door;
   if(frame.type==='secret')extras.tunnelExit.group.rotation.y=frame.door;
   if(frame.type==='rescue')extras.rescueDoor.group.rotation.y=frame.door;
+  if(frame.type==='quarantine')extras.quarantineDoor.group.rotation.y=frame.door;
   if(frame.car)extras.garageCar.position.set(frame.car[0],0,frame.car[1]);
   if($('ending-caption').textContent!==frame.caption)$('ending-caption').textContent=frame.caption;
 }
@@ -1182,11 +1192,11 @@ function winGame(ending='front') {
   $('win-stats').textContent=formatRunStats(stats);
   const contractOutcome=contractResult(contract);
   if(contractOutcome==='success'){
-    const result=recordContract(localStorage,contract,stats.seconds,ending,settings.difficulty);
+    let result;try{result=recordContract(localStorage,contract,stats.seconds,ending,settings.difficulty);}catch{result=recordContract(null,contract,stats.seconds,ending,settings.difficulty);}
     $('win-contract').textContent=`Испытание «${CONTRACTS[contract.id].title}» выполнено. `+(result.persisted?'Результат записан на этом устройстве.':'Локальное хранилище недоступно.');
   }else $('win-contract').textContent=contractOutcome==='failed'?`Испытание «${CONTRACTS[contract.id].title}» не выполнено; нарушений: ${contract.violations}.`:'';
   renderContracts();
-  $('win-text').textContent=ending==='rescue' ? 'Ты открыл аварийную дверь. За ней услышали сигнал и ждали помощи, но в приёмнике ещё звучит голос сестры: «Это не я ответила тебе».' : ending==='garage' ? 'Двигатель ожил. Ты выехал через гараж и оставил дом позади. На пассажирском сиденье лежит кассета сестры — ты не помнишь, чтобы клал её туда.' : ending==='secret' ? 'Ты пролез через старый ход и выбрался за оградой. В мокрой земле видны следы сестры — они уходят к лесу, но рядом с ними тянется ещё одна цепочка следов.' : 'Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…';
+  $('win-text').textContent=ending==='quarantine' ? 'Ты запечатал лечебницу и поднялся на подъёмнике с записями пациентки. Дом больше не зовёт тебя, но на последней странице сестра предупреждает: тишина не означает, что Хранитель исчез.' : ending==='rescue' ? 'Ты открыл аварийную дверь. За ней услышали сигнал и ждали помощи, но в приёмнике ещё звучит голос сестры: «Это не я ответила тебе».' : ending==='garage' ? 'Двигатель ожил. Ты выехал через гараж и оставил дом позади. На пассажирском сиденье лежит кассета сестры — ты не помнишь, чтобы клал её туда.' : ending==='secret' ? 'Ты пролез через старый ход и выбрался за оградой. В мокрой земле видны следы сестры — они уходят к лесу, но рядом с ними тянется ещё одна цепочка следов.' : 'Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…';
   hide('hud');world.monster.visible=false;viewTorch.visible=false;flashlight.intensity=0;
   if(!settings.endingScenes || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){finishEnding();return;}
   endingScene={ending,start:performance.now()};applyEndingFrame(endingFrame(ending,0));
@@ -1729,6 +1739,8 @@ function openJournal() {
   $('nursery-journal').textContent=nursery.opened?'Сундук детской открыт. Можно нести четыре батарейки.':`Детская игра: найдено записок ${nursery.notes.length}/3. `+NURSERY_NOTES.map(n=>nursery.notes.includes(n.id)?`Записка ${n.order}: ${n.text}`:`Записка ${n.order} ещё не найдена (${n.area}).`).join(' ');
   $('detector-journal').textContent=detector.built?`Детектор собран. ${keyLabel(bindings.detector)} — сигнал на 6 секунд за ${DETECTOR_COST}% заряда, затем восстановление 20 секунд.`:`Детектор: деталей ${detector.parts.length}/2. Осталось найти: ${DETECTOR_PARTS.filter(p=>!detector.parts.includes(p.id)).map(p=>p.name).join(', ')}. Собери его в открытом тайнике мастерской.`;
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
+  const missingQuarantine=quarantineMissing({powerOn,clinic,medicalCase,serviceLift});
+  $('quarantine-journal').textContent=missingQuarantine?`Пульт карантина в лечебнице: сначала нужны ${ {power:'питание',archive:'архив лечебницы',history:'история пациентки',gas:'перекрытые утечки',lift:'обе стороны подъёмника'}[missingQuarantine]}.`:'Пульт карантина готов. Это отдельная необязательная концовка; первое нажатие показывает предупреждение, второе подтверждает выбор.';
   $('circuits-journal').textContent=`Повреждённые кабели: отключено ${circuits.disabled.length}/${CIRCUITS.length}. Зелёный сигнал — безопасно, жёлтый — скоро разряд, красный — опасно. Отключай в зелёной фазе; контакт во время красной фазы расходует выносливость и создаёт шум. Нужны питание и доступ к старому ходу.`;
   $('lift-journal').textContent=liftReady(serviceLift)?'Служебный подъёмник работает в обе стороны между двором и лечебницей. Переход выполняется взаимодействием, Хранитель может последовать.':`Служебный подъёмник: двор ${serviceLift.yard?'включён':'не включён'}, лечебница ${serviceLift.clinic?'включена':'не включена'}. Обе стороны требуют питания и должны быть включены отдельно; механизм шумит.`;
   $('medical-case-journal').textContent=(medicalCase.solved?'История пациентки восстановлена. До кашля в газу теперь шесть вместо четырёх игровых секунд; сам газ по-прежнему опасен. ':`Записей: ${medicalCase.fragments.length}/3. Восстанови порядок на столе лечебницы; ошибка шумит. `)+CASE_FRAGMENTS.filter(f=>medicalCase.fragments.includes(f.id)).map(f=>f.name+': '+f.text).join(' ');
@@ -2117,6 +2129,9 @@ function updatePlayer(dt) {
   // рассудок
   const distToMonster = player.floor === monster.floor ? player.pos.distanceTo(monster.pos) : Infinity;
   let drain = darknessSanityDrain({flashlightOn:player.flashlightOn,battery:player.battery,areaLit});
+  armedQuarantine=tickQuarantine(armedQuarantine,{seconds:stats.seconds,floor:player.floor,distance:Math.hypot(player.pos.x-QUARANTINE_CONSOLE.x,player.pos.z-QUARANTINE_CONSOLE.z)});
+  const quarantineStatus=$('quarantine-status');quarantineStatus.classList.toggle('hidden',!armedQuarantine);
+  if(armedQuarantine){const text=`КАРАНТИН: повторное E — завершить игру · ${Math.ceil(armedQuarantine.expires-stats.seconds)} с · отойди для отмены`;if(quarantineStatus.textContent!==text)quarantineStatus.textContent=text;}
   extras.updateCircuits(circuits,powerOn,stats.seconds);
   const nearbyCircuit=CIRCUITS.find(c=>c.floor===player.floor&&Math.hypot(c.x-player.pos.x,c.z-player.pos.z)<2&&!circuits.disabled.includes(c.id));
   const circuitStatus=$('circuit-status');circuitStatus.classList.toggle('hidden',!nearbyCircuit);

@@ -6,6 +6,7 @@ const captions={
  garage:['Двигатель отвечает после долгой тишины.','Машина направляется к воротам.'],
  secret:['Решётка позади.','За последней дверью слышен ветер.'],
  rescue:['Сигнал ушёл в эфир.','За аварийной дверью раздаются шаги.'],
+ quarantine:['Замки лечебницы закрываются один за другим.','Подъёмник уносит тебя вместе с записями пациентки.'],
 };
 const lerp=(a,b,t)=>a+(b-a)*t;
 const smooth=t=>t*t*(3-2*t);
@@ -20,6 +21,8 @@ export function endingFrame(ending,seconds){
   camera=[0,18.65,lerp(-13,-14,p)];target=[0,18.35,-15.6];door=Math.PI/2*open;
  }else if(type==='rescue'){
   camera=[8,22.05,lerp(-12.8,-13.5,p)];target=[8,21.75,-15.4];door=Math.PI/2*open;
+ }else if(type==='quarantine'){
+  camera=[0,22.05,lerp(3.0,2.0,p)];target=[0,21.75,0.8];door=-Math.PI/2*open;
  }else{
   car=[lerp(7,6,open),lerp(-11.5,-5.7,p)];
   camera=[4.0,15.45,-3.1];target=[car[0],14.25,car[1]];

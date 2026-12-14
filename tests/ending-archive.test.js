@@ -16,3 +16,9 @@ test('storage failures do not lose session unlocks; reset detects concurrent cha
  assert.equal(clearEndingArchive(s,prior),'changed');assert.deepEqual(parseEndingArchive(s.getItem(ENDING_ARCHIVE_KEY)),['front','garage']);
  assert.equal(clearEndingArchive(s,s.getItem(ENDING_ARCHIVE_KEY)),'cleared');assert.equal(s.getItem(ENDING_ARCHIVE_KEY),null);
 });
+
+test('old four-ending archives migrate without losing entries and quarantine is distinct',()=>{
+ const s=fake();s.setItem(ENDING_ARCHIVE_KEY,JSON.stringify({version:1,unlocked:['front','garage','secret','rescue']}));
+ const old=parseEndingArchive(s.getItem(ENDING_ARCHIVE_KEY));assert.equal(old.length,4);const result=recordEnding(s,old,'quarantine');
+ assert.equal(result.unlocked.length,5);assert.equal(result.unlocked[4],'quarantine');assert.equal(result.persisted,true);
+});

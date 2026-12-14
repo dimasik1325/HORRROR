@@ -6,6 +6,7 @@ export const ENDING_ARCHIVE=[
  {id:'garage',title:'Гараж',summary:'Машина увезла тебя от дома; на сиденье оказалась кассета сестры.'},
  {id:'secret',title:'Старый ход',summary:'За оградой обнаружились следы сестры и ещё чьи-то следы.'},
  {id:'rescue',title:'Аварийный сигнал',summary:'Сигнал вывел помощь к лечебнице, но ответил на него не только человек.'},
+ {id:'quarantine',title:'Карантин',summary:'Лечебница запечатана, а записи пациентки вынесены из дома.'},
 ];
 const ids=new Set(ENDING_ARCHIVE.map(e=>e.id));
 export function parseEndingArchive(raw){

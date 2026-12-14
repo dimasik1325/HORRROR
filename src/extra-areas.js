@@ -1,3 +1,4 @@
+import { QUARANTINE_CONSOLE } from './quarantine-ending.js';
 import { CIRCUITS, circuitPhase } from './live-circuits.js';
 import { LIFT_ENDPOINTS, liftReady } from './service-lift.js';
 import { CASE_FRAGMENTS, CASE_READER } from './medical-case.js';
@@ -184,6 +185,12 @@ export function buildExtraAreas(scene, world) {
     }
   }
 
+  const quarantineDoor=(()=>{
+    const spec=QUARANTINE_CONSOLE,group=new THREE.Group();group.position.set(spec.x,0,spec.z);clinic.add(group);
+    const panel=new THREE.Mesh(new THREE.BoxGeometry(1.2,1.8,.18),materials.metal);panel.position.y=.9;group.add(panel);
+    const marker=new THREE.Mesh(new THREE.BoxGeometry(.25,.25,.04),materials.glow);marker.position.set(0,1.15,.12);group.add(marker);
+    const item={...spec,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.2,group};world.interactables.push(item);return item;
+  })();
   const circuitObjects=CIRCUITS.map(spec=>{
     const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
     const cable=new THREE.Mesh(new THREE.BoxGeometry(1.25,.05,.12),materials.metal);cable.position.y=.05;group.add(cable);
@@ -567,5 +574,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,circuitObjects,updateCircuits,liftObjects,updateServiceLift,medicalCaseObjects,updateMedicalCase,echoObjects,rescueObjects,rescueDoor,updateRescue,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
+  return {groups,quarantineDoor,circuitObjects,updateCircuits,liftObjects,updateServiceLift,medicalCaseObjects,updateMedicalCase,echoObjects,rescueObjects,rescueDoor,updateRescue,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
 }

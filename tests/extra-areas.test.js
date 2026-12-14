@@ -410,3 +410,8 @@ test('live electrical controls are accessible and do not obscure other interacta
  extras.updateCircuits({disabled:[item.id],nextShock:0},true,8);assert.match(item.label,/отключён/);
  extras.updateCircuits(s,false,0);assert.match(item.label,/Отключить/);
 });
+
+test('quarantine console is reachable and not masked by other ward objects',()=>{
+ const {world,extras}=makeWorld(),item=extras.quarantineDoor,entry=PORTALS.find(p=>p.to===6),grid=new NavigationGrid(world.colliders,6),start={x:entry.destX,z:entry.destZ},reachable=new Set(grid.search(start,start,true).cells),[x,z]=grid.toCell(item.pos);
+ assert.ok(reachable.has(grid.id(x,z)));for(const other of world.interactables.filter(v=>(v.floor||0)===6&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+});

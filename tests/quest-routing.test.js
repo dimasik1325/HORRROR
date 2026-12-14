@@ -149,3 +149,12 @@ test('electrical hazard route follows power, disabled controls and tunnel prereq
  c.secret={clue:true,open:true};c.floor=5;assert.equal(routeForOptional('circuits',c).x,CIRCUITS[2].x);
  c.circuits.disabled.push(CIRCUITS[2].id);assert.equal(routeForOptional('circuits',c).complete,true);
 });
+
+test('quarantine route explains and follows each independent prerequisite',async()=>{
+ const {newClinic}=await import('../src/clinic.js');const {newMedicalCase,CASE_ANSWER}=await import('../src/medical-case.js');const {QUARANTINE_CONSOLE}=await import('../src/quarantine-ending.js');
+ const c=context(0,{powerOn:false,secret:{clue:true,open:true},clinic:newClinic(),medicalCase:newMedicalCase(),serviceLift:{yard:true,clinic:true}});
+ assert.match(routeForOptional('quarantine',c).label,/питание/);c.powerOn=true;c.floor=6;assert.match(routeForOptional('quarantine',c).label,/карантина/);
+ c.clinic={notes:['clinic-note-1','clinic-note-2','clinic-note-3'],dials:[1,2,3],solved:true,closed:[]};assert.match(routeForOptional('quarantine',c).label,/карантина/);
+ c.medicalCase={fragments:[...CASE_ANSWER],sequence:[...CASE_ANSWER],solved:true};assert.match(routeForOptional('quarantine',c).label,/вентиль/);
+ c.clinic.closed=['clinic-valve-1','clinic-valve-2','clinic-valve-3'];assert.equal(routeForOptional('quarantine',c).x,QUARANTINE_CONSOLE.x);
+});

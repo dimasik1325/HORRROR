@@ -731,10 +731,10 @@ try {
   // modify the checkpoint. A cancelled reset must preserve the entry.
   await page.locator('#btn-win-menu').click();
   await page.locator('#btn-ending-archive').click();
-  await page.locator('#ending-archive-count').filter({hasText:'1 / 4'}).waitFor();
+  await page.locator('#ending-archive-count').filter({hasText:'1 / 5'}).waitFor();
   await page.locator('#ending-archive-list').filter({hasText:'Парадная дверь'}).waitFor();
   await page.locator('#btn-clear-archive').click();await page.locator('#btn-cancel-clear-archive').click();
-  await page.locator('#ending-archive-count').filter({hasText:'1 / 4'}).waitFor();
+  await page.locator('#ending-archive-count').filter({hasText:'1 / 5'}).waitFor();
   await page.locator('#btn-archive-back').click();
   // Resume the last real checkpoint and choose the independent garage ending.
   await page.locator('#btn-continue').click();
@@ -876,6 +876,15 @@ try {
   assert.equal(caseDone.medicalCase.solved,true);assert.ok(caseDone.chronicle.some(e=>e.id==='medicalCase'));
   await page.keyboard.press('KeyJ');await page.locator('#medical-case-journal').filter({hasText:'История пациентки восстановлена'}).waitFor();
   await page.locator('#btn-journal-back').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  // A separate, explicitly confirmed ending uses the archive, patient history,
+  // sealed gas and both lift controls. Return to the saved game afterwards.
+  await interactWith(0,1,'Осмотреть пульт карантина');
+  await page.locator('#quarantine-status:not(.hidden)').waitFor();
+  await page.keyboard.press('KeyE');await page.locator('#ending-scene:not(.hidden)').waitFor();
+  await page.locator('#ending-caption').filter({hasText:'Замки лечебницы'}).waitFor();
+  await page.locator('#btn-skip-ending').click();await page.locator('#win-text').filter({hasText:'запечатал лечебницу'}).waitFor();
+  await page.locator('#btn-win-menu').click();await page.locator('#btn-continue').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   // The memory round is live gameplay: the active round blocks saves, can be
   // cancelled at the panel, and remains compatible with old checkpoints.
   await interactWith(0,-6,'Запустить музыкальный код');
@@ -914,9 +923,9 @@ try {
   await page.locator('#btn-win-menu').click();
   const archiveCheckpoint=await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1'));
   await page.locator('#btn-ending-archive').click();
-  await page.locator('#ending-archive-count').filter({hasText:'4 / 4'}).waitFor();
+  await page.locator('#ending-archive-count').filter({hasText:'5 / 5'}).waitFor();
   await page.locator('#btn-clear-archive').click();await page.locator('#btn-confirm-clear-archive').click();
-  await page.locator('#ending-archive-count').filter({hasText:'0 / 4'}).waitFor();
+  await page.locator('#ending-archive-count').filter({hasText:'0 / 5'}).waitFor();
   assert.equal(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')),archiveCheckpoint);
   await page.locator('#btn-archive-back').click();
   await page.locator('#menu-slot').selectOption('2');

@@ -13,7 +13,7 @@ export function newContract(id='none'){return {id:Object.hasOwn(CONTRACTS,id)?id
 export function validContract(s){return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).length===2&&Object.hasOwn(CONTRACTS,s.id)&&Number.isSafeInteger(s.violations)&&s.violations>=0&&s.violations<=10000000&&(s.id!=='none'||s.violations===0);}
 export function contractAction(s,event){return validContract(s)&&actions[event]===s.id?{...s,violations:Math.min(10000000,s.violations+1)}:s;}
 export function contractResult(s){if(!validContract(s)||s.id==='none')return 'none';return s.violations?'failed':'success';}
-const ids=Object.keys(CONTRACTS).filter(id=>id!=='none'),endings=new Set(['front','garage','secret','rescue']),difficulties=new Set(['easy','normal','hard']);
+const ids=Object.keys(CONTRACTS).filter(id=>id!=='none'),endings=new Set(['front','garage','secret','rescue','quarantine']),difficulties=new Set(['easy','normal','hard']);
 export function parseContractArchive(raw){
  try{
   const data=JSON.parse(raw);if(!data||data.version!==1||!Array.isArray(data.entries)||data.entries.length>ids.length)return [];
