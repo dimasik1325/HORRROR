@@ -66,3 +66,8 @@ test('new wedge and signal keys migrate old bindings without conflicts',()=>{
  const {wedge,motionAlarm,...old}=DEFAULT_BINDINGS;old.map='KeyP';old.journal='KeyO';
  const migrated=normalizeBindings(old);assert.equal(migrated.map,'KeyP');assert.equal(migrated.journal,'KeyO');assert.ok(validBindings(migrated));
 });
+
+test('old remapped controls migrate the listening action without collisions',()=>{
+ const old={...DEFAULT_BINDINGS};delete old.listen;old.interact='KeyL';
+ const migrated=normalizeBindings(old);assert.equal(migrated.interact,'KeyL');assert.notEqual(migrated.listen,'KeyL');assert.ok(validBindings(migrated));
+});

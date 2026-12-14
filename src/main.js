@@ -1,3 +1,4 @@
+import { LISTEN_SECONDS, newListening, startListening, tickListening, oppositeDoorSides } from './door-listening.js';
 import { inFlood, stepFloodNoise, SPLASH_NOISE } from './flood-noise.js';
 import { QUARANTINE_CONSOLE, QUARANTINE_CONFIRM_SECONDS, quarantineMissing, useQuarantine, tickQuarantine } from './quarantine-ending.js';
 import { buildQuestBoard } from './quest-board.js';
@@ -118,6 +119,7 @@ let serviceLift=newServiceLift();
 let circuits=newCircuits();
 let armedQuarantine=null;
 let floodNoiseElapsed=0;
+let listening=newListening(),activeListening=null;
 function milestone(id){chronicle=recordMilestone(chronicle,id,stats.seconds,player.floor);}
 function visitArea(floor){if(!stats.visited.includes(floor))milestone(`floor${floor}`);visitFloor(stats,floor);}
 let mapPins = newMapPins();
@@ -419,9 +421,20 @@ function updateGroundingStatus(){
   if(el.textContent!==text)el.textContent=text;
 }
 function triggerGrounding(){
-  const result=startGrounding(grounding,activeGrounding,groundingContext(movementPressed()));grounding=result.state;activeGrounding=result.active;updateGroundingStatus();
+  const result=startGrounding(grounding,activeGrounding,groundingContext(movementPressed()||!!activeListening));grounding=result.state;activeGrounding=result.active;updateGroundingStatus();
   const messages={active:'Упражнение уже идёт. Движение или включение фонаря его прервёт.',hidden:'В укрытии упражнение выполнять нельзя.',light:'Выключи фонарь перед упражнением.',moving:'Остановись перед упражнением.',cooldown:`Отдыхай ещё ${Math.ceil(grounding.cooldown)} с.`,calm:'Ты достаточно спокоен; упражнение доступно при рассудке 82% или ниже.',danger:'Сначала оторвись от Хранителя.',invalid:'Упражнение сейчас недоступно.',start:`Стой неподвижно с выключенным фонарём ${GROUNDING_DURATION} игровых секунд. Движение, фонарь и приближение Хранителя прервут упражнение.`};
   showToast(messages[result.event],5500);
+}
+function updateListeningStatus(){
+ const el=$('listen-status');el.classList.toggle('hidden',!activeListening&&listening.cooldown<=0);
+ const text=activeListening?`ПРИСЛУШИВАНИЕ: держи ${keyLabel(bindings.listen)}, стой у двери · ${Math.ceil(activeListening.remaining)} с`:`ПРИСЛУШИВАНИЕ: отдых ${Math.ceil(listening.cooldown)} с`;
+ if(el.textContent!==text)el.textContent=text;
+}
+function triggerListening(){
+ const it=nearestInteractable(),door=it?.id==='door'?it.door:null,index=door?world.doors.indexOf(door):-1;
+ const result=startListening(listening,activeListening,{hidden:player.hidden,moving:movementPressed()||!!activeGrounding,doorIndex:index,floor:player.floor,closed:!!door&&!door.open,distance:it&&door?player.pos.distanceTo(it.pos):Infinity,visible:!!door&&hasLOS(player.pos,it.pos,door.collider)});
+ listening=result.state;activeListening=result.active;updateListeningStatus();
+ showToast({active:'Уже прислушиваешься.',still:'Выйди из укрытия и остановись.',cooldown:`Отдых ещё ${Math.ceil(listening.cooldown)} с.`,door:'Подойди вплотную к закрытой двери и удерживай клавишу.',start:`Удерживай ${keyLabel(bindings.listen)} у закрытой двери ${LISTEN_SECONDS} игровых секунды. Движение, открытие двери или отпускание отменяют действие.`}[result.event],5000);
 }
 // ---------- ввод ----------
 const keys = {};
@@ -453,6 +466,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === bindings.chalkType && state === GameState.PLAYING) cyclePlayerChalk();
   if (e.code === bindings.clock && state === GameState.PLAYING) triggerClockDecoy();
   if (e.code === bindings.grounding && state === GameState.PLAYING) triggerGrounding();
+  if (e.code === bindings.listen && state === GameState.PLAYING) triggerListening();
   if (e.code === bindings.wedge && state === GameState.PLAYING) interactWedge();
   if (e.code === bindings.motionAlarm && state === GameState.PLAYING) interactMotionAlarm();
   if (e.code === bindings.crouch && state === GameState.PLAYING && !player.hidden) player.crouch = !player.crouch;
@@ -802,7 +816,7 @@ function tryInteract() {
   if(it.kind==='quarantine'){
     const result=useQuarantine(armedQuarantine,{seconds:stats.seconds,powerOn,clinic,medicalCase,serviceLift,monsterNear:monster.active&&monster.floor===player.floor&&player.pos.distanceTo(monster.pos)<6});armedQuarantine=result.armed;
     if(result.event==='confirm'){audio.doorCreak();winGame('quarantine');return;}
-    const messages={danger:'Хранитель слишком близко: пульт опасно использовать.',power:'Для карантина необходимо восстановить питание.',archive:'Сначала открой архив лечебницы.',history:'Сначала восстанови историю пациентки.',gas:'Сначала перекрой все три утечки лечебницы.',lift:'Сначала включи обе стороны служебного подъёмника.',invalid:'Пульт недоступен.',armed:`Это отдельная концовка: лечебница будет запечатана. Нажми E ещё раз в течение ${QUARANTINE_CONFIRM_SECONDS} игровых секунд или отойди, чтобы отменить.`};
+    const messages={danger:'Хранитель слишком близко: пульт опасно использовать.',power:'Для карантина необходимо восстановить питание.',archive:'Сначала открой архив лечебницы.',history:'Сначала восстанови историю пациентки.',gas:'Сначала перекрой все три утечки лечебницы.',lift:'Сначала включи обе стороны служебного подъёмника.',invalid:'Пульт недоступен.',armed:`Это отдельная концовка: лечебница будет запечатана. Нажми ${keyLabel(bindings.interact)} ещё раз в течение ${QUARANTINE_CONFIRM_SECONDS} игровых секунд или отойди, чтобы отменить.`};
     showToast(messages[result.event],7500);return;
   }
   if(it.kind==='circuit'){
@@ -1083,6 +1097,7 @@ function startGame() {
   cancelActiveBenchmark('Измерение отменено: начато другое прохождение.');
   cancelContractClear();contract=newContract($('contract-choice').value);updateContractStatus();
   guardianTracks.clear();renderGuardianTracks();hideSearch=null;$('hide-search-status').classList.add('hidden');
+  listening=newListening();activeListening=null;updateListeningStatus();
   armedQuarantine=null;floodNoiseElapsed=0;$('quarantine-status').classList.add('hidden');$('flood-status').classList.add('hidden');$('splash-status').classList.add('hidden');
   endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.rescueDoor.group.rotation.y=0;extras.quarantineDoor.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
@@ -1307,12 +1322,12 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, contract, circuits, serviceLift, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, contract, listening, circuits, serviceLift, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
 function attemptAutosave() {
-  if(!autosavePending || activeEcho || activeRescue || activeRecharge || activeGrounding || activeClock || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
+  if(!autosavePending || activeListening || activeEcho || activeRescue || activeRecharge || activeGrounding || activeClock || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
     radio:isPlayerInClinicGas() || circuitContact(circuits,{floor:player.floor,position:player.pos,powerOn}) || noiseField.has('splash','electric','lift','case','echo','rescue','gas','radio','wire','dynamo','signal','lamp','clock','charger'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
     monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) return;
   const slot=autosavePending; autosavePending=0; autosaveElapsed=0;
@@ -1326,6 +1341,7 @@ function attemptAutosave() {
 function saveCheckpoint() {
   if (state !== GameState.PAUSED) return;
   if (player.hidden) { $('save-status').textContent = 'Перед сохранением выйди из укрытия.'; return; }
+  if (activeListening) { $('save-status').textContent='Закончи или прерви прислушивание перед сохранением.'; return; }
   if (projectile) { $('save-status').textContent = 'Подожди, пока камень упадёт.'; return; }
   if (activeEcho || noiseField.has('echo')) { $('save-status').textContent='Закончи или отмени музыкальный раунд и дождись тишины.'; return; }
   if (activeRescue || noiseField.has('rescue')) { $('save-status').textContent='Дождись окончания аварийного сигнала.'; return; }
@@ -1404,6 +1420,7 @@ function continueCheckpoint(saved) {
   awakenTimer=saved.awakenTimer; upperTimer=saved.upperTimer;
   triggeredScares.clear(); saved.scared.forEach(type=>triggeredScares.add(type));
   clinic=saved.clinic ?? newClinic();gasExposure=0;extras.updateClinic(clinic);
+  listening=saved.listening ?? newListening();activeListening=null;updateListeningStatus();
   floodNoiseElapsed=0;$('flood-status').classList.add('hidden');$('splash-status').classList.add('hidden');
   circuits=saved.circuits ?? newCircuits();extras.updateCircuits(circuits,powerOn,stats.seconds);$('circuit-status').classList.add('hidden');$('electric-noise').classList.add('hidden');
   serviceLift=saved.serviceLift ?? newServiceLift();extras.updateServiceLift(serviceLift);$('lift-noise').classList.add('hidden');
@@ -1745,6 +1762,7 @@ function openJournal() {
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
   const missingQuarantine=quarantineMissing({powerOn,clinic,medicalCase,serviceLift});
   $('quarantine-journal').textContent=missingQuarantine?`Пульт карантина в лечебнице: сначала нужны ${ {power:'питание',archive:'архив лечебницы',history:'история пациентки',gas:'перекрытые утечки',lift:'обе стороны подъёмника'}[missingQuarantine]}.`:'Пульт карантина готов. Это отдельная необязательная концовка; первое нажатие показывает предупреждение, второе подтверждает выбор.';
+  $('listen-journal').textContent=`У закрытой двери удерживай ${keyLabel(bindings.listen)} три игровые секунды, стоя неподвижно. Можно услышать только движущегося Хранителя по другую сторону двери поблизости и без других стен на пути. Тишина не означает, что там безопасно. После завершения нужен отдых 20 секунд; действие и отдых учитываются при сохранении.`;
   $('flood-journal').textContent=pump.drained?'Подвал осушен: вода больше не замедляет движение и не создаёт плеска.':'В затопленной части подвала ходьба и бег создают плеск, который может привлечь Хранителя. Приседание делает проход тихим; насос устраняет воду.';
   $('circuits-journal').textContent=`Повреждённые кабели: отключено ${circuits.disabled.length}/${CIRCUITS.length}. Зелёный сигнал — безопасно, жёлтый — скоро разряд, красный — опасно. Отключай в зелёной фазе; контакт во время красной фазы расходует выносливость и создаёт шум. Нужны питание и доступ к старому ходу.`;
   $('lift-journal').textContent=liftReady(serviceLift)?'Служебный подъёмник работает в обе стороны между двором и лечебницей. Переход выполняется взаимодействием, Хранитель может последовать.':`Служебный подъёмник: двор ${serviceLift.yard?'включён':'не включён'}, лечебница ${serviceLift.clinic?'включена':'не включена'}. Обе стороны требуют питания и должны быть включены отдельно; механизм шумит.`;
@@ -1988,6 +2006,15 @@ function updatePlayer(dt) {
     if(result.event==='cancel')showToast('Упражнение прервано; рассудок не восстановлен.',3500);
     if(result.event==='complete'){showToast('Ты собрался с мыслями: рассудок +18%. Дальше нужен отдых.',4500);queueAutosave();}
   }
+  if(activeListening||listening.cooldown>0){
+    const door=activeListening?world.doors[activeListening.doorIndex]:null;
+    const item=door?world.interactables.find(i=>i.id==='door'&&i.door===door):null;
+    const result=tickListening(listening,activeListening,dt,{held:!!keys[bindings.listen],moving:movementPressed(),hidden:player.hidden,floor:player.floor,closed:!!door&&!door.open,distance:item?player.pos.distanceTo(item.pos):Infinity,visible:!!item&&hasLOS(player.pos,item.pos,door.collider),monsterActive:monster.active,sameFloor:monster.floor===player.floor,monsterMoving:!!monster.moving,monsterDistance:item?monster.pos.distanceTo(item.pos):Infinity,opposite:!!door&&oppositeDoorSides(door.collider,player.pos,monster.pos),clearPath:!!item&&hasLineOfSight(world.colliders,player.floor,item.pos,monster.pos,door.collider)});
+    listening=result.state;activeListening=result.active;updateListeningStatus();
+    if(result.event==='cancel')showToast('Прислушивание прервано.',2500);
+    if(result.event==='heard'){audio.monsterStep(0,.25);showToast('Слышны шаги за дверью. Это только звук в данный момент.',4500);queueAutosave();}
+    if(result.event==='quiet'){showToast('Явных шагов не слышно. Тишина не гарантирует безопасность.',4500);queueAutosave();}
+  }
   const timedSave=tickAutosaveInterval(autosaveElapsed,dt,settings.autosaveInterval,!!autosavePending);
   autosaveElapsed=timedSave.elapsed; if(timedSave.due) queueAutosave();
   if(detector.remaining>0||detector.cooldown>0) detector=tickDetector(detector,dt);
@@ -2141,7 +2168,7 @@ function updatePlayer(dt) {
   let drain = darknessSanityDrain({flashlightOn:player.flashlightOn,battery:player.battery,areaLit});
   armedQuarantine=tickQuarantine(armedQuarantine,{seconds:stats.seconds,floor:player.floor,distance:Math.hypot(player.pos.x-QUARANTINE_CONSOLE.x,player.pos.z-QUARANTINE_CONSOLE.z)});
   const quarantineStatus=$('quarantine-status');quarantineStatus.classList.toggle('hidden',!armedQuarantine);
-  if(armedQuarantine){const text=`КАРАНТИН: повторное E — завершить игру · ${Math.ceil(armedQuarantine.expires-stats.seconds)} с · отойди для отмены`;if(quarantineStatus.textContent!==text)quarantineStatus.textContent=text;}
+  if(armedQuarantine){const text=`КАРАНТИН: повторное ${keyLabel(bindings.interact)} — завершить игру · ${Math.ceil(armedQuarantine.expires-stats.seconds)} с · отойди для отмены`;if(quarantineStatus.textContent!==text)quarantineStatus.textContent=text;}
   extras.updateCircuits(circuits,powerOn,stats.seconds);
   const nearbyCircuit=CIRCUITS.find(c=>c.floor===player.floor&&Math.hypot(c.x-player.pos.x,c.z-player.pos.z)<2&&!circuits.disabled.includes(c.id));
   const circuitStatus=$('circuit-status');circuitStatus.classList.toggle('hidden',!nearbyCircuit);
@@ -2227,6 +2254,7 @@ function navigationFor(floor) {
 }
 
 function updateMonster(dt) {
+  monster.moving=false;
   // A search cannot persist after the Guardian leaves this floor or disappears.
   if(hideSearch && (!monster.active || monster.floor!==hideSearch.floor || player.floor!==hideSearch.floor)){
     hideSearch=null;$('hide-search-status').classList.add('hidden');
@@ -2380,6 +2408,7 @@ function updateMonster(dt) {
       world.monster.rotation.y = Math.atan2(direction.x, direction.z);
     }
   }
+  monster.moving=monsterMoved;
   if(monsterMoved){
     const alarm=tripMotionAlarm(motionAlarms,{floor:monster.floor,x:monster.pos.x,z:monster.pos.z});
     if(alarm.alarm){motionAlarms=alarm.state;updateMotionAlarms();

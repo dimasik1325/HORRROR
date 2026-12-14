@@ -312,3 +312,8 @@ test('electrical hazards require power and tunnel access and preserve cooldown',
  d.secret={clue:true,open:true};d.pump={valve:true,drained:true};const {ATTIC_SOLUTION}=await import('../src/attic-puzzle.js');d.attic={clue:true,discs:[...ATTIC_SOLUTION],solved:true};d.circuits.nextShock=42;
  assert.deepEqual(parse(d),d);d.circuits.nextShock=NaN;assert.equal(parse(d),null);
 });
+
+test('door listening cooldown is optional, preserved and strictly validated',()=>{
+ const old=sample();assert.ok(parse(old));const d=sample();d.listening={cooldown:12.5};assert.deepEqual(parse(d),d);
+ for(const value of [null,{cooldown:-1},{cooldown:21},{cooldown:'1'},{cooldown:1,extra:true}]){d.listening=value;assert.equal(parse(d),null);}
+});
