@@ -32,7 +32,8 @@ try{
  await page.locator('#btn-itinerary-add').click();await page.locator('#itinerary-status').filter({hasText:'1/4'}).waitFor();
  await page.locator('#pin-x').fill('3');await page.locator('#pin-z').fill('2');await page.locator('#btn-pin-coordinates').click();
  await page.locator('#btn-itinerary-add').click();await page.locator('#itinerary-status').filter({hasText:'2/4'}).waitFor();
- await page.locator('#map-goal-status').filter({hasText:'осталось 2 точек'}).waitFor();
+ await page.locator('#map-goal-status').filter({hasText:'точек осталось 2'}).waitFor();
+ await page.locator('#map-route-details summary').click();await page.locator('#map-directions').filter({hasText:'Точка 1'}).waitFor();
  await page.locator('#btn-map-back').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
  await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();

@@ -1,4 +1,4 @@
-import { ITINERARY_LIMIT, newItinerary, addItineraryStop, removeItineraryStop, reachItineraryStop, itineraryRoute } from './itinerary.js';
+import { ITINERARY_LIMIT, ITINERARY_RADIUS, newItinerary, addItineraryStop, removeItineraryStop, reachItineraryStop, itineraryRoute } from './itinerary.js';
 import { STUDY_SECONDS, STUDY_REGIONS, studyRegion, newGuardianStudy, advanceGuardianStudy } from './guardian-study.js';
 import { LISTEN_SECONDS, newListening, startListening, tickListening, oppositeDoorSides } from './door-listening.js';
 import { inFlood, stepFloodNoise, SPLASH_NOISE } from './flood-noise.js';
@@ -1910,7 +1910,7 @@ function renderMap() {
   }
   if(selected==='itinerary'){
     const stops=itinerary[player.floor];marker=stops.length?[stops[0].x,stops[0].z]:null;
-    $('map-goal-status').textContent=stops.length?`План этажа: осталось ${stops.length} точек, маршрут проходит их по порядку.`:'В плане этого этажа нет точек. Поставь личную отметку и добавь её в план.';
+    $('map-goal-status').textContent=stops.length?`План этажа: точек осталось ${stops.length}; маршрут проходит их по порядку.`:'В плане этого этажа нет точек. Поставь личную отметку и добавь её в план.';
   }
   $('itinerary-status').textContent=`Точек на этом этаже: ${itinerary[player.floor].length}/${ITINERARY_LIMIT}. При выбранном плане точка засчитывается при приближении; состояние сохраняется с игрой.`;
   const pin=mapPins[player.floor];
@@ -1928,8 +1928,19 @@ function renderMap() {
   else {
     const directions=mapDirections(routeGrid.toPosition(routeResult.start),route,routeResult.reached);
     routeSummary.textContent=directions.segments.length ? `Примерная длина ${directions.reached?'до ориентира':'до ближайшей доступной точки'}: ${directions.distance.toFixed(1)} м. Стороны света относятся к карте, не к направлению взгляда. Двери по пути нужно открывать вручную.` : (routeResult.reached?'Ты уже рядом с ориентиром.':'Путь заблокирован у текущей позиции.');
-    for(const segment of directions.segments){const item=document.createElement('li');item.textContent=formatMapDirection(segment);routeText.appendChild(item);}
-    if(directions.omitted){const item=document.createElement('li');item.textContent=`Ещё поворотов: ${directions.omitted}. Полный путь показан на карте.`;routeText.appendChild(item);}
+    if(legs?.length){
+      for(const [index,leg] of legs.entries()){
+        if(leg.start===undefined)break;
+        const group=document.createElement('li');group.textContent=`Точка ${index+1}${leg.reached?'':' · путь перекрыт'}`;
+        const steps=document.createElement('ol'),part=mapDirections(routeGrid.toPosition(leg.start),leg.path,leg.reached);
+        for(const segment of part.segments){const item=document.createElement('li');item.textContent=formatMapDirection(segment);steps.appendChild(item);}
+        if(part.omitted){const item=document.createElement('li');item.textContent=`Ещё поворотов: ${part.omitted}.`;steps.appendChild(item);}
+        group.appendChild(steps);routeText.appendChild(group);
+      }
+    }else{
+      for(const segment of directions.segments){const item=document.createElement('li');item.textContent=formatMapDirection(segment);routeText.appendChild(item);}
+      if(directions.omitted){const item=document.createElement('li');item.textContent=`Ещё поворотов: ${directions.omitted}. Полный путь показан на карте.`;routeText.appendChild(item);}
+    }
   }
   if(routeResult && !routeResult.reached) $('map-goal-status').textContent+=' Маршрут показан до ближайшей доступной точки; проверь замки и баррикады.';
   if (route.length) {
@@ -2025,7 +2036,8 @@ const frameLightDirection=new THREE.Vector3(), frameMonsterTarget=new THREE.Vect
 function updatePlayer(dt) {
   stats.seconds+=dt; visitArea(player.floor);
   if($('map-goal').value==='itinerary' && itinerary[player.floor].length){
-    const result=reachItineraryStop(itinerary,player.floor,{x:player.pos.x,z:player.pos.z});itinerary=result.state;
+    const stop=itinerary[player.floor][0],near=Math.hypot(player.pos.x-stop.x,player.pos.z-stop.z)<ITINERARY_RADIUS;
+    const result=reachItineraryStop(itinerary,player.floor,{x:player.pos.x,z:player.pos.z},near&&hasLOS(player.pos,stop));itinerary=result.state;
     if(result.event==='reached'){showToast(itinerary[player.floor].length?`Точка достигнута. Осталось: ${itinerary[player.floor].length}.`:'Все точки этого этажа достигнуты.',3500);updateTrackedGoal();queueAutosave();}
   }
   if(activeGrounding || grounding.cooldown>0){

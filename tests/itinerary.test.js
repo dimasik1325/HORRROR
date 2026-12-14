@@ -11,7 +11,7 @@ test('bounded independent floor plans retain order and reject duplicate stops',(
 });
 test('only arrival at first stop on same floor advances',()=>{
  let s=addItineraryStop(newItinerary(),2,p(1,1)).state;s=addItineraryStop(s,2,p(3,1)).state;
- assert.equal(reachItineraryStop(s,0,p(1,1)).event,null);assert.equal(reachItineraryStop(s,2,p(3,1)).event,null);
+ assert.equal(reachItineraryStop(s,0,p(1,1)).event,null);assert.equal(reachItineraryStop(s,2,p(3,1)).event,null);assert.equal(reachItineraryStop(s,2,p(1,1),false).event,null);
  const r=reachItineraryStop(s,2,p(1.1,1));assert.equal(r.event,'reached');assert.deepEqual(r.state[2],[p(3,1)]);assert.equal(s[2].length,2);
 });
 test('navigation stops at an obstructed leg instead of inventing a route',()=>{

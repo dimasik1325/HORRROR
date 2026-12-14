@@ -15,9 +15,9 @@ export function removeItineraryStop(state,floor){
  if(!validItinerary(state)||!floorValid(floor)||!state[floor].length)return state;
  const next=state.map(row=>row.slice());next[floor].pop();return next;
 }
-export function reachItineraryStop(state,floor,position){
+export function reachItineraryStop(state,floor,position,visible=true){
  if(!validItinerary(state)||!floorValid(floor)||!pointValid(position)||!state[floor].length)return {state,event:null};
- const stop=state[floor][0];if(Math.hypot(stop.x-position.x,stop.z-position.z)>=ITINERARY_RADIUS)return {state,event:null};
+ const stop=state[floor][0];if(!visible||Math.hypot(stop.x-position.x,stop.z-position.z)>=ITINERARY_RADIUS)return {state,event:null};
  const next=state.map(row=>row.slice());next[floor].shift();return {state:next,event:'reached'};
 }
 // Do not draw or describe a later leg after a blocked one. Every leg starts at
