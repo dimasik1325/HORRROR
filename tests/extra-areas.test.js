@@ -347,3 +347,33 @@ test('music memory controls are separately reachable and do not overlap other in
   for(const other of world.interactables.filter(v=>v.floor===6&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
  }
 });
+
+test('observed extra-area hiding entries have a reachable, visible approach rather than tracking through walls',async()=>{
+ const {hasLineOfSight}=await import('../src/line-of-sight.js');
+ const {guardianSeesPlayer}=await import('../src/exposure.js');
+ const {canEnterHiding}=await import('../src/hiding.js');
+ const {beginHideSearch,tickHideSearch}=await import('../src/hide-search.js');
+ const {world,extras}=makeWorld();
+ for(const hide of extras.extraHiding){
+  const floor=hide.floor,grid=new NavigationGrid(world.colliders,floor),entry=PORTALS.find(p=>p.to===floor),start={x:entry.destX,z:entry.destZ};
+  const cells=grid.search(start,start,true).cells.map(id=>grid.toPosition(id));
+  const candidates=cells.filter(p=>Math.hypot(p.x-hide.pos.x,p.z-hide.pos.z)<hide.radius-.1&&hasLineOfSight(world.colliders,floor,p,hide.pos,hide.collider));
+  let found=false;
+  for(const p of candidates){
+   const observer=cells.find(m=>{const d=Math.hypot(p.x-m.x,p.z-m.z);return d>=6.2&&d<6.9&&hasLineOfSight(world.colliders,floor,m,p);});
+   if(!observer)continue;
+   const distance=Math.hypot(p.x-observer.x,p.z-observer.z),visible=hasLineOfSight(world.colliders,floor,observer,p);
+   assert.equal(canEnterHiding({cooldown:0,monsterActive:true,sameFloor:true,distance,visible}),null);
+   const perceived=guardianSeesPlayer({hidden:false,distance,sightRange:7,visible,flashlightOn:true,battery:100,areaLit:false});
+   let search=beginHideSearch({active:true,sameFloor:true,visible,perceived,graceTimer:0,floor,position:p});assert.ok(search);
+   const route=grid.search(observer,p);assert.ok(route.reached,`floor ${floor}: search target must be reachable`);
+   const arrival=route.path.at(-1)??observer;
+   const sight=hasLineOfSight(world.colliders,floor,arrival,p);
+   let result=tickHideSearch(search,{hidden:true,active:true,sameFloor:true,distance:Math.hypot(arrival.x-p.x,arrival.z-p.z),visible:sight,dt:.1});
+   assert.equal(result.event,'inspecting');assert.ok(result.search.remaining>4.8);
+   result=tickHideSearch(result.search,{hidden:true,active:true,sameFloor:true,distance:0,visible:true,dt:5});assert.equal(result.event,'found');
+   found=true;break;
+  }
+  assert.ok(found,`floor ${floor}: no reachable observation point`);
+ }
+});
