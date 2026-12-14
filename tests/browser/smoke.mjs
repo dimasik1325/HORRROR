@@ -150,6 +150,20 @@ try {
   const charged=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
   assert.deepEqual(charged.recharger,{empty:0,cycles:1,ready:false});assert.equal(charged.batteries,1);
   await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),saved);
+  // A direct sighting adds a notebook entry. The fixture uses ordinary save
+  // loading, player view and Guardian AI, not a mutation/debug API.
+  const studyFixture=structuredClone(saved);
+  Object.assign(studyFixture.player,{floor:0,x:0,z:6.2,yaw:0,pitch:0,flashlightOn:true,battery:80});
+  Object.assign(studyFixture.monster,{floor:0,x:0,z:0,active:true});studyFixture.awakenTimer=-1;
+  await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),studyFixture);
+  await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#toast').filter({hasText:'Записано наблюдение: Дом'}).waitFor({timeout:60000});
+  await page.keyboard.press('KeyJ');await page.locator('#journal:not(.hidden)').waitFor();
+  await page.locator('#guardian-study-journal').filter({hasText:'Полевые заметки: 1/3'}).waitFor();
+  await page.locator('#guardian-study-journal').filter({hasText:'обходит комнаты'}).waitFor();
+  await page.locator('#btn-journal-back').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
   // Restore a valid fixture with the Guardian 5.2 metres away, then verify
   // manual saving cannot turn the threat into a fresh patrol on reload.
   const dangerous=structuredClone(saved);

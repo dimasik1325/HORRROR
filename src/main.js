@@ -1,3 +1,4 @@
+import { STUDY_SECONDS, STUDY_REGIONS, newGuardianStudy, advanceGuardianStudy } from './guardian-study.js';
 import { LISTEN_SECONDS, newListening, startListening, tickListening, oppositeDoorSides } from './door-listening.js';
 import { inFlood, stepFloodNoise, SPLASH_NOISE } from './flood-noise.js';
 import { QUARANTINE_CONSOLE, QUARANTINE_CONFIRM_SECONDS, quarantineMissing, useQuarantine, tickQuarantine } from './quarantine-ending.js';
@@ -120,6 +121,7 @@ let circuits=newCircuits();
 let armedQuarantine=null;
 let floodNoiseElapsed=0;
 let listening=newListening(),activeListening=null;
+let guardianStudy=newGuardianStudy(),studyPartial=null;
 function milestone(id){chronicle=recordMilestone(chronicle,id,stats.seconds,player.floor);}
 function visitArea(floor){if(!stats.visited.includes(floor))milestone(`floor${floor}`);visitFloor(stats,floor);}
 let mapPins = newMapPins();
@@ -1097,6 +1099,7 @@ function startGame() {
   cancelActiveBenchmark('Измерение отменено: начато другое прохождение.');
   cancelContractClear();contract=newContract($('contract-choice').value);updateContractStatus();
   guardianTracks.clear();renderGuardianTracks();hideSearch=null;$('hide-search-status').classList.add('hidden');
+  guardianStudy=newGuardianStudy();studyPartial=null;$('guardian-study-status').classList.add('hidden');
   listening=newListening();activeListening=null;updateListeningStatus();
   armedQuarantine=null;floodNoiseElapsed=0;$('quarantine-status').classList.add('hidden');$('flood-status').classList.add('hidden');$('splash-status').classList.add('hidden');
   endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.rescueDoor.group.rotation.y=0;extras.quarantineDoor.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
@@ -1322,7 +1325,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, contract, listening, circuits, serviceLift, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, contract, listening, guardianStudy, circuits, serviceLift, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -1420,6 +1423,7 @@ function continueCheckpoint(saved) {
   awakenTimer=saved.awakenTimer; upperTimer=saved.upperTimer;
   triggeredScares.clear(); saved.scared.forEach(type=>triggeredScares.add(type));
   clinic=saved.clinic ?? newClinic();gasExposure=0;extras.updateClinic(clinic);
+  guardianStudy=saved.guardianStudy ?? newGuardianStudy();studyPartial=null;$('guardian-study-status').classList.add('hidden');
   listening=saved.listening ?? newListening();activeListening=null;updateListeningStatus();
   floodNoiseElapsed=0;$('flood-status').classList.add('hidden');$('splash-status').classList.add('hidden');
   circuits=saved.circuits ?? newCircuits();extras.updateCircuits(circuits,powerOn,stats.seconds);$('circuit-status').classList.add('hidden');$('electric-noise').classList.add('hidden');
@@ -1762,6 +1766,7 @@ function openJournal() {
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
   const missingQuarantine=quarantineMissing({powerOn,clinic,medicalCase,serviceLift});
   $('quarantine-journal').textContent=missingQuarantine?`Пульт карантина в лечебнице: сначала нужны ${ {power:'питание',archive:'архив лечебницы',history:'история пациентки',gas:'перекрытые утечки',lift:'обе стороны подъёмника'}[missingQuarantine]}.`:'Пульт карантина готов. Это отдельная необязательная концовка; первое нажатие показывает предупреждение, второе подтверждает выбор.';
+  $('guardian-study-journal').textContent=`Полевые заметки: ${guardianStudy.length}/3. Наблюдай Хранителя в луче фонаря около полутора игровых секунд в доме, хозяйственных постройках и дальних помещениях; это опасно и не показывает его сквозь стены. `+Object.entries(STUDY_REGIONS).map(([id,item])=>guardianStudy.includes(id)?`${item.title}: ${item.text}`:`${item.title}: наблюдение ещё не сделано.`).join(' ');
   $('listen-journal').textContent=`У закрытой двери удерживай ${keyLabel(bindings.listen)} три игровые секунды, стоя неподвижно. Можно услышать только движущегося Хранителя по другую сторону двери поблизости и без других стен на пути. Тишина не означает, что там безопасно. После завершения нужен отдых 20 секунд; действие и отдых учитываются при сохранении.`;
   $('flood-journal').textContent=pump.drained?'Подвал осушен: вода больше не замедляет движение и не создаёт плеска.':'В затопленной части подвала ходьба и бег создают плеск, который может привлечь Хранителя. Приседание делает проход тихим; насос устраняет воду.';
   $('circuits-journal').textContent=`Повреждённые кабели: отключено ${circuits.disabled.length}/${CIRCUITS.length}. Зелёный сигнал — безопасно, жёлтый — скоро разряд, красный — опасно. Отключай в зелёной фазе; контакт во время красной фазы расходует выносливость и создаёт шум. Нужны питание и доступ к старому ходу.`;
@@ -2454,6 +2459,14 @@ if(import.meta.env.MODE==='browser-test') {
   });
 }
 
+function updateGuardianStudy(dt){
+  const observed=canObserveGuardian({sameFloor:monster.floor===player.floor,active:monster.active,moving:true,hidden:player.hidden,peeking:player.peeking,flashlightOn:player.flashlightOn,battery:player.battery,visible:monster.active&&monster.floor===player.floor&&hasLOS(player.pos,monster.pos),player:player.pos,monster:monster.pos,yaw:player.yaw,pitch:player.pitch});
+  const result=advanceGuardianStudy(guardianStudy,studyPartial,{floor:player.floor,observed,dt});guardianStudy=result.study;studyPartial=result.partial;
+  const el=$('guardian-study-status');el.classList.toggle('hidden',!studyPartial);
+  if(studyPartial){const label=`НАБЛЮДЕНИЕ: ${STUDY_REGIONS[studyPartial.region].title} · ${Math.ceil(STUDY_SECONDS-studyPartial.elapsed)} с`;if(el.textContent!==label)el.textContent=label;}
+  if(result.event){showToast(`Записано наблюдение: ${STUDY_REGIONS[result.event].title} (${guardianStudy.length}/3). Открой дневник.`,5000);if(guardianStudy.length===3)milestone('guardianStudy');queueAutosave();}
+}
+
 // ---------- мерцание ламп ----------
 function updateFlicker(t) {
   for (const f of world.flickerLights) {
@@ -2497,7 +2510,7 @@ function loop(now = performance.now()) {
   if (state === GameState.PLAYING) {
     updatePlayer(dt);
     if (state === GameState.PLAYING) updateMonster(dt);
-    if (state === GameState.PLAYING) {guardianTracks.tick(dt);renderGuardianTracks();attemptAutosave();}
+    if (state === GameState.PLAYING) {updateGuardianStudy(dt);guardianTracks.tick(dt);renderGuardianTracks();attemptAutosave();}
   } else if (state === GameState.ENDING && endingScene) {
     const frame=endingFrame(endingScene.ending,(now-endingScene.start)/1000);applyEndingFrame(frame);
     if(frame.done)finishEnding();

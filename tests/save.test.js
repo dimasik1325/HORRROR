@@ -317,3 +317,9 @@ test('door listening cooldown is optional, preserved and strictly validated',()=
  const old=sample();assert.ok(parse(old));const d=sample();d.listening={cooldown:12.5};assert.deepEqual(parse(d),d);
  for(const value of [null,{cooldown:-1},{cooldown:21},{cooldown:'1'},{cooldown:1,extra:true}]){d.listening=value;assert.equal(parse(d),null);}
 });
+
+test('guardian notebook round-trips, validates regions and does not fabricate old progress',()=>{
+ const d=sample();assert.ok(parse(d));d.guardianStudy=['house','grounds'];assert.deepEqual(parse(d),d);
+ for(const value of [null,['house','house'],['invalid']]){d.guardianStudy=value;assert.equal(parse(d),null);}
+ d.guardianStudy=['depths'];assert.equal(parse(d),null);
+});
