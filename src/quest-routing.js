@@ -1,3 +1,4 @@
+import { yardTrialGoal } from './yard-trial.js';
 import { WATCHLIGHTS } from './watchlights.js';
 import { SMOKE_PARTS, SMOKE_BENCH } from './smoke-device.js';
 import { MASK_PARTS, MASK_BENCH } from './gas-mask.js';
@@ -44,7 +45,8 @@ function nextTransition(from,to,serviceLift) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits,gasMask,smokeDevice,watchlights}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits,gasMask,smokeDevice,watchlights,yardTrial}) {
+  if(kind==='yardTrial' && yardTrial)return yardTrialGoal(yardTrial);
   if(kind==='watchlights' && watchlights){const next=WATCHLIGHTS.find(c=>!watchlights.disabled.includes(c.id));return next?{...next,label:`Отключить датчик: ${next.name}`}:{complete:true,label:'Все датчики движения отключены.'};}
   if(kind==='smokeDevice' && smokeDevice){if(smokeDevice.crafted)return {complete:true,label:smokeDevice.used?'Дымовая завеса израсходована.':'Дымовая завеса готова.'};const part=SMOKE_PARTS.find(p=>!smokeDevice.parts.includes(p.id));return part?{...part,label:`Взять: ${part.name}`}:SMOKE_BENCH;}
   if(kind==='gasMask' && gasMask){if(gasMask.built)return {complete:true,label:'Респиратор собран.'};const part=MASK_PARTS.find(p=>!gasMask.parts.includes(p.id));return part?{...part,label:`Взять: ${part.name}`}:MASK_BENCH;}

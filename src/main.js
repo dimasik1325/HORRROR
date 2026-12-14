@@ -1,3 +1,4 @@
+import { YARD_TRIAL_SECONDS, newYardTrial, updateYardTrial, yardTrialRecovery } from './yard-trial.js';
 import { SHELTER_SITES, SURVEY_TIME, newShelterSurvey, advanceShelterSurvey, shelterBreathLimit } from './shelter-survey.js';
 import { TASK_LIMIT, newPersonalTasks, addPersonalTask, updatePersonalTask, filterPersonalTasks } from './personal-tasks.js';
 import { RESOURCE_GROUPS, validResourceSeed } from './resource-shuffle.js';
@@ -143,6 +144,7 @@ let floodNoiseElapsed=0;
 let listening=newListening(),activeListening=null;
 let guardianStudy=newGuardianStudy(),studyPartial=null;
 let shelterSurvey=newShelterSurvey(),shelterPartial=null;
+let yardTrial=newYardTrial();
 const maxHideBreath=()=>shelterBreathLimit(atticBreathDuration(attic),shelterSurvey);
 let gasMask=newGasMask();
 let smokeDevice=newSmokeDevice();
@@ -698,10 +700,22 @@ function interactBarricade() {
   const messages={locked:'Замковую дверь нельзя забаррикадировать.',open:'Сначала закрой дверь.',danger:'Хранитель слишком близко.',full:'Нет места для снятой доски.',empty:'Нет досок. Ищи их в дополнительных локациях.',removed:'Баррикада снята, доска возвращена.',placed:'Дверь забаррикадирована. Хранителю понадобится время, чтобы её сломать.'};
   showToast(messages[result.event],4500);if(result.event==='placed'||result.event==='removed')audio.doorCreak();
 }
+function refreshYardTrialStatus(){
+ const el=$('yard-trial-status');el.classList.toggle('hidden',yardTrial.status!=='active');
+ if(yardTrial.status==='active'){const target=yardTrial.stage<3?`точка ${yardTrial.stage+1}/3`:'вернись к старту';const text=`ОБХОД ДВОРА: ${target} · ${Math.max(0,Math.ceil(yardTrial.deadline-stats.seconds))} с`;if(el.textContent!==text)el.textContent=text;}
+}
+function yardTrialAction(action,id){
+ const result=updateYardTrial(yardTrial,{action,id,seconds:stats.seconds,floor:player.floor});yardTrial=result.state;
+ if(result.event){extras.updateYardTrialObjects(yardTrial);refreshYardTrialStatus();updateTrackedGoal();}
+ const messages={started:`Обойди три точки по порядку и вернись сюда за ${YARD_TRIAL_SECONDS} игровых секунд. Бег может привлечь Хранителя.`,point:yardTrial.stage===3?'Все точки отмечены. Вернись к старту до конца времени.':`Точка ${yardTrial.stage}/3 отмечена.`,wrong:'Сначала найди следующую точку по порядку.',unfinished:'Тренировка продолжается: сначала отметь все точки.',inactive:'Сначала начни тренировку у стартового столба.',expired:'Время вышло. Начни заново у стартового столба.',left:'Обход прерван: ты покинул двор. Можно начать заново.',won:'Обход завершён: восстановление выносливости увеличено на 10%.',complete:'Тренировка двора уже завершена.'};
+ if(messages[result.event])showToast(messages[result.event],5000);
+ if(['started','point','expired','left','won'].includes(result.event)){if(result.event==='won')milestone('yardTrial');queueAutosave();}
+}
 function tryInteract() {
   if (player.hidden) { setHiding(false); return; }
   const it = nearestInteractable();
   if (!it) return;
+  if(it.kind==='yardTrialStart'||it.kind==='yardTrialPoint'){yardTrialAction(it.kind==='yardTrialStart'?'start':'point',it.id);return;}
   if (it.kind === 'radio') {
     if(noiseField.has('radio','dynamo','wire','signal')) { showToast('Дождись, пока другой источник шума затихнет.'); return; }
     const signal=activateRadio(usedRadios,it.id);
@@ -1211,6 +1225,7 @@ function startGame(seedOverride=null) {
   cancelContractClear();contract=newContract($('contract-choice').value);updateContractStatus();
   guardianTracks.clear();renderGuardianTracks();hideSearch=null;$('hide-search-status').classList.add('hidden');
   shelterSurvey=newShelterSurvey();shelterPartial=null;$('shelter-survey-status').classList.add('hidden');
+  yardTrial=newYardTrial();extras.updateYardTrialObjects(yardTrial);refreshYardTrialStatus();
   guardianStudy=newGuardianStudy();studyPartial=null;$('guardian-study-status').classList.add('hidden');
   listening=newListening();activeListening=null;updateListeningStatus();
   armedQuarantine=null;floodNoiseElapsed=0;$('quarantine-status').classList.add('hidden');$('flood-status').classList.add('hidden');$('splash-status').classList.add('hidden');
@@ -1447,7 +1462,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, resourceSeed, backDoorOpen, contract, listening, guardianStudy, shelterSurvey, gasMask, smokeDevice, watchlights, medicalKit, circuits, serviceLift, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, itinerary, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, personalTasks, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, resourceSeed, backDoorOpen, contract, listening, guardianStudy, shelterSurvey, yardTrial, gasMask, smokeDevice, watchlights, medicalKit, circuits, serviceLift, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, itinerary, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, personalTasks, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -1535,6 +1550,7 @@ function continueCheckpoint(saved) {
   traps=saved.traps ?? newTrapState(); extras.updateTraps(traps);
   mapPins=normalizeMapPins(saved.mapPins);itinerary=saved.itinerary ?? newItinerary();
   stats=saved.stats ?? newRunStats(); chronicle=saved.chronicle ?? newChronicle(); contract=saved.contract ?? newContract();updateContractStatus(); visitFloor(stats,p.floor);
+  yardTrial=saved.yardTrial ?? newYardTrial();extras.updateYardTrialObjects(yardTrial);refreshYardTrialStatus();
   pump=saved.pump ?? newPumpState(); extras.updatePump(pump);
   attic=saved.attic ?? newAtticState(); extras.updateAttic(attic); player.breath=maxHideBreath();
   seenMemories=new Set(saved.seenMemories ?? []); extras.markMemories(seenMemories);
@@ -1941,6 +1957,7 @@ function openJournal() {
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
   const missingQuarantine=quarantineMissing({powerOn,clinic,medicalCase,serviceLift});
   $('quarantine-journal').textContent=missingQuarantine?`Пульт карантина в лечебнице: сначала нужны ${ {power:'питание',archive:'архив лечебницы',history:'история пациентки',gas:'перекрытые утечки',lift:'обе стороны подъёмника'}[missingQuarantine]}.`:'Пульт карантина готов. Это отдельная необязательная концовка; первое нажатие показывает предупреждение, второе подтверждает выбор.';
+  $('yard-trial-journal').textContent=yardTrial.status==='complete'?'Тренировка завершена: восстановление выносливости увеличено на 10%, бонус складывается с сигналом сестры.':`Во дворе у стартового столба начни обход: за ${YARD_TRIAL_SECONDS} активных игровых секунд отметь три столба по порядку и вернись к старту. Выход из двора или истечение времени прервёт попытку; её можно повторить. Бег и датчики могут привлечь Хранителя. Награда — восстановление выносливости +10%. `+(yardTrial.status==='active'?`Текущий этап: ${yardTrial.stage}/3; осталось ${Math.max(0,Math.ceil(yardTrial.deadline-stats.seconds))} секунд.`:'Тренировка ещё не завершена.');
   $('shelter-survey-journal').textContent=`Исследовано укрытий: ${shelterSurvey.length}/3. Проведи по ${SURVEY_TIME} игровые секунды без выглядывания в шкафах подвала, чердака и двора, пока Хранитель не угрожает. Выход, выглядывание или опасность прерывают текущую попытку; укрытие не гарантирует безопасность. `+SHELTER_SITES.map(site=>`${site.name}: ${shelterSurvey.includes(site.floor)?'изучено':'ещё не изучено'}`).join(' · ')+(shelterSurvey.length===3?' · Награда: +4 секунды к пределу дыхания во всех укрытиях.':' · За все три: +4 секунды к пределу дыхания во всех укрытиях. Испытание без укрытий при входе нарушается.');
   $('guardian-study-journal').textContent=`Полевые заметки: ${guardianStudy.length}/3. Наблюдай Хранителя в луче фонаря около полутора игровых секунд в доме, хозяйственных постройках и дальних помещениях; это опасно и не показывает его сквозь стены. `+Object.entries(STUDY_REGIONS).map(([id,item])=>guardianStudy.includes(id)?`${item.title}: ${item.text}`:`${item.title}: наблюдение ещё не сделано.`).join(' ')+(guardianStudy.length===3?' Полный набор уменьшает восстановление детектора с 20 до 15 игровых секунд.':' После всех трёх наблюдений восстановление детектора сократится с 20 до 15 игровых секунд.');
   $('resource-journal').textContent=resourceSeed?`Перемешанные ресурсы: код ${resourceSeed}. Батарейка, камень и фотография поменялись местами внутри подвала, чердака и двора; сюжетные предметы и выходы не перемещаются. Раскладка сохраняется в слоте.`:'Обычная раскладка ресурсов. Для новой игры можно включить перемешивание с воспроизводимым кодом в меню.';
@@ -2067,7 +2084,7 @@ function mainObjectiveMarker() {
   if (player.floor >= 2) { const exit=PORTALS.find(p=>p.from===player.floor); marker=[exit.x,exit.z]; }
   return marker;
 }
-function questContext(){return {floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits,gasMask,smokeDevice,watchlights};}
+function questContext(){return {floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits,gasMask,smokeDevice,watchlights,yardTrial};}
 function renderQuestBoard(){
  const context=questContext(),selected=$('map-goal').value;
  const cards=buildQuestBoard({selected,resolve:id=>id==='main'?{label:$('objective-text').textContent}:routeForOptional(id,context),query:$('quest-search').value,group:$('quest-group').value,state:$('quest-state').value});
@@ -2121,7 +2138,7 @@ function renderMap() {
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
   let marker=mainObjectiveMarker();
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits,gasMask,smokeDevice,watchlights});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits,gasMask,smokeDevice,watchlights,yardTrial});
   $('map-goal-status').textContent=optional ? optional.label : 'Основная цель: '+$('objective-text').textContent;
   if(optional && !optional.complete) marker=[optional.x,optional.z];
   if(optional?.complete) marker=null;
@@ -2257,6 +2274,7 @@ const frameLightDirection=new THREE.Vector3(), frameMonsterTarget=new THREE.Vect
 function updatePlayer(dt) {
   smokeDevice=tickSmoke(smokeDevice,dt);updateSmokeStatus();
   stats.seconds+=dt; visitArea(player.floor);
+  if(yardTrial.status==='active'){yardTrialAction('tick');refreshYardTrialStatus();}
   if(activeMedical){
     const result=tickMedicalUse(medicalKit,activeMedical,dt,medicalContext());medicalKit=result.state;activeMedical=result.active;player.sanity=result.sanity;player.stamina=result.stamina;
     if(result.event==='cancel')showToast('Применение ампулы прервано; она не израсходована.',3500);
@@ -2406,7 +2424,7 @@ function updatePlayer(dt) {
     showToast('Растяжка сработала! Звонок может привлечь Хранителя. Следующую можно обезвредить заранее.',6000);
   }
   if(player.running && player.moving) player.stamina=Math.max(0,player.stamina-22*dt);
-  else player.stamina=Math.min(100,player.stamina+signalStaminaRecovery(staminaRecoveryRate(player.sanity,settings.stressEffects),signalPuzzle)*dt);
+  else player.stamina=Math.min(100,player.stamina+yardTrialRecovery(signalStaminaRecovery(staminaRecoveryRate(player.sanity,settings.stressEffects),signalPuzzle),yardTrial)*dt);
   if(settings.toggleSprint && player.stamina<=1 && sprintLatched){sprintLatched=false; $('sprint-status').classList.add('hidden');}
 
   const bobY = settings.bob && player.moving ? Math.sin(player.bobPhase) * 0.035 : 0;

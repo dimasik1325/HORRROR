@@ -1,3 +1,4 @@
+import { validYardTrial, YARD_TRIAL_SECONDS } from './yard-trial.js';
 import { validShelterSurvey } from './shelter-survey.js';
 import { validPersonalTasks } from './personal-tasks.js';
 import { validResourceSeed } from './resource-shuffle.js';
@@ -101,6 +102,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.echo !== undefined && (!validEcho(data.echo) || (data.echo.round>0 && !data.secret?.open))) return null;
     if (data.rescue !== undefined && (!validRescue(data.rescue) || (data.rescue.parts.includes('rescue-mic') && !data.secret?.open) || (data.rescue.called && (!data.powerOn || !data.clinic?.solved)))) return null;
     if (data.clinic !== undefined && (!validClinic(data.clinic) || ((data.clinic.notes.length || data.clinic.closed.length || data.clinic.dials.some(Boolean)) && !data.secret?.open))) return null;
+    if (data.yardTrial !== undefined && (!validYardTrial(data.yardTrial) || (data.yardTrial.status==='active' && (!data.stats || data.yardTrial.deadline<=data.stats.seconds || data.yardTrial.deadline>data.stats.seconds+YARD_TRIAL_SECONDS)))) return null;
     if (data.shelterSurvey !== undefined && !validShelterSurvey(data.shelterSurvey)) return null;
     if (data.personalTasks !== undefined && !validPersonalTasks(data.personalTasks)) return null;
     if (data.playerNotes !== undefined && !validPlayerNotes(data.playerNotes)) return null;

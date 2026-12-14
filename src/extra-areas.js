@@ -1,3 +1,4 @@
+import { YARD_START, YARD_POINTS } from './yard-trial.js';
 import { createResourceShuffler } from './resource-shuffle.js';
 import { MEDICAL_SUPPLIES } from './medical-kit.js';
 import { WATCHLIGHTS, WATCH_RANGE, WATCH_HALF_ANGLE, watchAngle } from './watchlights.js';
@@ -218,6 +219,17 @@ export function buildExtraAreas(scene, world) {
   function updateServiceLift(s){for(const item of liftObjects){
     const enabled=item.floor===4?s.yard:s.clinic;item.label=enabled?(liftReady(s)?`Поехать на подъёмнике: ${item.floor===4?'в лечебницу':'во двор'}`:'Осмотреть включённую сторону подъёмника'):LIFT_ENDPOINTS.find(e=>e.id===item.id).label;
     item.indicator.material.color.setHex(enabled?0x7abf91:0xad6f50);item.indicator.material.emissive.setHex(enabled?0x225b35:0x542011);
+  }}
+  const yardTrialObjects=[YARD_START,...YARD_POINTS].map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,0,spec.z);yard.add(group);
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.09,1,8),materials.metal);pole.position.y=.5;group.add(pole);
+    const indicator=new THREE.Mesh(new THREE.SphereGeometry(.17,10,8),new THREE.MeshStandardMaterial({color:0xd5af68,emissive:0x503616}));indicator.position.y=1.08;group.add(indicator);
+    const item={...spec,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.05,group,indicator};world.interactables.push(item);return item;
+  });
+  function updateYardTrialObjects(s){for(const item of yardTrialObjects){
+    const next=s.status==='active'&&(item.kind==='yardTrialStart'?s.stage===3:item.index===s.stage);
+    item.indicator.material.emissive.setHex(next?0x238048:0x503616);
+    item.label=item.kind==='yardTrialStart'?(s.status==='complete'?'Тренировка двора завершена':s.status==='active'?(s.stage===3?'Завершить тренировку':'Тренировка идёт'):'Начать тренировку обхода двора'):item.label;
   }}
   const medicalSupplies=MEDICAL_SUPPLIES.map(spec=>{
     const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
@@ -611,5 +623,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,shuffleResources,medicalSupplies,updateMedicalSupplies,watchObjects,updateWatchlights,smokeObjects,updateSmokeParts,maskObjects,updateGasMask,quarantineDoor,circuitObjects,updateCircuits,liftObjects,updateServiceLift,medicalCaseObjects,updateMedicalCase,echoObjects,rescueObjects,rescueDoor,updateRescue,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
+  return {groups,shuffleResources,yardTrialObjects,updateYardTrialObjects,medicalSupplies,updateMedicalSupplies,watchObjects,updateWatchlights,smokeObjects,updateSmokeParts,maskObjects,updateGasMask,quarantineDoor,circuitObjects,updateCircuits,liftObjects,updateServiceLift,medicalCaseObjects,updateMedicalCase,echoObjects,rescueObjects,rescueDoor,updateRescue,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
 }

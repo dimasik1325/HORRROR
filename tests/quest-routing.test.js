@@ -188,3 +188,11 @@ test('movement detector route handles power, passage and completed network',asyn
  assert.match(routeForOptional('watchlights',c).label,/Старый ход/);watchlights.disabled.push('watch-tunnel');c.floor=6;assert.match(routeForOptional('watchlights',c).label,/Лечебница/);
  watchlights.disabled.push('watch-clinic');assert.ok(routeForOptional('watchlights',c).complete);
 });
+
+test('yard trial routes to the start, each point and the return',async()=>{
+ const {newYardTrial,YARD_POINTS,YARD_START}=await import('../src/yard-trial.js');let yardTrial=newYardTrial(),c=context(4,{yardTrial});
+ assert.deepEqual([routeForOptional('yardTrial',c).x,routeForOptional('yardTrial',c).z],[YARD_START.x,YARD_START.z]);
+ yardTrial.status='active';yardTrial.deadline=90;for(let i=0;i<3;i++){yardTrial.stage=i;assert.deepEqual([routeForOptional('yardTrial',c).x,routeForOptional('yardTrial',c).z],[YARD_POINTS[i].x,YARD_POINTS[i].z]);}
+ yardTrial.stage=3;assert.match(routeForOptional('yardTrial',c).label,/Вернуться/);yardTrial.status='complete';yardTrial.deadline=0;assert.ok(routeForOptional('yardTrial',c).complete);
+ c.floor=0;c.yardTrial=newYardTrial();assert.match(routeForOptional('yardTrial',c).label,/двор/i);
+});

@@ -22,7 +22,8 @@
     "test:medical-kit": "node tests/browser/medical-kit.mjs",
     "test:resource-shuffle": "node tests/browser/resource-shuffle.mjs",
     "test:personal-tasks": "node tests/browser/personal-tasks.mjs",
-    "test:shelter-survey": "node tests/browser/shelter-survey.mjs"
+    "test:shelter-survey": "node tests/browser/shelter-survey.mjs",
+    "test:yard-trial": "node tests/browser/yard-trial.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"

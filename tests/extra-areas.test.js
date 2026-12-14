@@ -478,3 +478,13 @@ test('three survey cabinets match reachable real hiding places with clear intera
   assert.ok(candidate,`no reachable interaction point for ${site.name}`);console.log(`Survey ${site.floor}: ${candidate.x},${candidate.z}`);
  }
 });
+
+
+test('yard course objects have distinct reachable interaction points and a connected route',()=>{
+ const {world,extras}=makeWorld(),entry=PORTALS.find(p=>p.to===4),grid=new NavigationGrid(world.colliders,4),start={x:entry.destX,z:entry.destZ};
+ const reachable=new Set(grid.search(start,start,true).cells);assert.equal(extras.yardTrialObjects.length,4);
+ for(const item of extras.yardTrialObjects){
+  const [x,z]=grid.toCell(item.pos);assert.ok(reachable.has(grid.id(x,z)),item.id);
+  for(const other of world.interactables.filter(i=>i.floor===4&&i!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+});
