@@ -1,3 +1,4 @@
+import { MASK_PARTS, MASK_BENCH } from './gas-mask.js';
 import { QUARANTINE_CONSOLE, quarantineMissing } from './quarantine-ending.js';
 import { CIRCUITS } from './live-circuits.js';
 import { LIFT_ENDPOINTS, liftReady, liftTransitions } from './service-lift.js';
@@ -41,7 +42,8 @@ function nextTransition(from,to,serviceLift) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits,gasMask}) {
+  if(kind==='gasMask' && gasMask){if(gasMask.built)return {complete:true,label:'Респиратор собран.'};const part=MASK_PARTS.find(p=>!gasMask.parts.includes(p.id));return part?{...part,label:`Взять: ${part.name}`}:MASK_BENCH;}
   if(kind==='quarantine')return QUARANTINE_CONSOLE;
   if(kind==='circuits' && circuits){const next=CIRCUITS.find(c=>!circuits.disabled.includes(c.id));return next?{...next,label:`Отключить кабель: ${next.name}`}:{complete:true,label:'Все повреждённые кабели отключены.'};}
   if(kind==='serviceLift' && serviceLift){if(liftReady(serviceLift))return {complete:true,label:'Служебный подъёмник работает.'};return LIFT_ENDPOINTS.find(p=>!(p.floor===4?serviceLift.yard:serviceLift.clinic));}
@@ -147,6 +149,7 @@ export function routeForOptional(kind,context) {
     if(!context.powerOn){const edge=context.floor===0?null:nextTransition(context.floor,0,context.serviceLift);return edge?{...edge,label:`${edge.label} → восстановить питание подъёмника`}:{x:context.mainMarker[0],z:context.mainMarker[1],label:'Сначала восстанови питание подъёмника.'};}
     if(context.serviceLift.yard && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для подъёмника: '+route.label}:null;}
   }
+  if(kind==='gasMask' && context.gasMask && context.gasMask.parts.includes('mask-shell') && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для респиратора: '+route.label}:null;}
   if(kind==='medicalCase' && context.medicalCase && !context.secret?.open && context.medicalCase.fragments.includes('case-flood') && context.medicalCase.fragments.includes('case-treatment')){const route=routeForOptional('secret',context);return route?{...route,label:'Для истории пациентки: '+route.label}:null;}
   if((kind==='clinic'||kind==='clinicGas'||kind==='echo') && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для лечебницы: '+route.label}:null;}
   if(kind==='detector' && context.detector?.parts.length===DETECTOR_PARTS.length && !context.workshop?.claimed) {

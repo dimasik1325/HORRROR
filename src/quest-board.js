@@ -9,6 +9,7 @@ export const QUEST_CATALOG=Object.freeze([
  {id:'workshop',title:'Тайник мастерской',group:'equipment'},
  {id:'flash',title:'Защитная вспышка',group:'equipment'},
  {id:'detector',title:'Детектор Хранителя',group:'equipment'},
+ {id:'gasMask',title:'Респиратор лечебницы',group:'equipment'},
  {id:'clock',title:'Механический будильник',group:'equipment'},
  {id:'locket',title:'Медальон семьи',group:'story'},
  {id:'attic',title:'Мелодия сестры',group:'story'},

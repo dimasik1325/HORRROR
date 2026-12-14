@@ -1,3 +1,4 @@
+import { MASK_PARTS, MASK_CAPACITY, newGasMask, collectMaskItem, useMaskBench, toggleGasMask, tickGasMask } from './gas-mask.js';
 import { RUN_HISTORY_KEY, RUN_HISTORY_LIMIT, parseRunHistory, makeHistoryEntry, recordRunHistory, filterRunHistory, clearRunHistory } from './run-history.js';
 import { ACHIEVEMENTS, ACHIEVEMENTS_KEY, parseAchievements, recordAchievement, filterAchievements, clearAchievements } from './achievements.js';
 import { ITINERARY_LIMIT, ITINERARY_RADIUS, newItinerary, addItineraryStop, removeItineraryStop, reachItineraryStop, itineraryRoute } from './itinerary.js';
@@ -134,6 +135,7 @@ let armedQuarantine=null;
 let floodNoiseElapsed=0;
 let listening=newListening(),activeListening=null;
 let guardianStudy=newGuardianStudy(),studyPartial=null;
+let gasMask=newGasMask();
 let itinerary=newItinerary();
 function milestone(id){chronicle=recordMilestone(chronicle,id,stats.seconds,player.floor);awardAchievement(id);}
 function visitArea(floor){if(!stats.visited.includes(floor))milestone(`floor${floor}`);visitFloor(stats,floor);}
@@ -440,6 +442,16 @@ function triggerGrounding(){
   const messages={active:'Упражнение уже идёт. Движение или включение фонаря его прервёт.',hidden:'В укрытии упражнение выполнять нельзя.',light:'Выключи фонарь перед упражнением.',moving:'Остановись перед упражнением.',cooldown:`Отдыхай ещё ${Math.ceil(grounding.cooldown)} с.`,calm:'Ты достаточно спокоен; упражнение доступно при рассудке 82% или ниже.',danger:'Сначала оторвись от Хранителя.',invalid:'Упражнение сейчас недоступно.',start:`Стой неподвижно с выключенным фонарём ${GROUNDING_DURATION} игровых секунд. Движение, фонарь и приближение Хранителя прервут упражнение.`};
   showToast(messages[result.event],5500);
 }
+function updateGasMaskStatus(){
+ const el=$('mask-status');el.classList.toggle('hidden',!gasMask.built);
+ if(!gasMask.built)return;
+ const text=`РЕСПИРАТОР [${keyLabel(bindings.mask)}]: ${gasMask.active?'надет':'снят'} · фильтр ${Math.ceil(gasMask.charge)} с${gasMask.spareAvailable?' · запасной есть':''}`;
+ if(el.textContent!==text)el.textContent=text;
+}
+function triggerGasMask(){
+ const result=toggleGasMask(gasMask,{hidden:player.hidden});gasMask=result.state;updateGasMaskStatus();
+ showToast({missing:'Респиратор не собран. Найди детали на чердаке и в старом ходе, затем стол лечебницы.',hidden:'В укрытии нельзя менять респиратор.',empty:'Фильтр пуст. Запасной можно установить на столе лечебницы.',on:'Респиратор надет: фильтр расходуется только в газу.',off:'Респиратор снят.'}[result.event],4500);
+}
 function updateListeningStatus(){
  const el=$('listen-status');el.classList.toggle('hidden',!activeListening&&listening.cooldown<=0);
  const text=activeListening?`ПРИСЛУШИВАНИЕ: держи ${keyLabel(bindings.listen)}, стой у двери · ${Math.ceil(activeListening.remaining)} с`:`ПРИСЛУШИВАНИЕ: отдых ${Math.ceil(listening.cooldown)} с`;
@@ -482,6 +494,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === bindings.clock && state === GameState.PLAYING) triggerClockDecoy();
   if (e.code === bindings.grounding && state === GameState.PLAYING) triggerGrounding();
   if (e.code === bindings.listen && state === GameState.PLAYING) triggerListening();
+  if (e.code === bindings.mask && state === GameState.PLAYING) triggerGasMask();
   if (e.code === bindings.wedge && state === GameState.PLAYING) interactWedge();
   if (e.code === bindings.motionAlarm && state === GameState.PLAYING) interactMotionAlarm();
   if (e.code === bindings.crouch && state === GameState.PLAYING && !player.hidden) player.crouch = !player.crouch;
@@ -828,6 +841,15 @@ function tryInteract() {
     if(result.event==='reward') { milestone('workshop');audio.pickup(); queueAutosave(); } else audio.doorCreak();
     showToast(messages[result.event],5500); return;
   }
+  if(it.kind==='maskPart'||it.kind==='maskSpare'){
+    gasMask=collectMaskItem(gasMask,it.id);extras.updateGasMask(gasMask);audio.pickup();queueAutosave();
+    showToast(it.kind==='maskSpare'?'Запасной фильтр найден. Его можно установить на столе лечебницы после исчерпания первого.':`Найдено: ${it.name}. Деталей ${gasMask.parts.length}/${MASK_PARTS.length}; стол в лечебнице.`,5500);return;
+  }
+  if(it.kind==='maskBench'){
+    const result=useMaskBench(gasMask,{monsterNear:monster.active&&monster.floor===player.floor&&player.pos.distanceTo(monster.pos)<6});gasMask=result.state;updateGasMaskStatus();
+    if(result.event==='built'){milestone('gasMask');audio.pickup();queueAutosave();}else if(result.event==='refilled'){audio.pickup();queueAutosave();}
+    showToast({danger:'Хранитель слишком близко, сначала оторвись.',missing:`Нужны корпус и фильтр: найдено ${gasMask.parts.length}/${MASK_PARTS.length}.`,built:`Респиратор собран. ${keyLabel(bindings.mask)} — надеть или снять. Фильтр работает ${MASK_CAPACITY} игровых секунд в газу.`,ready:`Фильтр ещё работает: ${Math.ceil(gasMask.charge)} с.`,empty:'Фильтр пуст. Запасной находится в лечебнице.',refilled:`Запасной фильтр установлен: ${MASK_CAPACITY} игровых секунд в газу.`}[result.event],6000);return;
+  }
   if(it.kind==='quarantine'){
     const result=useQuarantine(armedQuarantine,{seconds:stats.seconds,powerOn,clinic,medicalCase,serviceLift,monsterNear:monster.active&&monster.floor===player.floor&&player.pos.distanceTo(monster.pos)<6});armedQuarantine=result.armed;
     if(result.event==='confirm'){audio.doorCreak();winGame('quarantine');return;}
@@ -1122,6 +1144,7 @@ function startGame() {
   clinic=newClinic();gasExposure=0;extras.updateClinic(clinic);
   circuits=newCircuits();extras.updateCircuits(circuits,false,0);$('circuit-status').classList.add('hidden');$('electric-noise').classList.add('hidden');
   serviceLift=newServiceLift();extras.updateServiceLift(serviceLift);$('lift-noise').classList.add('hidden');
+  gasMask=newGasMask();extras.updateGasMask(gasMask);updateGasMaskStatus();
   medicalCase=newMedicalCase();extras.updateMedicalCase(medicalCase);$('medical-case-noise').classList.add('hidden');
   echo=newEcho();activeEcho=null;updateEchoStatus();
   rescue=newRescue();activeRescue=null;extras.updateRescue(rescue);updateRescueStatus();
@@ -1344,7 +1367,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, contract, listening, guardianStudy, circuits, serviceLift, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, itinerary, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, contract, listening, guardianStudy, gasMask, circuits, serviceLift, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, itinerary, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -1447,6 +1470,7 @@ function continueCheckpoint(saved) {
   floodNoiseElapsed=0;$('flood-status').classList.add('hidden');$('splash-status').classList.add('hidden');
   circuits=saved.circuits ?? newCircuits();extras.updateCircuits(circuits,powerOn,stats.seconds);$('circuit-status').classList.add('hidden');$('electric-noise').classList.add('hidden');
   serviceLift=saved.serviceLift ?? newServiceLift();extras.updateServiceLift(serviceLift);$('lift-noise').classList.add('hidden');
+  gasMask=saved.gasMask ?? newGasMask();extras.updateGasMask(gasMask);updateGasMaskStatus();
   medicalCase=saved.medicalCase ?? newMedicalCase();extras.updateMedicalCase(medicalCase);$('medical-case-noise').classList.add('hidden');
   echo=saved.echo ?? newEcho();activeEcho=null;updateEchoStatus();
   rescue=saved.rescue ?? newRescue();activeRescue=null;extras.updateRescue(rescue);updateRescueStatus();
@@ -1832,6 +1856,7 @@ function openJournal() {
   const missingQuarantine=quarantineMissing({powerOn,clinic,medicalCase,serviceLift});
   $('quarantine-journal').textContent=missingQuarantine?`Пульт карантина в лечебнице: сначала нужны ${ {power:'питание',archive:'архив лечебницы',history:'история пациентки',gas:'перекрытые утечки',lift:'обе стороны подъёмника'}[missingQuarantine]}.`:'Пульт карантина готов. Это отдельная необязательная концовка; первое нажатие показывает предупреждение, второе подтверждает выбор.';
   $('guardian-study-journal').textContent=`Полевые заметки: ${guardianStudy.length}/3. Наблюдай Хранителя в луче фонаря около полутора игровых секунд в доме, хозяйственных постройках и дальних помещениях; это опасно и не показывает его сквозь стены. `+Object.entries(STUDY_REGIONS).map(([id,item])=>guardianStudy.includes(id)?`${item.title}: ${item.text}`:`${item.title}: наблюдение ещё не сделано.`).join(' ')+(guardianStudy.length===3?' Полный набор уменьшает восстановление детектора с 20 до 15 игровых секунд.':' После всех трёх наблюдений восстановление детектора сократится с 20 до 15 игровых секунд.');
+  $('mask-journal').textContent=gasMask.built?`Респиратор ${gasMask.active?'надет':'снят'}; осталось ${Math.ceil(gasMask.charge)} с фильтра в газу. ${gasMask.spareAvailable?'Запасной фильтр найден и устанавливается на столе, когда первый исчерпан.':gasMask.spareFound?'Запасной фильтр уже использован.':'Запасной фильтр находится в лечебнице.'} ${keyLabel(bindings.mask)} — надеть или снять. От монстра респиратор не защищает.`:`Респиратор: деталей ${gasMask.parts.length}/${MASK_PARTS.length}; корпус на чердаке, фильтр в старом ходе, сборочный стол — в лечебнице. Фильтр защищает только от газа и расходуется лишь при контакте с ним.`;
   $('listen-journal').textContent=`У закрытой двери удерживай ${keyLabel(bindings.listen)} три игровые секунды, стоя неподвижно. Можно услышать только движущегося Хранителя по другую сторону двери поблизости и без других стен на пути. Тишина не означает, что там безопасно. После завершения нужен отдых 20 секунд; действие и отдых учитываются при сохранении.`;
   $('flood-journal').textContent=pump.drained?'Подвал осушен: вода больше не замедляет движение и не создаёт плеска.':'В затопленной части подвала ходьба и бег создают плеск, который может привлечь Хранителя. Приседание делает проход тихим; насос устраняет воду.';
   $('circuits-journal').textContent=`Повреждённые кабели: отключено ${circuits.disabled.length}/${CIRCUITS.length}. Зелёный сигнал — безопасно, жёлтый — скоро разряд, красный — опасно. Отключай в зелёной фазе; контакт во время красной фазы расходует выносливость и создаёт шум. Нужны питание и доступ к старому ходу.`;
@@ -1908,7 +1933,7 @@ function mainObjectiveMarker() {
   if (player.floor >= 2) { const exit=PORTALS.find(p=>p.from===player.floor); marker=[exit.x,exit.z]; }
   return marker;
 }
-function questContext(){return {floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits};}
+function questContext(){return {floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits,gasMask};}
 function renderQuestBoard(){
  const context=questContext(),selected=$('map-goal').value;
  const cards=buildQuestBoard({selected,resolve:id=>id==='main'?{label:$('objective-text').textContent}:routeForOptional(id,context),query:$('quest-search').value,group:$('quest-group').value,state:$('quest-state').value});
@@ -1962,7 +1987,7 @@ function renderMap() {
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
   let marker=mainObjectiveMarker();
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits,gasMask});
   $('map-goal-status').textContent=optional ? optional.label : 'Основная цель: '+$('objective-text').textContent;
   if(optional && !optional.complete) marker=[optional.x,optional.z];
   if(optional?.complete) marker=null;
@@ -2279,11 +2304,13 @@ function updatePlayer(dt) {
   if(nearbyCircuit){const phase=circuitPhase(nearbyCircuit,stats.seconds,powerOn,circuits.disabled);const name={off:'ОБЕСТОЧЕН',safe:'БЕЗОПАСНО',warning:'СКОРО РАЗРЯД',live:'ОПАСНО'}[phase.phase];const text=`КАБЕЛЬ: ${name}${phase.phase==='off'?'':` · ${Math.ceil(phase.seconds)} с`}`;if(circuitStatus.textContent!==text)circuitStatus.textContent=text;}
   const electrical=stepCircuits(circuits,{floor:player.floor,position:player.pos,seconds:stats.seconds,powerOn,hidden:player.hidden});circuits=electrical.state;
   if(electrical.hit){player.stamina=Math.max(0,player.stamina-CIRCUIT_STAMINA);noiseField.add({kind:'electric',floor:player.floor,x:electrical.hit.x,z:electrical.hit.z,life:CIRCUIT_NOISE});monster.pathTimer=0;audio.snare();showToast('Разряд расходует выносливость и шумит. Отойди и дождись зелёной фазы.',5000);}
-  const inGas=isPlayerInClinicGas();
+  const inGas=isPlayerInClinicGas(),maskTick=tickGasMask(gasMask,inGas,dt);gasMask=maskTick.state;updateGasMaskStatus();
+  const exposed=maskTick.unprotected>0;
   $('clinic-gas-status').classList.toggle('hidden',!inGas);
-  if(inGas){const text=`УТЕЧКА ГАЗА: отойди или перекрой видимый вентиль — рассудок снижается, через ${caseCoughDelay(GAS_COUGH_DELAY,medicalCase)} секунд начнётся кашель`;if($('clinic-gas-status').textContent!==text)$('clinic-gas-status').textContent=text;}
-  if(inGas)drain+=GAS_DRAIN;
-  const gasStep=advanceGasExposure(gasExposure,inGas,dt,caseCoughDelay(GAS_COUGH_DELAY,medicalCase));gasExposure=gasStep.elapsed;
+  if(inGas){const text=gasMask.active?`УТЕЧКА ГАЗА: респиратор защищает, осталось ${Math.ceil(gasMask.charge)} с фильтра`:`УТЕЧКА ГАЗА: отойди или перекрой видимый вентиль — рассудок снижается, через ${caseCoughDelay(GAS_COUGH_DELAY,medicalCase)} секунд начнётся кашель`;if($('clinic-gas-status').textContent!==text)$('clinic-gas-status').textContent=text;}
+  if(maskTick.exhausted)showToast('Фильтр респиратора исчерпан. Отойди от газа или установи запасной на столе.',5000);
+  if(exposed&&dt>0)drain+=GAS_DRAIN*maskTick.unprotected/dt;
+  const gasStep=advanceGasExposure(maskTick.unprotected<dt?0:gasExposure,exposed,maskTick.unprotected,caseCoughDelay(GAS_COUGH_DELAY,medicalCase));gasExposure=gasStep.elapsed;
   if(gasStep.cough){
     noiseField.add({kind:'gas',floor:player.floor,x:player.pos.x,z:player.pos.z,life:GAS_COUGH_NOISE});
     monster.pathTimer=0;audio.cough();showToast('Кашель может привлечь Хранителя. Отойди от газа или перекрой вентиль.',4500);

@@ -1,3 +1,4 @@
+import { MASK_PARTS, MASK_SPARE, MASK_BENCH } from './gas-mask.js';
 import { QUARANTINE_CONSOLE } from './quarantine-ending.js';
 import { CIRCUITS, circuitPhase } from './live-circuits.js';
 import { LIFT_ENDPOINTS, liftReady } from './service-lift.js';
@@ -214,6 +215,13 @@ export function buildExtraAreas(scene, world) {
     const enabled=item.floor===4?s.yard:s.clinic;item.label=enabled?(liftReady(s)?`Поехать на подъёмнике: ${item.floor===4?'в лечебницу':'во двор'}`:'Осмотреть включённую сторону подъёмника'):LIFT_ENDPOINTS.find(e=>e.id===item.id).label;
     item.indicator.material.color.setHex(enabled?0x7abf91:0xad6f50);item.indicator.material.emissive.setHex(enabled?0x225b35:0x542011);
   }}
+  const maskObjects=[...MASK_PARTS,MASK_SPARE,MASK_BENCH].map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
+    const body=new THREE.Mesh(new THREE.BoxGeometry(.55,.32,.4),materials.metal);body.position.y=.65;group.add(body);
+    const marker=new THREE.Mesh(new THREE.SphereGeometry(.12,10,8),materials.blue);marker.position.y=.94;group.add(marker);
+    const item={...spec,label:spec.label||`Взять: ${spec.name}`,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.05,group,taken:false};world.interactables.push(item);return item;
+  });
+  function updateGasMask(state){for(const item of maskObjects){if(item.kind==='maskPart'||item.kind==='maskSpare'){item.taken=item.kind==='maskSpare'?state.spareFound:state.parts.includes(item.id);item.group.visible=!item.taken;}}}
   const medicalCaseObjects=[...CASE_FRAGMENTS,CASE_READER].map(spec=>{
     const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
     const body=new THREE.Mesh(new THREE.BoxGeometry(.55,.25,.4),spec.kind==='caseReader'?materials.metal:materials.timber);body.position.y=.6;group.add(body);
@@ -574,5 +582,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,quarantineDoor,circuitObjects,updateCircuits,liftObjects,updateServiceLift,medicalCaseObjects,updateMedicalCase,echoObjects,rescueObjects,rescueDoor,updateRescue,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
+  return {groups,maskObjects,updateGasMask,quarantineDoor,circuitObjects,updateCircuits,liftObjects,updateServiceLift,medicalCaseObjects,updateMedicalCase,echoObjects,rescueObjects,rescueDoor,updateRescue,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
 }

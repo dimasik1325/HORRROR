@@ -661,6 +661,7 @@ try {
   await page.locator('#prompt').filter({hasText:'Реле 2: волна'}).waitFor();
   await page.keyboard.press('KeyE');await page.locator('#prompt').filter({hasText:'Реле 2: звезда'}).waitFor();
   await page.keyboard.press('KeyE');await page.locator('#prompt').filter({hasText:'Реле 2: круг'}).waitFor();
+  await interactWith(8,-7,'Взять: Корпус респиратора');
   await interactWith(9,-10,'Взять: Рамка медальона');
   await page.locator('#toast').filter({hasText:'путь из него'}).waitFor();
   await interactWith(-6,4,'Взять деталь детектора: Приёмная катушка');
@@ -844,6 +845,7 @@ try {
   await checkpointAt(-4.1,2.9);await page.locator('#circuit-status').filter({hasText:'БЕЗОПАСНО'}).waitFor({timeout:90000});
   await page.locator('#prompt').filter({hasText:'Отключить кабель: Старый ход'}).waitFor();await page.keyboard.press('KeyE');
   await page.locator('#toast').filter({hasText:'Кабель отключён: 3/3'}).waitFor();
+  await interactWith(-8,-3,'Взять: Фильтр респиратора');
   await interactWith(2,0,'Взять: Последняя запись');
   await interactWith(-7,3,'Взять: Микрофон');
   await interactWith(4,2,'Прочитать: Записка у люка');
@@ -869,7 +871,17 @@ try {
   await page.locator('#prompt').filter({hasText:'Перекрыть вентиль приёмной'}).waitFor();await page.keyboard.press('KeyE');
   await page.locator('#clinic-gas-status').waitFor({state:'hidden'});
   await page.locator('#clinic-cough-status').waitFor({state:'hidden',timeout:60000});
-  await interactWith(-7,3,'Прочитать запись приёмной');
+  await interactWith(-8,-1,'Взять: Запасной фильтр');
+  await interactWith(-4,-9,'Осмотреть стол респиратора');
+  await page.locator('#mask-status:not(.hidden)').filter({hasText:'снят'}).waitFor();
+  await page.keyboard.press('KeyY');await page.locator('#mask-status').filter({hasText:'надет'}).waitFor();
+  await checkpointAt(6,-11);await page.locator('#clinic-gas-status').filter({hasText:'респиратор защищает'}).waitFor();
+  await page.waitForTimeout(5000);assert.equal(await page.locator('#clinic-cough-status').isVisible(),false);
+  await page.locator('#prompt').filter({hasText:'Перекрыть вентиль кабинета'}).waitFor();await page.keyboard.press('KeyE');
+  await page.locator('#clinic-gas-status').waitFor({state:'hidden'});
+  await checkpointAt(-7,3);const maskSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.equal(maskSave.gasMask.built,true);assert.equal(maskSave.gasMask.active,true);assert.ok(maskSave.gasMask.charge<45);assert.equal(maskSave.gasMask.spareAvailable,true);
+  await page.locator('#prompt').filter({hasText:'Прочитать запись приёмной'}).waitFor();await page.keyboard.press('KeyE');
   await interactWith(7,-4,'Прочитать запись палаты');
   await interactWith(-7,-11,'Прочитать запись кабинета');
   await interactWith(0,-10,'Открыть архив лечебницы');await page.locator('#toast').filter({hasText:'Диски настроены неверно'}).waitFor();
