@@ -61,3 +61,8 @@ test('grounding key migrates a previous mapping without overwriting KeyN',()=>{
  const {grounding,...previous}=DEFAULT_BINDINGS;previous.map='KeyN';
  const migrated=normalizeBindings(previous);assert.equal(migrated.map,'KeyN');assert.notEqual(migrated.grounding,'KeyN');assert.ok(validBindings(migrated));
 });
+
+test('new wedge and signal keys migrate old bindings without conflicts',()=>{
+ const {wedge,motionAlarm,...old}=DEFAULT_BINDINGS;old.map='KeyP';old.journal='KeyO';
+ const migrated=normalizeBindings(old);assert.equal(migrated.map,'KeyP');assert.equal(migrated.journal,'KeyO');assert.ok(validBindings(migrated));
+});

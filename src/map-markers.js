@@ -1,6 +1,9 @@
 // Explicit labels accompany colours, making the opt-in overlays readable
 // without relying on colour vision or requiring the player to memorise them.
 const MARKERS={
+  recharger:{color:'#93cbb8',symbol:'ЗР',label:'зарядная станция'},
+  motionAlarm:{color:'#efa057',symbol:'СМ',label:'твои сигнальные метки'},
+  wedgeSupply:{color:'#d9bd8e',symbol:'КЛ',label:'дверные клинья'},
   stash:{color:'#d6b078',symbol:'Т',label:'личные тайники'},
   workLight:{color:'#f2d38a',symbol:'Л',label:'рабочие лампы'},
   dynamo:{color:'#9be0a1',symbol:'Г',label:'генераторы'},
@@ -19,7 +22,7 @@ export function mapMarkers(items,{floor,category,seenMemories,usedRadios}) {
   const result=[];
   for(const item of items) {
     if((item.floor||0)!==floor || item.taken) continue;
-    const isResource=['stash','workLight','dynamo','tripwire','board','battery','stoneSupply','calmSupply'].includes(item.kind) || (item.kind==='radio'&&!usedRadios.has(item.id));
+    const isResource=['recharger','motionAlarm','wedgeSupply','stash','workLight','dynamo','tripwire','board','battery','stoneSupply','calmSupply'].includes(item.kind) || (item.kind==='radio'&&!usedRadios.has(item.id));
     const isStory=(item.kind==='memory'&&!seenMemories.has(item.id)) || item.kind==='recording' || item.kind==='tunnelNote';
     if(!(category==='resources'&&isResource || category==='story'&&isStory))continue;
     const mark=MARKERS[item.kind];

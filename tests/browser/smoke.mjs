@@ -113,6 +113,18 @@ try {
   assert.equal(saved.playerNotes[0],'Синяя дверь: ванная <b>не разметка</b>');
   assert.equal(saved.playerNotes[3],'Мелодия на чердаке');
   assert.ok(saved.player.z < 6.0, `W did not move the player: ${saved.player.z}`);
+  // Exercise the new portable alarm through the real input, checkpoint and reload.
+  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.keyboard.press('KeyO');await page.locator('#motion-alarm-count').filter({hasText:'1'}).waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+  const alarmSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.equal(alarmSave.motionAlarms.armed.length,1);assert.equal(alarmSave.motionAlarms.spare,1);
+  await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.keyboard.press('KeyO');await page.locator('#motion-alarm-count').filter({hasText:'2'}).waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),saved);
   // Restore a valid fixture with the Guardian 5.2 metres away, then verify
   // manual saving cannot turn the threat into a fresh patrol on reload.
   const dangerous=structuredClone(saved);

@@ -18,6 +18,8 @@ import { TUNNEL_NOTES } from './tunnel-notes.js';
 import { NURSERY_NOTES, NURSERY_CHEST } from './nursery.js';
 import { FLASH_PARTS, FLASH_BENCH } from './flash-device.js';
 import { BARRICADE_SUPPLIES } from './barricades.js';
+import { WEDGE_SUPPLIES } from './door-wedges.js';
+import { RECHARGER } from './battery-recharger.js';
 import { SECRET_CLUE, SECRET_HATCH, TUNNEL_WHEEL, TUNNEL_EXIT } from './secret-exit.js';
 import { TRAPS } from './traps.js';
 import { PUMP_VALVE, PUMP_PANEL } from './pump-quest.js';
@@ -305,6 +307,17 @@ export function buildExtraAreas(scene, world) {
     world.interactables.push(item); return item;
   });
   function updateBoards(state){for(const item of boards){item.taken=state.collected.includes(item.id);item.group.visible=!item.taken;}}
+  const wedgeSupplies=WEDGE_SUPPLIES.map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,.1,spec.z);groups.get(spec.floor).add(group);
+    const piece=new THREE.Mesh(new THREE.ConeGeometry(.18,.35,4),materials.timber);piece.rotation.z=Math.PI/2;group.add(piece);
+    const item={...spec,kind:'wedgeSupply',label:'Подобрать дверной клин',pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.1,group,taken:false};
+    world.interactables.push(item);return item;
+  });
+  function updateWedgeSupplies(state){for(const item of wedgeSupplies){item.taken=state.collected.includes(item.id);item.group.visible=!item.taken;}}
+  const rechargerGroup=new THREE.Group();rechargerGroup.position.set(RECHARGER.x,0,RECHARGER.z);basement.add(rechargerGroup);
+  const rechargerBody=new THREE.Mesh(new THREE.BoxGeometry(.75,.55,.5),materials.metal);rechargerBody.position.y=.3;rechargerGroup.add(rechargerBody);
+  const rechargerLamp=new THREE.Mesh(new THREE.SphereGeometry(.08,8,6),materials.blue);rechargerLamp.position.set(0,.53,.26);rechargerGroup.add(rechargerLamp);
+  const rechargerObject={...RECHARGER,pos:new THREE.Vector3(RECHARGER.x,0,RECHARGER.z),radius:1.1,group:rechargerGroup};world.interactables.push(rechargerObject);
   const wires=WIRES.map(spec=>{
     const group=new THREE.Group();group.position.set(spec.x,.06,spec.z);tunnel.add(group);
     const cable=new THREE.Mesh(new THREE.BoxGeometry(1.35,.06,.08),materials.blue);group.add(cable);
@@ -459,5 +472,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
+  return {groups,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
 }

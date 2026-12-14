@@ -305,3 +305,13 @@ test('personal stashes can be reached and never mask existing interactions',()=>
   for(const other of world.interactables.filter(i=>i!==item&&i.floor===item.floor))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
  }
 });
+
+test('new tactical supplies and charger are reachable without overlapping interactions',()=>{
+ const {world,extras}=makeWorld();const objects=[...extras.wedgeSupplies,extras.rechargerObject];assert.equal(objects.length,4);
+ for(const item of objects){
+  const entry=PORTALS.find(p=>p.to===item.floor),grid=new NavigationGrid(world.colliders,item.floor);
+  const reachable=new Set(grid.search({x:entry.destX,z:entry.destZ},item.pos,true).cells),[x,z]=grid.toCell(item.pos);
+  assert.ok(reachable.has(grid.id(x,z)),item.id);
+  for(const other of world.interactables.filter(i=>i!==item&&i.floor===item.floor))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+});

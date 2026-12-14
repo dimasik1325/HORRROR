@@ -239,3 +239,13 @@ test('grounding cooldown round-trips and old checkpoints remain valid',()=>{
  const d=sample();assert.ok(parse(d));d.grounding={cooldown:89.5};assert.deepEqual(parse(d),d);
  d.grounding={cooldown:91};assert.equal(parse(d),null);d.grounding={cooldown:-1};assert.equal(parse(d),null);
 });
+
+test('wedges, alarms and charger are bounded, cross-checked and legacy-compatible',async()=>{
+ const {newWedges}=await import('../src/door-wedges.js'),{newMotionAlarms}=await import('../src/motion-alarms.js'),{newRecharger}=await import('../src/battery-recharger.js');
+ const d=sample();assert.ok(parse(d));d.wedges=newWedges();d.motionAlarms=newMotionAlarms();d.recharger=newRecharger();assert.deepEqual(parse(d),d);
+ d.wedges={carried:0,collected:['wedge-basement'],doors:[1]};d.doors[1]=true;assert.deepEqual(parse(d),d);
+ d.doors[1]=false;assert.equal(parse(d),null);d.doors[1]=true;
+ d.motionAlarms={spare:1,spent:0,armed:[{floor:5,x:0,z:0}]};assert.equal(parse(d),null);
+ d.motionAlarms=newMotionAlarms();d.recharger={empty:0,cycles:1,ready:true};assert.equal(parse(d),null);
+ d.inventory=['fuse'];d.powerOn=true;assert.deepEqual(parse(d),d);
+});

@@ -1,6 +1,6 @@
 // Multiple independent sounds may coexist. A thrown stone must not silence
 // a radio, generator or alarm and make an unsafe save appear safe.
-const PRIORITY={wire:4,dynamo:3,signal:3,clock:3,lamp:2,radio:2,stone:1};
+const PRIORITY={wire:4,dynamo:3,signal:3,clock:3,charger:3,lamp:2,radio:2,stone:1};
 export class NoiseField {
  constructor(){this.sources=[];this.nextId=0;}
  clear(){this.sources.length=0;this.nextId=0;}
