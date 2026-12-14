@@ -2464,6 +2464,7 @@ if(import.meta.env.MODE==='browser-test') {
 function updateGuardianStudy(dt){
   if(guardianStudy.includes(studyRegion(player.floor))){studyPartial=null;$('guardian-study-status').classList.add('hidden');return;}
   const observed=canObserveGuardian({sameFloor:monster.floor===player.floor,active:monster.active,moving:true,hidden:player.hidden,peeking:player.peeking,flashlightOn:player.flashlightOn,battery:player.battery,visible:monster.active&&monster.floor===player.floor&&player.flashlightOn&&player.battery>0&&player.pos.distanceToSquared(monster.pos)<=TRACK_RANGE*TRACK_RANGE&&hasLOS(player.pos,monster.pos),player:player.pos,monster:monster.pos,yaw:player.yaw,pitch:player.pitch});
+  if(!observed&&!studyPartial)return;
   const result=advanceGuardianStudy(guardianStudy,studyPartial,{floor:player.floor,observed,dt});guardianStudy=result.study;studyPartial=result.partial;
   const el=$('guardian-study-status');el.classList.toggle('hidden',!studyPartial);
   if(studyPartial){const label=`НАБЛЮДЕНИЕ: ${STUDY_REGIONS[studyPartial.region].title} · ${Math.ceil(STUDY_SECONDS-studyPartial.elapsed)} с`;if(el.textContent!==label)el.textContent=label;}
