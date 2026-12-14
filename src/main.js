@@ -1,3 +1,4 @@
+import { RESCUE_PARTS, RESCUE_CONSOLE, RESCUE_SECONDS, newRescue, collectRescuePart, startRescueCall, tickRescueCall } from './rescue-call.js';
 import { CLINIC_NOTES, CLINIC_SYMBOLS, GAS_DRAIN, GAS_COUGH_NOISE, advanceGasExposure, newClinic, readClinicNote, closeClinicValve, tuneClinicDial, openClinicArchive, clinicGasAt, clinicHearingRange } from './clinic.js';
 import { hasLineOfSight } from './line-of-sight.js';
 // HORRROR — Дом на холме. Хоррор от первого лица.
@@ -117,6 +118,7 @@ let stashes=newStashes(),currentStash=null;
 let wedges=newWedges(),motionAlarms=newMotionAlarms();
 let recharger=newRecharger(),activeRecharge=null;
 let clinic=newClinic(),gasExposure=0;
+let rescue=newRescue(),activeRescue=null;
 let grounding=newGrounding(),activeGrounding=null;
 let locket=newLocket();
 let playerNotes=newPlayerNotes();
@@ -340,6 +342,10 @@ function interactMotionAlarm(){
  motionAlarms=result.state;updateMotionAlarms();
  const messages={hidden:'В укрытии нельзя устанавливать метку.',invalid:'Здесь нельзя установить метку.',danger:'Хранитель слишком близко.',blocked:'Нельзя забрать метку через препятствие.',empty:'Свободных сигнальных меток нет; использованные не восстанавливаются.',removed:'Сигнальная метка забрана.',placed:'Сигнальная метка установлена. Она однократно сообщит о Хранителе рядом, но не задержит его; звонок слышен и ему.'};
  showToast(messages[result.event],5500);if(result.event==='placed'||result.event==='removed'){audio.pickup();queueAutosave();}
+}
+function updateRescueStatus(){
+ const el=$('rescue-status');el.classList.toggle('hidden',!activeRescue);
+ if(activeRescue){const text=`АВАРИЙНЫЙ СИГНАЛ: шумит ещё ${Math.ceil(activeRescue.remaining)} с`;if(el.textContent!==text)el.textContent=text;}
 }
 function updateRechargerStatus(){
  const el=$('recharger-status');el.classList.toggle('hidden',!activeRecharge&&!recharger.ready);
@@ -759,6 +765,23 @@ function tryInteract() {
     if(result.event==='reward') { milestone('workshop');audio.pickup(); queueAutosave(); } else audio.doorCreak();
     showToast(messages[result.event],5500); return;
   }
+  if(it.kind==='rescuePart'){
+    rescue=collectRescuePart(rescue,it.id);extras.updateRescue(rescue);audio.pickup();queueAutosave();
+    showToast(`${it.name}: найдено ${rescue.parts.length}/${RESCUE_PARTS.length}. Аварийный передатчик в лечебнице.`,6000);return;
+  }
+  if(it.kind==='rescueConsole'){
+    const result=startRescueCall(rescue,activeRescue,{powerOn,archiveSolved:clinic.solved,monsterNear:monster.active&&monster.floor===player.floor&&player.pos.distanceTo(monster.pos)<3});
+    rescue=result.state;activeRescue=result.active;
+    if(result.event==='started'){
+      noiseField.add({kind:'rescue',floor:RESCUE_CONSOLE.floor,x:RESCUE_CONSOLE.x,z:RESCUE_CONSOLE.z,life:RESCUE_SECONDS});
+      monster.pathTimer=0;audio.pump();updateRescueStatus();
+    }
+    showToast({busy:'Передатчик ещё работает.',called:'Сигнал передан. Аварийный выход в дальней палате.',danger:'Хранитель слишком близко.',power:'Передатчику нужно питание дома.',archive:'Сначала открой архив лечебницы: в нём частота передатчика.',parts:'Найди катушку во дворе и микрофон в старом ходе.',started:`Сигнал передаётся ${RESCUE_SECONDS} игровых секунд. Можно уйти, но шум привлечёт Хранителя.`}[result.event],6500);return;
+  }
+  if(it.kind==='rescueDoor'){
+    if(!rescue.called){showToast('Аварийный выход откроют снаружи после передачи сигнала. Найди передатчик.',6000);return;}
+    winGame('rescue');return;
+  }
   if(it.kind==='clinicNote'){
     clinic=readClinicNote(clinic,it.id);extras.updateClinic(clinic);audio.pickup();queueAutosave();
     showToast(`${it.text} Записано в дневник.`,9000);return;
@@ -950,11 +973,12 @@ function cancelActiveBenchmark(reason){
 function startGame() {
   cancelActiveBenchmark('Измерение отменено: начато другое прохождение.');
   guardianTracks.clear();renderGuardianTracks();
-  endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
+  endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.rescueDoor.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
   playerNotes=newPlayerNotes();signalPuzzle=newSignalPuzzle();extras.updateSignal(signalPuzzle);
   grounding=newGrounding();activeGrounding=null;updateGroundingStatus();
   clinic=newClinic();gasExposure=0;extras.updateClinic(clinic);
+  rescue=newRescue();activeRescue=null;extras.updateRescue(rescue);updateRescueStatus();
   recharger=newRecharger();activeRecharge=null;updateRechargerStatus();
   motionAlarms=newMotionAlarms();updateMotionAlarms();wedges=newWedges();updateWedges();
   stashes=newStashes();currentStash=null;
@@ -1038,6 +1062,7 @@ function applyEndingFrame(frame){
   camera.position.set(...frame.camera);camera.lookAt(...frame.target);
   if(frame.type==='front')world.frontDoor.rotation.y=frame.door;
   if(frame.type==='secret')extras.tunnelExit.group.rotation.y=frame.door;
+  if(frame.type==='rescue')extras.rescueDoor.group.rotation.y=frame.door;
   if(frame.car)extras.garageCar.position.set(frame.car[0],0,frame.car[1]);
   if($('ending-caption').textContent!==frame.caption)$('ending-caption').textContent=frame.caption;
 }
@@ -1051,7 +1076,7 @@ function winGame(ending='front') {
   $('win-archive-status').textContent=archiveResult.persisted?'Концовка добавлена в архив на этом устройстве.':'Архив недоступен: концовка сохранена только до закрытия игры.';
   document.exitPointerLock?.();audio.stopHeartbeat();
   $('win-stats').textContent=formatRunStats(stats);
-  $('win-text').textContent=ending==='garage' ? 'Двигатель ожил. Ты выехал через гараж и оставил дом позади. На пассажирском сиденье лежит кассета сестры — ты не помнишь, чтобы клал её туда.' : ending==='secret' ? 'Ты пролез через старый ход и выбрался за оградой. В мокрой земле видны следы сестры — они уходят к лесу, но рядом с ними тянется ещё одна цепочка следов.' : 'Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…';
+  $('win-text').textContent=ending==='rescue' ? 'Ты открыл аварийную дверь. За ней услышали сигнал и ждали помощи, но в приёмнике ещё звучит голос сестры: «Это не я ответила тебе».' : ending==='garage' ? 'Двигатель ожил. Ты выехал через гараж и оставил дом позади. На пассажирском сиденье лежит кассета сестры — ты не помнишь, чтобы клал её туда.' : ending==='secret' ? 'Ты пролез через старый ход и выбрался за оградой. В мокрой земле видны следы сестры — они уходят к лесу, но рядом с ними тянется ещё одна цепочка следов.' : 'Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…';
   hide('hud');world.monster.visible=false;viewTorch.visible=false;flashlight.intensity=0;
   if(!settings.endingScenes || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){finishEnding();return;}
   endingScene={ending,start:performance.now()};applyEndingFrame(endingFrame(ending,0));
@@ -1160,13 +1185,13 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, clinic, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, clinic, rescue, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
 function attemptAutosave() {
-  if(!autosavePending || activeRecharge || activeGrounding || activeClock || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
-    radio:isPlayerInClinicGas() || noiseField.has('gas','radio','wire','dynamo','signal','lamp','clock','charger'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
+  if(!autosavePending || activeRescue || activeRecharge || activeGrounding || activeClock || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
+    radio:isPlayerInClinicGas() || noiseField.has('rescue','gas','radio','wire','dynamo','signal','lamp','clock','charger'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
     monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) return;
   const slot=autosavePending; autosavePending=0; autosaveElapsed=0;
   try {
@@ -1180,6 +1205,7 @@ function saveCheckpoint() {
   if (state !== GameState.PAUSED) return;
   if (player.hidden) { $('save-status').textContent = 'Перед сохранением выйди из укрытия.'; return; }
   if (projectile) { $('save-status').textContent = 'Подожди, пока камень упадёт.'; return; }
+  if (activeRescue || noiseField.has('rescue')) { $('save-status').textContent='Дождись окончания аварийного сигнала.'; return; }
   if (isPlayerInClinicGas() || noiseField.has('gas')) { $('save-status').textContent='Сначала отойди от утечки и дождись, пока затихнет кашель.'; return; }
   if (activeRecharge || noiseField.has('charger')) { $('save-status').textContent='Дождись окончания зарядки и шума зарядной станции.'; return; }
   if (activeGrounding) { $('save-status').textContent='Дождись окончания упражнения или прерви его движением.'; return; }
@@ -1250,6 +1276,7 @@ function continueCheckpoint(saved) {
   awakenTimer=saved.awakenTimer; upperTimer=saved.upperTimer;
   triggeredScares.clear(); saved.scared.forEach(type=>triggeredScares.add(type));
   clinic=saved.clinic ?? newClinic();gasExposure=0;extras.updateClinic(clinic);
+  rescue=saved.rescue ?? newRescue();activeRescue=null;extras.updateRescue(rescue);updateRescueStatus();
   recharger=saved.recharger ?? newRecharger();activeRecharge=null;updateRechargerStatus();
   motionAlarms=saved.motionAlarms ?? newMotionAlarms();updateMotionAlarms();
   wedges=saved.wedges ?? newWedges();updateWedges();
@@ -1564,6 +1591,7 @@ function openJournal() {
   $('nursery-journal').textContent=nursery.opened?'Сундук детской открыт. Можно нести четыре батарейки.':`Детская игра: найдено записок ${nursery.notes.length}/3. `+NURSERY_NOTES.map(n=>nursery.notes.includes(n.id)?`Записка ${n.order}: ${n.text}`:`Записка ${n.order} ещё не найдена (${n.area}).`).join(' ');
   $('detector-journal').textContent=detector.built?`Детектор собран. ${keyLabel(bindings.detector)} — сигнал на 6 секунд за ${DETECTOR_COST}% заряда, затем восстановление 20 секунд.`:`Детектор: деталей ${detector.parts.length}/2. Осталось найти: ${DETECTOR_PARTS.filter(p=>!detector.parts.includes(p.id)).map(p=>p.name).join(', ')}. Собери его в открытом тайнике мастерской.`;
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
+  $('rescue-journal').textContent=rescue.called?'Сигнал передан: аварийный выход в дальней палате лечебницы открыт.':`Аварийный передатчик: деталей ${rescue.parts.length}/${RESCUE_PARTS.length}. Катушка во дворе, микрофон в старом ходе. Нужны питание и открытый архив лечебницы; передача шумит ${RESCUE_SECONDS} игровых секунд и может привлечь Хранителя.`;
   $('clinic-journal').textContent=`Лечебница: записей ${clinic.notes.length}/3, перекрыто утечек ${clinic.closed.length}/3. `+
     CLINIC_NOTES.filter(n=>clinic.notes.includes(n.id)).map(n=>n.text).join(' ')+
     (clinic.solved?' Архив открыт: отец удерживал дверь ради семьи. Дальность, с которой Хранитель слышит бег, снижена на 20%; зрение и остальные шумы не изменились.':' Диски находятся у архива; найди все записи. Утечки можно перекрыть отдельно. Вход — из старого хода.');
@@ -1635,7 +1663,7 @@ function mainObjectiveMarker() {
 }
 function updateTrackedGoal() {
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue});
   const label=trackedGoalLabel(selected,optional,mapPins[player.floor]);
   const element=$('side-objective'); element.classList.toggle('hidden',!label);
   if(label) element.textContent=`ВЫБРАННЫЙ МАРШРУТ: ${label}`;
@@ -1670,7 +1698,7 @@ function renderMap() {
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
   let marker=mainObjectiveMarker();
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue});
   $('map-goal-status').textContent=optional ? optional.label : 'Основная цель: '+$('objective-text').textContent;
   if(optional && !optional.complete) marker=[optional.x,optional.z];
   if(optional?.complete) marker=null;
@@ -1814,6 +1842,12 @@ function updatePlayer(dt) {
       }
     }
     updateClockStatus();
+  }
+  if(activeRescue){
+    const step=tickRescueCall(rescue,activeRescue,dt);rescue=step.state;activeRescue=step.active;
+    if(activeRescue){activeRescue.pulse-=dt;if(activeRescue.pulse<=0){activeRescue.pulse=3;if(player.floor===RESCUE_CONSOLE.floor){const cue=environmentAcoustics('radio',RESCUE_CONSOLE,player.pos,player.yaw,!hasLOS(RESCUE_CONSOLE,player.pos));audio.radioPulse(cue.pan,cue.gain);}}}
+    if(step.event==='called'){extras.updateRescue(rescue);milestone('rescue');queueAutosave();showToast('Сигнал передан. Аварийный выход в дальней палате лечебницы.',6000);}
+    updateRescueStatus();
   }
   if(activeRecharge){
     const step=tickRecharger(recharger,activeRecharge,dt);recharger=step.state;activeRecharge=step.active;
@@ -2102,7 +2136,7 @@ function updateMonster(dt) {
   if(monster.mode==='patrol' && patrolTarget===monster.pos && patrolCache?.points.length) patrolTarget=patrolCache.points[monster.waypointIdx%patrolCache.points.length];
   const chosenTarget = (monster.mode === 'hunt' || monster.mode === 'search') && monster.lastKnown ? monster.lastKnown : signal || patrolTarget;
   const target=frameMonsterTarget.set(chosenTarget.x,0,chosenTarget.z);
-  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && !['radio','dynamo','wire','signal','lamp','clock','charger'].includes(signal?.kind)) {
+  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && !['radio','dynamo','wire','signal','lamp','clock','charger','rescue'].includes(signal?.kind)) {
     if(signal?.kind==='footsteps') footsteps.cue=null; else noiseField.remove(signal);
     monster.mode = 'patrol'; monster.pathTimer = 0;
   } else if (monster.mode === 'patrol' && monster.pos.distanceTo(target) < .9) { monster.waypointIdx++; monster.pathTimer = 0; }

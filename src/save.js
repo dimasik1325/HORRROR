@@ -1,3 +1,4 @@
+import { validRescue } from './rescue-call.js';
 import { validClinic } from './clinic.js';
 // One explicit checkpoint, stored locally. Invalid or incompatible data is
 // rejected before it can mutate the live world.
@@ -70,6 +71,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.usedRadios !== undefined && !validUsedRadios(data.usedRadios)) return null;
     if (data.locket !== undefined && !validLocket(data.locket)) return null;
     if (data.signalPuzzle !== undefined && !validSignalPuzzle(data.signalPuzzle)) return null;
+    if (data.rescue !== undefined && (!validRescue(data.rescue) || (data.rescue.parts.includes('rescue-mic') && !data.secret?.open) || (data.rescue.called && (!data.powerOn || !data.clinic?.solved)))) return null;
     if (data.clinic !== undefined && (!validClinic(data.clinic) || ((data.clinic.notes.length || data.clinic.closed.length || data.clinic.dials.some(Boolean)) && !data.secret?.open))) return null;
     if (data.playerNotes !== undefined && !validPlayerNotes(data.playerNotes)) return null;
     if (data.dynamos !== undefined && !validDynamos(data.dynamos)) return null;

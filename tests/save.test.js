@@ -262,3 +262,12 @@ test('new clinic progress is validated and requires the tunnel; old checkpoints 
  assert.deepEqual(parse(d),d);d.player.floor=6;assert.deepEqual(parse(d),d);
  d.clinic.solved=true;assert.equal(parse(d),null);d.clinic=newClinic();d.secret.open=false;assert.equal(parse(d),null);
 });
+
+test('rescue quest is optional and rejects forged prerequisite states',async()=>{
+ const {newRescue}=await import('../src/rescue-call.js');const d=sample();d.rescue=newRescue();assert.deepEqual(parse(d),d);
+ d.rescue.parts=['rescue-coil'];assert.deepEqual(parse(d),d);d.rescue.parts.push('rescue-mic');assert.equal(parse(d),null);
+ d.secret={clue:true,open:true};d.pump={valve:true,drained:true};d.powerOn=true;d.inventory=['fuse'];
+ const {ATTIC_SOLUTION}=await import('../src/attic-puzzle.js');d.attic={clue:true,discs:[...ATTIC_SOLUTION],solved:true};assert.deepEqual(parse(d),d);
+ d.rescue.called=true;assert.equal(parse(d),null);
+ const {newClinic,CLINIC_NOTES,CLINIC_ANSWER}=await import('../src/clinic.js');d.clinic={...newClinic(),notes:CLINIC_NOTES.map(n=>n.id),dials:[...CLINIC_ANSWER],solved:true};assert.deepEqual(parse(d),d);
+});

@@ -526,6 +526,7 @@ try {
   await page.locator('#prompt').filter({hasText:'Выйти во двор'}).waitFor();
   await page.keyboard.press('KeyE');
   await page.locator('#pages-count').filter({hasText:'Двор и гараж'}).waitFor();
+  await interactWith(-9,2,'Взять: Катушка передатчика');
   await interactWith(7,-14,'Взять деталь будильника: Шестерни');
   await interactWith(-1,1,'Прочитать фрагмент сигнала: Двор');
   await interactWith(-4,5,'Реле 3: круг');
@@ -691,10 +692,10 @@ try {
   // modify the checkpoint. A cancelled reset must preserve the entry.
   await page.locator('#btn-win-menu').click();
   await page.locator('#btn-ending-archive').click();
-  await page.locator('#ending-archive-count').filter({hasText:'1 / 3'}).waitFor();
+  await page.locator('#ending-archive-count').filter({hasText:'1 / 4'}).waitFor();
   await page.locator('#ending-archive-list').filter({hasText:'Парадная дверь'}).waitFor();
   await page.locator('#btn-clear-archive').click();await page.locator('#btn-cancel-clear-archive').click();
-  await page.locator('#ending-archive-count').filter({hasText:'1 / 3'}).waitFor();
+  await page.locator('#ending-archive-count').filter({hasText:'1 / 4'}).waitFor();
   await page.locator('#btn-archive-back').click();
   // Resume the last real checkpoint and choose the independent garage ending.
   await page.locator('#btn-continue').click();
@@ -754,6 +755,7 @@ try {
   await page.locator('#btn-save').click();await page.getByText('Подожди, пока звонок растяжки не затихнет.').waitFor();
   await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   await page.locator('#alarm-status').waitFor({state:'hidden',timeout:90000});
+  await interactWith(-7,3,'Взять: Микрофон');
   await interactWith(4,2,'Прочитать: Записка у люка');
   await page.getByText(/Не верь тому, кто зовёт/).waitFor();
   // Enter the separate ward from the actual tunnel, then solve its three
@@ -787,6 +789,19 @@ try {
   await page.keyboard.press('KeyJ');await page.locator('#clinic-journal').filter({hasText:'Архив открыт'}).waitFor();
   await page.locator('#note-area').selectOption('6');await page.locator('#player-note').fill('Запись лечебницы');
   await page.locator('#btn-journal-back').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await interactWith(3,-4,'Осмотреть аварийный передатчик');
+  await page.locator('#rescue-status:not(.hidden)').waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'окончания аварийного сигнала'}).waitFor();
+  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#rescue-status').waitFor({state:'hidden',timeout:90000});
+  await checkpointAt(8,-14);const rescueSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.deepEqual(rescueSave.rescue,{parts:['rescue-coil','rescue-mic'],called:true});
+  await page.locator('#prompt').filter({hasText:'Открыть аварийный выход'}).waitFor();await page.keyboard.press('KeyE');
+  await page.locator('#ending-scene:not(.hidden)').waitFor();await page.locator('#ending-caption').filter({hasText:'Сигнал ушёл'}).waitFor();
+  await page.locator('#btn-skip-ending').click();await page.locator('#win:not(.hidden)').waitFor();
+  await page.locator('#win-text').filter({hasText:'аварийную дверь'}).waitFor();await page.locator('#btn-win-menu').click();
+  await page.locator('#btn-continue').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   await interactWith(0,6.4,'Вернуться в старый ход');await page.locator('#pages-count').filter({hasText:'Старый ход'}).waitFor();
   await interactWith(8,-2,'Спрятаться в шкафу');
   await page.locator('#hiding-status:not(.hidden)').waitFor();await page.keyboard.press('KeyE');
@@ -801,9 +816,9 @@ try {
   await page.locator('#btn-win-menu').click();
   const archiveCheckpoint=await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1'));
   await page.locator('#btn-ending-archive').click();
-  await page.locator('#ending-archive-count').filter({hasText:'3 / 3'}).waitFor();
+  await page.locator('#ending-archive-count').filter({hasText:'4 / 4'}).waitFor();
   await page.locator('#btn-clear-archive').click();await page.locator('#btn-confirm-clear-archive').click();
-  await page.locator('#ending-archive-count').filter({hasText:'0 / 3'}).waitFor();
+  await page.locator('#ending-archive-count').filter({hasText:'0 / 4'}).waitFor();
   assert.equal(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')),archiveCheckpoint);
   await page.locator('#btn-archive-back').click();
   await page.locator('#menu-slot').selectOption('2');

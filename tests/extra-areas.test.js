@@ -328,3 +328,13 @@ test('clinic has a navigable return, three wards and non-overlapping reachable i
   for(const other of world.interactables.filter(v=>v.floor===6&&v!==item))assert.ok(Math.hypot(item.pos.x-other.pos.x,item.pos.z-other.pos.z)>2,`${item.id} overlaps ${other.id}`);
  }
 });
+
+test('rescue components, transmitter and exit are reachable and do not mask other interactions',()=>{
+ const {world,extras}=makeWorld();assert.equal(extras.rescueObjects.length,4);
+ for(const item of extras.rescueObjects){
+  const entry=PORTALS.find(p=>p.to===item.floor),start={x:entry.destX,z:entry.destZ},grid=new NavigationGrid(world.colliders,item.floor);
+  const reachable=new Set(grid.search(start,start,true).cells),[x,z]=grid.toCell(item.pos);
+  assert.ok(reachable.has(grid.id(x,z)),`${item.id} unreachable`);
+  for(const other of world.interactables.filter(v=>v.floor===item.floor&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+});
