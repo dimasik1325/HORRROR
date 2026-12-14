@@ -180,3 +180,11 @@ test('obscurant routing visits parts, passage prerequisite and bench',async()=>{
  smokeDevice.parts.push('smoke-igniter');assert.match(routeForOptional('smokeDevice',c).label,/Собрать дымовую завесу/);
  smokeDevice.crafted=true;assert.ok(routeForOptional('smokeDevice',c).complete);
 });
+
+test('movement detector route handles power, passage and completed network',async()=>{
+ const {newWatchlights}=await import('../src/watchlights.js');const watchlights=newWatchlights(),c=context(0,{watchlights,powerOn:false,secret:{clue:false,open:false}});
+ assert.match(routeForOptional('watchlights',c).label,/питание/);c.powerOn=true;c.floor=4;assert.match(routeForOptional('watchlights',c).label,/Двор/);
+ watchlights.disabled.push('watch-yard');assert.match(routeForOptional('watchlights',c).label,/датчиков/);c.secret.open=true;c.floor=5;
+ assert.match(routeForOptional('watchlights',c).label,/Старый ход/);watchlights.disabled.push('watch-tunnel');c.floor=6;assert.match(routeForOptional('watchlights',c).label,/Лечебница/);
+ watchlights.disabled.push('watch-clinic');assert.ok(routeForOptional('watchlights',c).complete);
+});

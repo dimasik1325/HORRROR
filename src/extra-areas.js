@@ -1,3 +1,4 @@
+import { WATCHLIGHTS, WATCH_RANGE, WATCH_HALF_ANGLE, watchAngle } from './watchlights.js';
 import { SMOKE_PARTS, SMOKE_BENCH } from './smoke-device.js';
 import { MASK_PARTS, MASK_SPARE, MASK_BENCH } from './gas-mask.js';
 import { QUARANTINE_CONSOLE } from './quarantine-ending.js';
@@ -216,6 +217,16 @@ export function buildExtraAreas(scene, world) {
     const enabled=item.floor===4?s.yard:s.clinic;item.label=enabled?(liftReady(s)?`Поехать на подъёмнике: ${item.floor===4?'в лечебницу':'во двор'}`:'Осмотреть включённую сторону подъёмника'):LIFT_ENDPOINTS.find(e=>e.id===item.id).label;
     item.indicator.material.color.setHex(enabled?0x7abf91:0xad6f50);item.indicator.material.emissive.setHex(enabled?0x225b35:0x542011);
   }}
+  const watchObjects=WATCHLIGHTS.map(spec=>{
+    const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
+    const post=new THREE.Mesh(new THREE.CylinderGeometry(.09,.12,1.2,8),materials.metal);post.position.y=.6;group.add(post);
+    const eye=new THREE.Mesh(new THREE.SphereGeometry(.17,10,8),new THREE.MeshStandardMaterial({color:0xeab75b,emissive:0x503010}));eye.position.y=1.3;group.add(eye);
+    const coords=[];for(let i=0;i<16;i++){const a=-WATCH_HALF_ANGLE+2*WATCH_HALF_ANGLE*i/16,b=-WATCH_HALF_ANGLE+2*WATCH_HALF_ANGLE*(i+1)/16;coords.push(0,0,0,Math.sin(a)*WATCH_RANGE,0,Math.cos(a)*WATCH_RANGE,Math.sin(b)*WATCH_RANGE,0,Math.cos(b)*WATCH_RANGE);}
+    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
+    const beam=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0xffbc52,transparent:true,opacity:.16,side:THREE.DoubleSide,depthWrite:false}));beam.position.y=.06;group.add(beam);
+    const item={...spec,label:`Отключить датчик: ${spec.name}`,pos:new THREE.Vector3(spec.x,0,spec.z),radius:1.05,group,eye,beam};world.interactables.push(item);return item;
+  });
+  function updateWatchlights(state,powerOn,seconds){for(const item of watchObjects){const enabled=powerOn&&!state.disabled.includes(item.id);item.beam.visible=enabled;item.beam.rotation.y=watchAngle(item,seconds);item.eye.material.emissive.setHex(enabled?0x503010:0x080808);item.label=state.disabled.includes(item.id)?`Датчик отключён: ${item.name}`:`Отключить датчик: ${item.name}`;}}
   const smokeObjects=[...SMOKE_PARTS,SMOKE_BENCH].map(spec=>{
     const group=new THREE.Group();group.position.set(spec.x,0,spec.z);groups.get(spec.floor).add(group);
     const body=new THREE.Mesh(new THREE.CylinderGeometry(.17,.2,.38,10),materials.metal);body.position.y=.55;group.add(body);
@@ -590,5 +601,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,smokeObjects,updateSmokeParts,maskObjects,updateGasMask,quarantineDoor,circuitObjects,updateCircuits,liftObjects,updateServiceLift,medicalCaseObjects,updateMedicalCase,echoObjects,rescueObjects,rescueDoor,updateRescue,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
+  return {groups,watchObjects,updateWatchlights,smokeObjects,updateSmokeParts,maskObjects,updateGasMask,quarantineDoor,circuitObjects,updateCircuits,liftObjects,updateServiceLift,medicalCaseObjects,updateMedicalCase,echoObjects,rescueObjects,rescueDoor,updateRescue,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
 }

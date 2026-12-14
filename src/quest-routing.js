@@ -1,3 +1,4 @@
+import { WATCHLIGHTS } from './watchlights.js';
 import { SMOKE_PARTS, SMOKE_BENCH } from './smoke-device.js';
 import { MASK_PARTS, MASK_BENCH } from './gas-mask.js';
 import { QUARANTINE_CONSOLE, quarantineMissing } from './quarantine-ending.js';
@@ -43,7 +44,8 @@ function nextTransition(from,to,serviceLift) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits,gasMask,smokeDevice}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits,gasMask,smokeDevice,watchlights}) {
+  if(kind==='watchlights' && watchlights){const next=WATCHLIGHTS.find(c=>!watchlights.disabled.includes(c.id));return next?{...next,label:`Отключить датчик: ${next.name}`}:{complete:true,label:'Все датчики движения отключены.'};}
   if(kind==='smokeDevice' && smokeDevice){if(smokeDevice.crafted)return {complete:true,label:smokeDevice.used?'Дымовая завеса израсходована.':'Дымовая завеса готова.'};const part=SMOKE_PARTS.find(p=>!smokeDevice.parts.includes(p.id));return part?{...part,label:`Взять: ${part.name}`}:SMOKE_BENCH;}
   if(kind==='gasMask' && gasMask){if(gasMask.built)return {complete:true,label:'Респиратор собран.'};const part=MASK_PARTS.find(p=>!gasMask.parts.includes(p.id));return part?{...part,label:`Взять: ${part.name}`}:MASK_BENCH;}
   if(kind==='quarantine')return QUARANTINE_CONSOLE;
@@ -150,6 +152,10 @@ export function routeForOptional(kind,context) {
   if(kind==='serviceLift' && context.serviceLift && !liftReady(context.serviceLift)){
     if(!context.powerOn){const edge=context.floor===0?null:nextTransition(context.floor,0,context.serviceLift);return edge?{...edge,label:`${edge.label} → восстановить питание подъёмника`}:{x:context.mainMarker[0],z:context.mainMarker[1],label:'Сначала восстанови питание подъёмника.'};}
     if(context.serviceLift.yard && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для подъёмника: '+route.label}:null;}
+  }
+  if(kind==='watchlights' && context.watchlights){
+    if(!context.powerOn){const edge=context.floor===0?null:nextTransition(context.floor,0,context.serviceLift);return edge?{...edge,label:`${edge.label} → восстановить питание датчиков`}:{x:context.mainMarker[0],z:context.mainMarker[1],label:'Сначала восстанови питание для отключения датчиков.'};}
+    if(context.watchlights.disabled.includes('watch-yard')&&!context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для датчиков: '+route.label}:null;}
   }
   if(kind==='smokeDevice' && context.smokeDevice && context.smokeDevice.parts.includes('smoke-canister') && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для дымовой завесы: '+route.label}:null;}
   if(kind==='gasMask' && context.gasMask && context.gasMask.parts.includes('mask-shell') && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для респиратора: '+route.label}:null;}

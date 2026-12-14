@@ -1,3 +1,4 @@
+import { validWatchlights } from './watchlights.js';
 import { validSmokeDevice } from './smoke-device.js';
 import { validGasMask } from './gas-mask.js';
 import { validItinerary } from './itinerary.js';
@@ -81,6 +82,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.usedRadios !== undefined && !validUsedRadios(data.usedRadios)) return null;
     if (data.locket !== undefined && !validLocket(data.locket)) return null;
     if (data.signalPuzzle !== undefined && !validSignalPuzzle(data.signalPuzzle)) return null;
+    if (data.watchlights !== undefined && (!validWatchlights(data.watchlights) || (data.watchlights.disabled.length && !data.powerOn) || ((data.watchlights.disabled.includes('watch-tunnel') || data.watchlights.disabled.includes('watch-clinic')) && !data.secret?.open))) return null;
     if (data.smokeDevice !== undefined && (!validSmokeDevice(data.smokeDevice) || ((data.smokeDevice.parts.includes('smoke-powder') || data.smokeDevice.parts.includes('smoke-igniter') || data.smokeDevice.crafted || data.smokeDevice.cloud?.floor >= 5) && !data.secret?.open))) return null;
     if (data.gasMask !== undefined && (!validGasMask(data.gasMask) || ((data.gasMask.parts.includes('mask-filter') || data.gasMask.spareFound || data.gasMask.built) && !data.secret?.open))) return null;
     if (data.itinerary !== undefined && !validItinerary(data.itinerary)) return null;

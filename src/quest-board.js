@@ -23,6 +23,7 @@ export const QUEST_CATALOG=Object.freeze([
  {id:'clinicGas',title:'Утечки лечебницы',group:'environment'},
  {id:'serviceLift',title:'Служебный подъёмник',group:'environment'},
  {id:'circuits',title:'Повреждённые кабели',group:'environment'},
+ {id:'watchlights',title:'Датчики движения',group:'environment'},
 ]);
 const groups=new Set(['all','escape','equipment','story','environment']),states=new Set(['all','open','done']);
 export function buildQuestBoard({selected='main',resolve,query='',group='all',state='all'}){

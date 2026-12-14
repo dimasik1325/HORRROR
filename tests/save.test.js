@@ -349,3 +349,10 @@ test('obscurant state round-trips including cloud and rejects impossible passage
  s=collectSmokePart(s,SMOKE_PARTS[2].id);s=craftSmokeDevice(s,{monsterNear:false}).state;s=releaseSmoke(s,{hidden:false,floor:6,x:0,z:0}).state;d.smokeDevice=s;
  assert.deepEqual(parse(d).smokeDevice,s);d.smokeDevice.cloud.remaining=9;assert.equal(parse(d),null);
 });
+
+test('detector progress requires power and access and preserves alarm cooldown',async()=>{
+ const {newWatchlights}=await import('../src/watchlights.js'),{ATTIC_SOLUTION}=await import('../src/attic-puzzle.js');const d=sample();assert.ok(parse(d));
+ d.watchlights=newWatchlights();d.watchlights.disabled=['watch-yard'];assert.equal(parse(d),null);d.powerOn=true;d.inventory=['fuse'];assert.deepEqual(parse(d).watchlights,d.watchlights);
+ d.watchlights.disabled.push('watch-tunnel');assert.equal(parse(d),null);d.secret={clue:true,open:true};d.pump={valve:true,drained:true};d.attic={clue:true,discs:[...ATTIC_SOLUTION],solved:true};d.watchlights.nextAlarm=20;
+ assert.deepEqual(parse(d).watchlights,d.watchlights);d.watchlights.nextAlarm=-1;assert.equal(parse(d),null);
+});
