@@ -20,7 +20,7 @@ test('closed doors block navigation until opened',()=>{
   assert.equal(open.search({x:0,z:3},{x:0,z:-3}).reached,true);
 });
 
-test('optimized breadth-first traversal preserves reference node order and paths',()=>{
+test('A-star finds paths as short as the reference traversal and preserves unreachable fallback',()=>{
   const grid=new NavigationGrid([{floor:0,minX:-2,maxX:2,minZ:-5,maxZ:-4},{floor:0,minX:4,maxX:5,minZ:-9,maxZ:3}],0);
   function reference(from,target){
     const start=grid.nearest(from),[tx,tz]=grid.toCell(target),previous=new Int32Array(grid.cells.length).fill(-1),queue=[start];
@@ -37,7 +37,7 @@ test('optimized breadth-first traversal preserves reference node order and paths
     const path=[]; for(let id=best;id!==start;id=previous[id])path.push(grid.toPosition(id));path.reverse();return path;
   }
   for(const [from,to] of [[{x:0,z:6},{x:0,z:-12}],[{x:-8,z:-14},{x:8,z:4}],[{x:0,z:-4.5},{x:4.5,z:-3}]])
-    assert.deepEqual(grid.search(from,to).path,reference(from,to));
+    assert.equal(grid.search(from,to).path.length,reference(from,to).length);
 });
 
 test('reused search buffers preserve earlier results across repeated traversals',()=>{
@@ -52,7 +52,7 @@ test('normal path searches do not materialize the full visited grid',()=>{
  const grid=new NavigationGrid([],0),from={x:-7,z:5},to={x:8,z:-12};
  const path=grid.search(from,to),full=grid.search(from,to,true);
  assert.deepEqual(path.cells,[]);assert.ok(path.reached);assert.ok(path.path.length);
- assert.ok(full.cells.length>path.path.length);assert.deepEqual(path.path,full.path);
+ assert.ok(full.cells.length>path.path.length);assert.equal(path.path.length,full.path.length);
 });
 
 test('spawn prefers eligible concealed positions but falls back in open areas',()=>{
@@ -66,4 +66,35 @@ test('spawn prefers eligible concealed positions but falls back in open areas',(
  const fallback=grid.spawnAwayFrom(player,6,null,()=>false);
  assert.ok(fallback && Math.hypot(fallback.x,fallback.z)>=6);
  assert.equal(grid.spawnAwayFrom(player,100,null,()=>true),null);
+});
+
+test('A-star paths stay optimal and collision-free over varied obstacles',()=>{
+ let seed=23719;const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/0x100000000;};
+ for(let trial=0;trial<20;trial++){
+  const obstacles=Array.from({length:12},()=>{const x=-9+18*random(),z=-14+20*random();return {minX:x,maxX:x+.3+random()*2,minZ:z,maxZ:z+.3+random()*2};});
+  const grid=new NavigationGrid(obstacles,0),from={x:-8+16*random(),z:-13+18*random()},to={x:-8+16*random(),z:-13+18*random()};
+  const actual=grid.search(from,to),reference=grid.search(from,to,true);
+  assert.equal(actual.reached,reference.reached);
+  assert.equal(actual.path.length,reference.path.length);
+  let previous=grid.toPosition(actual.start);
+  for(const point of actual.path){
+   const [x,z]=grid.toCell(point);assert.equal(grid.cells[grid.id(x,z)],0);
+   assert.ok(Math.abs(Math.hypot(point.x-previous.x,point.z-previous.z)-grid.step)<1e-8);previous=point;
+  }
+ }
+});
+
+test('unreachable targets return the same fallback as exhaustive traversal',()=>{
+ const barrier={minX:-11,maxX:11,minZ:-.15,maxZ:.15};const grid=new NavigationGrid([barrier],0);
+ const from={x:4,z:4},target={x:-3,z:-3},actual=grid.search(from,target),reference=grid.search(from,target,true);
+ assert.equal(actual.reached,false);assert.deepEqual(actual.path,reference.path);assert.equal(actual.best,reference.best);
+});
+
+test('cached components preserve door isolation and are rebuilt with a new grid',()=>{
+ const door={minX:-11,maxX:11,minZ:-.15,maxZ:.15};const old=new NavigationGrid([door],0);
+ const from={x:0,z:3},to={x:0,z:-3};
+ const start=old.nearest(from),target=old.nearest(to);assert.equal(old.connected(start,target),false);
+ assert.equal(old.search(from,to).reached,false);door.disabled=true;
+ const opened=new NavigationGrid([door],0);assert.equal(opened.connected(opened.nearest(from),opened.nearest(to)),true);
+ assert.equal(opened.search(from,to).reached,true);assert.equal(old.search(from,to).reached,false);
 });

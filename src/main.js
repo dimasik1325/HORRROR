@@ -1915,15 +1915,17 @@ function updatePlayer(dt) {
     const hint=exposureHint(player,areaLit),status=$('exposure-status');
     if(status.textContent!==hint)status.textContent=hint;
   }
-  $('sanity-fill').style.width = `${player.sanity}%`;
-  const stress=stressMessage(player.sanity,settings.stressEffects); $('stress-status').textContent=stress; $('stress-status').classList.toggle('hidden',!stress);
-  $('battery-fill').style.width = `${player.battery}%`;
-  $('stamina-fill').style.width = `${player.stamina}%`;
+  setMeter('sanity-fill',player.sanity);
+  const stress=stressMessage(player.sanity,settings.stressEffects),stressStatus=$('stress-status');
+  if(stressStatus.textContent!==stress)stressStatus.textContent=stress;
+  stressStatus.classList.toggle('hidden',!stress);
+  setMeter('battery-fill',player.battery);
+  setMeter('stamina-fill',player.stamina);
 
   const hiding = tickHiding({hidden:player.hidden,breath:player.breath,cooldown:player.hideCooldown},dt,atticBreathDuration(attic));
   player.breath=hiding.breath; player.hideCooldown=hiding.cooldown;
   if (hiding.exhausted) setHiding(false, true);
-  $('hiding-fill').style.width = `${player.breath / atticBreathDuration(attic) * 100}%`;
+  setMeter('hiding-fill',player.breath / atticBreathDuration(attic) * 100);
 
   // подсказка взаимодействия
   const it = player.hidden ? null : nearestInteractable();
@@ -1934,6 +1936,13 @@ function updatePlayer(dt) {
   } else {
     $('prompt').classList.add('hidden');
   }
+}
+
+// Quantization prevents redundant style recalculations on every frame while
+// keeping changes smaller than a tenth of one percent of the meter width.
+function setMeter(id,value){
+  const element=$(id),width=`${Math.round(Math.max(0,Math.min(100,value))*10)/10}%`;
+  if(element.style.width!==width)element.style.width=width;
 }
 
 // Rebuild walkability only when a door opens or closes.

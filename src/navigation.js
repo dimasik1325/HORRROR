@@ -8,6 +8,9 @@ export class NavigationGrid {
     // A grid is searched synchronously; reuse working buffers across searches.
     this.previous = new Int32Array(this.cells.length);
     this.queue = new Int32Array(this.cells.length);
+    this.cost = new Int32Array(this.cells.length);
+    this.heap = new Int32Array(this.cells.length);
+    this.heapIndex = new Int32Array(this.cells.length);
     for (const c of colliders) {
       if (c.disabled || (c.floor || 0) !== floor) continue;
       const x0 = Math.max(0, Math.ceil((c.minX-radius-this.minX)/step));
@@ -34,9 +37,59 @@ export class NavigationGrid {
     }
     return -1;
   }
+  // Door changes replace the whole grid, so these labels remain valid until
+  // the next replacement. Avoid running A* and then a full BFS for targets on
+  // the other side of a locked door or a disconnected room.
+  connected(start, target) {
+    if(!this.components){
+      const labels=new Int32Array(this.cells.length),queue=this.queue;let component=0;
+      for(let root=0;root<labels.length;root++){
+        if(this.cells[root]||labels[root])continue;
+        component++;let head=0,tail=0;queue[tail++]=root;labels[root]=component;
+        while(head<tail){
+          const id=queue[head++],x=id%this.width,z=Math.floor(id/this.width);
+          const visit=n=>{if(!this.cells[n]&&!labels[n]){labels[n]=component;queue[tail++]=n;}};
+          if(x+1<this.width)visit(id+1);if(x>0)visit(id-1);
+          if(z+1<this.height)visit(id+this.width);if(z>0)visit(id-this.width);
+        }
+      }
+      this.components=labels;
+    }
+    return this.components[start]!==0 && this.components[start]===this.components[target];
+  }
+  // A* is used only when the target cell is free. If it is unreachable, the
+  // exhaustive traversal below still returns the closest reachable cell.
+  // The heap has one entry per cell, with decrease-key rather than duplicates.
+  searchReachable(start, tx, tz) {
+    const previous=this.previous, costs=this.cost, heap=this.heap, indices=this.heapIndex;
+    previous.fill(-1); costs.fill(0x7fffffff); indices.fill(-1);
+    const width=this.width, cells=this.cells;
+    const distance=id=>Math.abs(id%width-tx)+Math.abs(Math.floor(id/width)-tz);
+    const better=(a,b)=>{
+      const fa=costs[a]+distance(a),fb=costs[b]+distance(b);
+      return fa<fb || (fa===fb && (costs[a]>costs[b] || (costs[a]===costs[b] && a<b)));
+    };
+    let size=0;
+    const swap=(i,j)=>{const a=heap[i],b=heap[j];heap[i]=b;heap[j]=a;indices[a]=j;indices[b]=i;};
+    const rise=i=>{while(i>0){const parent=(i-1)>>1;if(!better(heap[i],heap[parent]))break;swap(i,parent);i=parent;}};
+    const add=id=>{let i=indices[id];if(i<0){i=size++;heap[i]=id;indices[id]=i;}rise(i);};
+    costs[start]=0;previous[start]=start;add(start);
+    while(size){
+      const id=heap[0];indices[id]=-2;size--;
+      if(size){heap[0]=heap[size];indices[heap[0]]=0;let i=0;while(true){let child=i*2+1;if(child>=size)break;if(child+1<size&&better(heap[child+1],heap[child]))child++;if(!better(heap[child],heap[i]))break;swap(i,child);i=child;}}
+      const x=id%width,z=Math.floor(id/width);
+      if(x===tx && z===tz){const path=[];for(let n=id;n!==start;n=previous[n])path.push(this.toPosition(n));path.reverse();return {path,reached:true,cells:[],start,best:id};}
+      const visit=n=>{if(cells[n]||indices[n]===-2)return;const cost=costs[id]+1;if(cost>=costs[n])return;costs[n]=cost;previous[n]=id;add(n);};
+      if(x+1<this.width)visit(id+1);if(x>0)visit(id-1);if(z+1<this.height)visit(id+width);if(z>0)visit(id-width);
+    }
+    return null;
+  }
   search(from, target, collectAll = false) {
     const start=this.nearest(from); if (start<0) return { path:[], reached:false, cells:[] };
     const [tx,tz]=this.toCell(target);
+    if(!collectAll && !this.cells[this.id(tx,tz)] && this.connected(start,this.id(tx,tz))) {
+      const result=this.searchReachable(start,tx,tz);if(result)return result;
+    }
     const previous=this.previous, queue=this.queue; previous.fill(-1);
     let head=0,tail=0,best=start,bestDistance=Infinity; queue[tail++]=start; previous[start]=start;
     while(head<tail) {
@@ -59,14 +112,21 @@ export class NavigationGrid {
   // Spawn on the player's connected component, away from them and clear of furniture.
   spawnAwayFrom(player, minimumDistance = 7, clearanceGrid = null, preferred = null) {
     const result=this.search(player, player, true);
-    const options=result.cells.filter(id => !clearanceGrid || !clearanceGrid.cells[id]).map(id=>this.toPosition(id)).filter(p=>Math.hypot(p.x-player.x,p.z-player.z)>=minimumDistance);
+    // Squared distances are computed once per candidate instead of repeatedly
+    // running hypot while sorting thousands of cells. Keep both reachable and
+    // concealed pools: failure to find concealment still has a safe fallback.
+    const options=[],preferredOptions=[],minimumSquared=Math.max(0,minimumDistance)**2;
+    for(const id of result.cells){
+      if(clearanceGrid?.cells[id])continue;
+      const point=this.toPosition(id),dx=point.x-player.x,dz=point.z-player.z;
+      const distance=dx*dx+dz*dz;if(distance<minimumSquared)continue;
+      const candidate={point,distance};options.push(candidate);
+      if(preferred && preferred(point))preferredOptions.push(candidate);
+    }
     if (!options.length) return null;
-    // Prefer unseen reachable locations when available, but do not prevent a
-    // spawn forever in open rooms. Clearance and reachability apply to both.
-    const preferredOptions = preferred ? options.filter(preferred) : [];
     const candidates = preferredOptions.length ? preferredOptions : options;
-    candidates.sort((a,b)=>Math.hypot(b.x-player.x,b.z-player.z)-Math.hypot(a.x-player.x,a.z-player.z));
+    candidates.sort((a,b)=>b.distance-a.distance);
     // Randomize among the farthest 15%, instead of always using one point.
-    return candidates[Math.floor(Math.random()*Math.max(1,Math.ceil(candidates.length*.15)))];
+    return candidates[Math.floor(Math.random()*Math.max(1,Math.ceil(candidates.length*.15)))].point;
   }
 }
