@@ -1,3 +1,4 @@
+import { beginHideSearch, tickHideSearch } from './hide-search.js';
 import { RESCUE_PARTS, RESCUE_CONSOLE, RESCUE_SECONDS, newRescue, collectRescuePart, startRescueCall, tickRescueCall } from './rescue-call.js';
 import { CLINIC_NOTES, CLINIC_SYMBOLS, GAS_DRAIN, GAS_COUGH_NOISE, advanceGasExposure, newClinic, readClinicNote, closeClinicValve, tuneClinicDial, openClinicArchive, clinicGasAt, clinicHearingRange } from './clinic.js';
 import { hasLineOfSight } from './line-of-sight.js';
@@ -119,6 +120,7 @@ let wedges=newWedges(),motionAlarms=newMotionAlarms();
 let recharger=newRecharger(),activeRecharge=null;
 let clinic=newClinic(),gasExposure=0;
 let rescue=newRescue(),activeRescue=null;
+let hideSearch=null;
 let grounding=newGrounding(),activeGrounding=null;
 let locket=newLocket();
 let playerNotes=newPlayerNotes();
@@ -535,12 +537,20 @@ function nearestInteractable() {
 
 function setHiding(hidden, exhausted = false) {
   if (hidden) {
+    const sameFloor=monster.floor===player.floor,distance=player.pos.distanceTo(monster.pos);
+    const visible=sameFloor&&hasLOS(monster.pos,player.pos),difficulty=difficultyConfig(settings.difficulty);
+    const perceived=guardianSeesPlayer({hidden:false,distance,sightRange:difficulty.sight,visible,flashlightOn:player.flashlightOn,battery:player.battery,areaLit});
+    hideSearch=beginHideSearch({active:monster.active&&monster.stunTimer<=0,sameFloor,visible,perceived,graceTimer:monster.graceTimer,floor:player.floor,position:player.pos});
+    if(hideSearch){monster.mode='search';monster.lastKnown={x:hideSearch.x,z:hideSearch.z};monster.searchTimer=hideSearch.lifetime+1;monster.pathTimer=0;}
+    $('hide-search-status').classList.toggle('hidden',!hideSearch);
+    $('hide-search-status').textContent=hideSearch?'Хранитель видел, куда ты спрятался. Можно выйти заранее.':'';
     sprintLatched=false; $('sprint-status').classList.add('hidden');
     stats.hides++; player.hidden = true; player.previousFlashlight = player.flashlightOn; player.flashlightOn = false;
     player.moving = false; player.running = false;
     Object.keys(keys).forEach(k => { keys[k] = false; });
-    showToast('Ты в укрытии. Следи за дыханием; E — выйти.', 3500);
+    showToast(hideSearch?'Он видел, как ты спрятался! У тебя есть время выйти.':'Ты в укрытии. Следи за дыханием; E — выйти.', 4500);
   } else if (player.hidden) {
+    hideSearch=null;$('hide-search-status').classList.add('hidden');
     player.hidden = false; player.flashlightOn = player.previousFlashlight;
     player.hideCooldown = HIDE_COOLDOWN;
     if (exhausted) {
@@ -972,7 +982,7 @@ function cancelActiveBenchmark(reason){
 }
 function startGame() {
   cancelActiveBenchmark('Измерение отменено: начато другое прохождение.');
-  guardianTracks.clear();renderGuardianTracks();
+  guardianTracks.clear();renderGuardianTracks();hideSearch=null;$('hide-search-status').classList.add('hidden');
   endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.rescueDoor.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
   playerNotes=newPlayerNotes();signalPuzzle=newSignalPuzzle();extras.updateSignal(signalPuzzle);
@@ -2102,6 +2112,24 @@ function updateMonster(dt) {
   const seesPlayer = spottedPeek || guardianSeesPlayer({hidden:player.hidden,distance:dist,sightRange:difficulty.sight,visible:sightLine,flashlightOn:player.flashlightOn,battery:player.battery,areaLit});
   const hearsPlayer=hearsRunning({active:monster.active,sameFloor:true,hidden:player.hidden,running:player.running,moving:player.moving,distance:dist,range:clinicHearingRange(difficulty.hearing,clinic),occluded:!sightLine});
   footsteps=stepFootstepMemory(footsteps,{audible:hearsPlayer && !seesPlayer && monster.graceTimer<=0,position:player.pos,floor:player.floor,dt});
+  if(hideSearch){
+    const searchResult=tickHideSearch(hideSearch,{hidden:player.hidden,active:monster.active,sameFloor:monster.floor===hideSearch.floor,distance:Math.hypot(monster.pos.x-hideSearch.x,monster.pos.z-hideSearch.z),visible:hasLOS(monster.pos,hideSearch),dt});
+    hideSearch=searchResult.search;
+    if(searchResult.event==='inspecting'){audio.doorCreak();showToast('Хранитель осматривает укрытие! Можно выйти до того, как он откроет дверь.',4500);}
+    if(searchResult.event==='found'){
+      setHiding(false);monster.mode='hunt';monster.lastKnown={x:player.pos.x,z:player.pos.z};monster.chaseTime=0;monster.loseTimer=0;monster.pathTimer=0;
+      showToast('Хранитель открыл укрытие! Беги!',4000);
+    }else if(searchResult.event==='abandoned'){
+      monster.mode='patrol';resetAwareness(monster);monster.pathTimer=0;$('hide-search-status').classList.add('hidden');
+      showToast('Он не смог найти укрытие и отошёл.',3500);
+    }
+    if(hideSearch){
+      monster.mode='search';monster.lastKnown={x:hideSearch.x,z:hideSearch.z};monster.searchTimer=hideSearch.lifetime+1;
+      const message=hideSearch.inspecting?`ХРАНИТЕЛЬ ОСМАТРИВАЕТ УКРЫТИЕ: ${Math.ceil(hideSearch.remaining)} с · E — выйти`:'Он видел, куда ты спрятался. Можно выйти заранее.';
+      if($('hide-search-status').textContent!==message)$('hide-search-status').textContent=message;
+      $('hide-search-status').classList.remove('hidden');
+    }
+  }
   const previousMode=monster.mode;
   const awareness=awarenessStep(monster,{
     perceived:(seesPlayer || (hearsPlayer && monster.mode==='hunt')) && monster.graceTimer<=0,
