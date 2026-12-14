@@ -73,3 +73,10 @@ test('electric shock has a distinct, floor-bound noise and cannot interrupt purs
  const eligible=mode=>s=>canInvestigateNoise({mode,monsterFloor:2,noiseFloor:s.floor,distance:4});
  assert.equal(f.choose(eligible('patrol')),shock);assert.equal(f.choose(eligible('hunt')),null);f.tick(1);assert.equal(f.sources.includes(stone),false);f.tick(3);assert.equal(f.has('electric'),false);
 });
+
+
+test('water splash is floor-local and cannot replace an active chase',()=>{
+ const f=new NoiseField(),s=f.add(cue('splash',2,3));
+ const eligible=(mode,floor)=>v=>canInvestigateNoise({mode,monsterFloor:floor,noiseFloor:v.floor,distance:5});
+ assert.equal(f.choose(eligible('patrol',2)),s);assert.equal(f.choose(eligible('patrol',3)),null);assert.equal(f.choose(eligible('hunt',2)),null);f.tick(3);assert.equal(f.has('splash'),false);
+});

@@ -201,6 +201,14 @@ export class HorrorAudio {
     src.start(t); src.stop(t+.4);
   }
 
+  waterSplash() {
+    if(!this.ctx||!this.effectsGain)return;
+    const t=this.ctx.currentTime,src=this.ctx.createBufferSource(),filter=this.ctx.createBiquadFilter(),gain=this.ctx.createGain();
+    src.buffer=this._noiseBuffer(.12);filter.type='bandpass';filter.frequency.value=1050;filter.Q.value=.8;
+    gain.gain.setValueAtTime(.06,t);gain.gain.exponentialRampToValueAtTime(.0001,t+.12);
+    src.connect(filter);filter.connect(gain);gain.connect(this.effectsGain);src.start(t);src.stop(t+.13);
+  }
+
   footstep(running = false) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

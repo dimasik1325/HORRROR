@@ -64,3 +64,11 @@ test('rain ambience uses effects bus and fades only when state changes',()=>{
  audio.setRain(true);audio.setRain(true);audio.setRain(false);assert.equal(calls.filter(c=>c[0]==='target').length,2);
  assert.deepEqual(calls.filter(c=>c[0]==='target').map(c=>c[1]),[.035,0]);
 });
+
+
+test('splash uses the effects bus and stops its short noise source',()=>{
+ const calls=[],p={setValueAtTime(){},exponentialRampToValueAtTime(){}},bus={};
+ const audio=new HorrorAudio();audio.effectsGain=bus;audio._noiseBuffer=()=>({});
+ audio.ctx={currentTime:3,createBufferSource:()=>({connect(){},start:t=>calls.push(['start',t]),stop:t=>calls.push(['stop',t])}),createBiquadFilter:()=>({frequency:{},Q:{},connect(){}}),createGain:()=>({gain:p,connect:t=>calls.push(['connect',t])})};
+ audio.waterSplash();assert.ok(calls.some(x=>x[0]==='connect'&&x[1]===bus));assert.ok(calls.some(x=>x[0]==='stop'&&x[1]>3));
+});

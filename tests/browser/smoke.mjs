@@ -322,6 +322,15 @@ try {
   // Visit the new optional spaces using their actual transition interactions.
   await interactWith(3.6,2.1,'Спуститься в подвал');
   await page.locator('#pages-count').filter({hasText:'Подвал и мастерская'}).waitFor();
+  await checkpointAt(-4.2,-5.1,{yaw:0,crouch:false});
+  await page.locator('#flood-status:not(.hidden)').waitFor();await page.keyboard.down('KeyW');
+  await page.locator('#splash-status:not(.hidden)').waitFor({timeout:60000});await page.keyboard.up('KeyW');
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'плеск воды'}).waitFor();
+  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#splash-status').waitFor({state:'hidden',timeout:60000});
+  await page.keyboard.press('KeyC');await page.keyboard.down('KeyW');await page.waitForTimeout(1200);await page.keyboard.up('KeyW');
+  assert.equal(await page.locator('#splash-status').isHidden(),true);await page.keyboard.press('KeyC');
   await interactWith(-3,1,'Взять: Запись о наводнении');
   await interactWith(5,-13,'Подобрать дверной клин');
   await page.locator('#wedge-count').filter({hasText:'1'}).waitFor();
