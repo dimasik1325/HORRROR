@@ -458,7 +458,7 @@ function triggerGrounding(){
 function medicalContext(){return {seconds:stats.seconds,floor:player.floor,sanity:player.sanity,stamina:player.stamina,hidden:player.hidden,moving:movementPressed()||!!activeGrounding||!!activeListening,monsterActive:monster.active,sameFloor:monster.floor===player.floor,monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)};}
 function updateMedicalKitStatus(){
  const el=$('aid-status'),shown=medicalKit.collected.length>0||!!activeMedical;el.classList.toggle('hidden',!shown);if(!shown)return;
- const suffix=activeMedical?` · используй неподвижно ${Math.ceil(activeMedical.remaining)} с`:medicalKit.nextUse>stats.seconds?` · отдых ${Math.ceil(medicalKit.nextUse-stats.seconds)} с`:'';
+ const suffix=activeMedical?` · используй неподвижно ${Math.ceil(activeMedical.remaining)} с`:noiseField.onFloor('medical',player.floor)?' · упаковка шумит':medicalKit.nextUse>stats.seconds?` · отдых ${Math.ceil(medicalKit.nextUse-stats.seconds)} с`:'';
  const text=`АПТЕЧКА [${keyLabel(bindings.aidCalm)}]: ${medicalKit.calm} спокойствие · [${keyLabel(bindings.aidStamina)}]: ${medicalKit.stamina} выносливость${suffix}`;if(el.textContent!==text)el.textContent=text;
 }
 function triggerMedical(type){

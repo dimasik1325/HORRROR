@@ -18,7 +18,8 @@
     "test:gas-mask": "node tests/browser/gas-mask.mjs",
     "test:smoke-device": "node tests/browser/smoke-device.mjs",
     "test:pointer-lock": "node tests/browser/pointer-lock.mjs",
-    "test:watchlights": "node tests/browser/watchlights.mjs"
+    "test:watchlights": "node tests/browser/watchlights.mjs",
+    "test:medical-kit": "node tests/browser/medical-kit.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"
