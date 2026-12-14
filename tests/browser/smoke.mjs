@@ -58,6 +58,12 @@ try {
   await page.locator('#hud:not(.hidden)').waitFor();
   assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('#prompt')).fontSize),'19.5px');
   await page.locator('#exposure-status:not(.hidden)').filter({hasText:'прямой видимости'}).waitFor();
+  // A lost window focus must pause immediately, even if pointer lock lingers.
+  await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
+  await page.keyboard.down('KeyW');await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+  await page.locator('#pause:not(.hidden)').waitFor();await page.keyboard.up('KeyW');
+  await page.waitForFunction(()=>document.pointerLockElement===null,{timeout:10000});
+  await page.locator('#btn-resume').click();await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await page.waitForFunction(() => document.pointerLockElement !== null, {timeout:10000});
   await page.keyboard.press('KeyX');await page.locator('#chalk-count').filter({hasText:'11'}).waitFor();
   await page.keyboard.press('KeyX');await page.locator('#chalk-count').filter({hasText:'12'}).waitFor();
@@ -192,6 +198,9 @@ try {
   // Map can track optional quests without altering the main quest.
   await page.keyboard.press('KeyM');
   await page.locator('#map-screen:not(.hidden)').waitFor();
+  await page.locator('#map-route-details summary').click();
+  await page.locator('#map-distance').filter({hasText:'Примерная длина'}).waitFor();
+  assert.ok(await page.locator('#map-directions li').count()>0);
   await page.locator('#map-chalk-count').filter({hasText:'Метки на этом этаже: 1'}).waitFor();
   await page.locator('#map-chalk').uncheck();await page.locator('#map-chalk').check();
   await page.locator('#btn-clear-chalk-floor').click();await page.locator('#map-chalk-status').filter({hasText:'нажми ещё раз'}).waitFor();

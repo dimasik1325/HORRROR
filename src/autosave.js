@@ -4,9 +4,14 @@ export function autoSaveKey(slot) {
   if(!Number.isInteger(slot)||slot<1||slot>3) throw new RangeError('Invalid save slot');
   return slot===1?AUTO_SAVE_KEY:`${AUTO_SAVE_KEY}-slot-${slot}`;
 }
+// Loading resets the Guardian to patrol, so checkpoints must never be created
+// while a nearby Guardian is dangerous or is actively tracking the player.
+export function monsterSaveDanger({monsterActive,sameFloor,monsterMode,distance}) {
+  return Boolean(monsterActive && sameFloor && (monsterMode==='hunt' || monsterMode==='search' || distance<6));
+}
 export function autosaveSafe({playing,hidden,projectile,radio,monsterActive,sameFloor,monsterMode,distance}) {
   return Boolean(playing && !hidden && !projectile && !radio &&
-    !(monsterActive && sameFloor && (monsterMode==='hunt' || distance<6)));
+    !monsterSaveDanger({monsterActive,sameFloor,monsterMode,distance}));
 }
 
 // Counts only active game time. Milestone and timed saves share one pending

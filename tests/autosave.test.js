@@ -26,3 +26,16 @@ test('optional timed autosaves count active time and coalesce with pending saves
   assert.deepEqual(tickAutosaveInterval(0,NaN,180,false),{elapsed:0,due:false});
   assert.deepEqual(tickAutosaveInterval(0,-5,180,false),{elapsed:0,due:false});
 });
+
+test('manual and automatic checkpoint danger rules reject active pursuit, search and proximity',async()=>{
+ const {monsterSaveDanger}=await import('../src/autosave.js');
+ const base={monsterActive:true,sameFloor:true,monsterMode:'patrol',distance:10};
+ assert.equal(monsterSaveDanger(base),false);assert.equal(monsterSaveDanger({...base,distance:5.99}),true);
+ assert.equal(monsterSaveDanger({...base,distance:6}),false);
+ for(const mode of ['hunt','search']){
+  assert.equal(monsterSaveDanger({...base,monsterMode:mode}),true);
+  assert.equal(monsterSaveDanger({...base,monsterMode:mode,sameFloor:false}),false);
+  assert.equal(monsterSaveDanger({...base,monsterMode:mode,monsterActive:false}),false);
+ }
+ assert.equal(autosaveSafe({playing:true,hidden:false,projectile:false,radio:false,...base,monsterMode:'search'}),false);
+});

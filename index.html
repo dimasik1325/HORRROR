@@ -61,6 +61,7 @@
     .settings-grid select, .settings-grid input { width:100%; accent-color:#a31212; }
     .settings-grid select { background:#16120f; color:#eee; border:1px solid #6b1a1a; padding:8px; }
     #map-screen { justify-content:flex-start; overflow-y:auto; padding-top:25px; }
+    #map-route-details { max-width:650px; text-align:left; line-height:1.5; color:#d8cbb7; } #map-route-details summary { cursor:pointer; } #map-directions { padding-left:2em; }
     #map-goal-status { max-width:650px; margin:5px 0; color:#e1c7a8; }
     #map-canvas { width:min(75vw, 600px); max-height:65vh; object-fit:contain; background:#14110e; border:1px solid #6b1a1a; margin:16px; }
     #journal-list { max-width: 720px; max-height:55vh; overflow:auto; line-height:1.8; text-align:left; padding:20px; }
@@ -406,7 +407,7 @@
   <div id="map-screen" class="overlay hidden">
     <h1>ПЛАН ДОМА</h1>
     <div class="slot-picker"><label for="map-goal">Показывать маршрут</label><select id="map-goal"><option value="main">Основной сюжет</option><option value="workshop">Тайник мастерской</option><option value="garage">Побег через гараж</option><option value="attic">Мелодия сестры</option><option value="pump">Осушение подвала</option><option value="personal">Личная отметка</option><option value="secret">Старый ход</option><option value="flash">Защитная вспышка</option><option value="nursery">Сундук детской</option><option value="detector">Детектор Хранителя</option><option value="locket">Медальон семьи</option><option value="signal">Сигнал сестры</option><option value="clock">Механический будильник</option></select></div>
-    <p id="map-goal-status" role="status"></p><label><input type="checkbox" id="map-discovery"> Скрывать неисследованные области карты</label>
+    <p id="map-goal-status" role="status"></p><details id="map-route-details"><summary>Маршрут текстом и расстояние</summary><p id="map-distance" role="status"></p><ol id="map-directions"></ol><p>Оценка относится только к видимому участку текущей локации. Это не прогноз времени и не гарантия безопасности.</p></details><label><input type="checkbox" id="map-discovery"> Скрывать неисследованные области карты</label>
     <div class="slot-picker"><label for="map-overlay">Дополнительные отметки (раскрывают расположение)</label><select id="map-overlay"><option value="none">Не показывать</option><option value="resources">Ресурсы, лампы, генераторы, радио и растяжки</option><option value="story">Неосмотренные находки и записи</option></select><span id="map-overlay-count" class="slot-summary"></span></div>
     <p id="map-overlay-legend" role="status" aria-live="polite"></p><label><input type="checkbox" id="map-chalk" checked> Показывать мои метки на полу</label><p id="map-chalk-count" role="status"></p><button class="btn small" id="btn-clear-chalk-floor">Убрать все метки этого этажа</button><p id="map-chalk-status" role="status" aria-live="polite"></p>
     <canvas id="map-canvas" width="600" height="660" aria-label="План текущего этажа. Можно поставить отметку кликом; кнопки и координаты ниже доступны с клавиатуры."></canvas>

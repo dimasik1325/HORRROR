@@ -13,6 +13,7 @@ import { checkpointOverview } from './checkpoint-overview.js';
 import { compassDirection } from './compass.js';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings.js';
 import { mapRouteColliders, doorMapMark } from './map-route.js';
+import { mapDirections, formatMapDirection } from './map-directions.js';
 import { AdaptiveScale } from './adaptive-scale.js';
 import { ENDING_ARCHIVE, ENDING_ARCHIVE_KEY, parseEndingArchive, recordEnding, clearEndingArchive } from './ending-archive.js';
 import { endingFrame } from './ending-scene.js';
@@ -31,7 +32,7 @@ import { NoiseField, sameNoiseTarget } from './noise-field.js';
 import { hearsRunning, stepFootstepMemory } from './hearing.js';
 import { monsterStepAcoustics, environmentAcoustics } from './acoustics.js';
 import { buildPatrolRoute, patrolCacheValid } from './patrol.js';
-import { autoSaveKey, autosaveSafe, tickAutosaveInterval } from './autosave.js';
+import { autoSaveKey, autosaveSafe, monsterSaveDanger, tickAutosaveInterval } from './autosave.js';
 import { encodeTransfer, decodeTransfer, TRANSFER_MAX_BYTES } from './save-transfer.js';
 import { DEFAULT_BINDINGS, ACTION_LABELS, ALLOWED_CODES, normalizeBindings, bindAction, keyLabel } from './controls.js';
 import { DETECTOR_PARTS, DETECTOR_COST, newDetector, collectDetectorPart, assembleDetector, activateDetector, tickDetector, detectorReading } from './detector.js';
@@ -338,7 +339,12 @@ window.addEventListener('keydown', (e) => {
   if (e.code === bindings.crouch && state === GameState.PLAYING && !player.hidden) player.crouch = !player.crouch;
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
-window.addEventListener('blur', () => { Object.keys(keys).forEach(k => { keys[k] = false; }); sprintLatched=false; $('sprint-status').classList.add('hidden'); });
+function pauseForFocusLoss(){
+  Object.keys(keys).forEach(k=>{keys[k]=false;});sprintLatched=false;$('sprint-status').classList.add('hidden');
+  if(state===GameState.PLAYING){pauseGame();if(document.pointerLockElement===canvas)document.exitPointerLock?.();}
+}
+window.addEventListener('blur',pauseForFocusLoss);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseForFocusLoss();});
 
 let pointerLocked = false;
 canvas.addEventListener('click', () => {
@@ -1056,6 +1062,7 @@ function saveCheckpoint() {
   if (noiseField.has('dynamo')) { $('save-status').textContent = 'Подожди, пока генератор не затихнет.'; return; }
   if (noiseField.has('signal')) { $('save-status').textContent = 'Подожди, пока помехи приёмника не затихнут.'; return; }
   if (noiseField.has('lamp')) { $('save-status').textContent = 'Подожди, пока реле лампы не затихнет.'; return; }
+  if (monsterSaveDanger({monsterActive:monster.active,sameFloor:monster.floor===player.floor,monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) { $('save-status').textContent='Хранитель слишком близко или ищет тебя. Оторвись от него и дождись безопасного момента для сохранения.'; return; }
   const snapshot=createCheckpoint();
   try {
     if(settings.confirmSave && !saveGuard.confirm(activeSlot,localStorage.getItem(slotKey(activeSlot)))) {
@@ -1509,8 +1516,18 @@ function renderMap() {
   // Route treats doors that the player can unlock as passable and points to
   // the first objective; the player still has to interact with each door.
   const routeColliders=mapRouteColliders(world.colliders,world.doors,inventory,barricades);
-  const routeResult = marker ? new NavigationGrid(routeColliders, player.floor).search(player.pos, {x:marker[0],z:marker[1]}) : null;
+  const routeGrid = marker ? new NavigationGrid(routeColliders, player.floor) : null;
+  const routeResult = routeGrid ? routeGrid.search(player.pos, {x:marker[0],z:marker[1]}) : null;
   const route=routeResult?.path || [];
+  const routeText=$('map-directions'),routeSummary=$('map-distance');routeText.replaceChildren();
+  if(!routeResult){routeSummary.textContent='Нет выбранного маршрута на этом этаже.';}
+  else if(routeResult.start===undefined){routeSummary.textContent='Построить маршрут из текущего положения не удалось.';}
+  else {
+    const directions=mapDirections(routeGrid.toPosition(routeResult.start),route,routeResult.reached);
+    routeSummary.textContent=directions.segments.length ? `Примерная длина ${directions.reached?'до ориентира':'до ближайшей доступной точки'}: ${directions.distance.toFixed(1)} м. Стороны света относятся к карте, не к направлению взгляда. Двери по пути нужно открывать вручную.` : (routeResult.reached?'Ты уже рядом с ориентиром.':'Путь заблокирован у текущей позиции.');
+    for(const segment of directions.segments){const item=document.createElement('li');item.textContent=formatMapDirection(segment);routeText.appendChild(item);}
+    if(directions.omitted){const item=document.createElement('li');item.textContent=`Ещё поворотов: ${directions.omitted}. Полный путь показан на карте.`;routeText.appendChild(item);}
+  }
   if(routeResult && !routeResult.reached) $('map-goal-status').textContent+=' Маршрут показан до ближайшей доступной точки; проверь замки и баррикады.';
   if (route.length) {
     g.strokeStyle = '#9fc3bc'; g.lineWidth = 3; g.setLineDash([5,5]); g.beginPath(); g.moveTo(x(player.pos.x), z(player.pos.z));
