@@ -18,3 +18,11 @@ test('filters and confirmed reset affect only exact history data',()=>{
  r=recordRunHistory(s,r.entries,{...e,ending:'secret',difficulty:'hard'});assert.equal(filterRunHistory(r.entries,{ending:'secret',difficulty:'hard'}).length,1);
  assert.equal(clearRunHistory(s,old),'changed');assert.equal(clearRunHistory(s,s.getItem(RUN_HISTORY_KEY)),'cleared');assert.equal(s.getItem('save'),'unchanged');assert.equal(clearRunHistory(null,null),'unavailable');
 });
+
+test('write failures keep all session runs and retain identical completions when storage returns',()=>{
+ const e=makeHistoryEntry(snapshot()),unwritable={getItem:()=>null,setItem:()=>{throw Error('quota');}};
+ const first=recordRunHistory(unwritable,[],e),second=recordRunHistory(unwritable,first.entries,e,first.pending);
+ assert.equal(second.entries.length,2);assert.equal(second.pending.length,2);
+ const s=storage(),saved=recordRunHistory(s,second.entries,e,second.pending);
+ assert.equal(saved.entries.length,3);assert.equal(saved.pending.length,0);assert.equal(parseRunHistory(s.getItem(RUN_HISTORY_KEY)).length,3);
+});

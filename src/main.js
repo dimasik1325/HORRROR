@@ -1228,7 +1228,7 @@ function winGame(ending='front') {
   const contractOutcome=contractResult(contract);
   const historyEntry=makeHistoryEntry({ending,difficulty:settings.difficulty,stats,contract,outcome:contractOutcome});
   let historyResult;try{historyResult=recordRunHistory(localStorage,runHistory,historyEntry,pendingRuns);}catch{historyResult=recordRunHistory(null,runHistory,historyEntry,pendingRuns);}
-  runHistory=historyResult.entries;pendingRuns=historyResult.pending;$('win-history-status').textContent=historyResult.persisted?'Результат добавлен в локальную историю прохождений.':'История недоступна в хранилище: результат остаётся только в этом сеансе.';
+  runHistory=historyResult.entries;pendingRuns=historyResult.pending;$('win-history-status').textContent=!historyEntry?'Результат не добавлен в историю: данные статистики некорректны.':historyResult.persisted?'Результат добавлен в локальную историю прохождений.':'История недоступна в хранилище: результат остаётся только в этом сеансе.';
   if(contractOutcome==='success'){
     awardAchievement('contract');
     let result;try{result=recordContract(localStorage,contract,stats.seconds,ending,settings.difficulty);}catch{result=recordContract(null,contract,stats.seconds,ending,settings.difficulty);}
