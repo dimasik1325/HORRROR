@@ -14,3 +14,10 @@ test('notes are separate per area, immutable and bounded',()=>{
  assert.equal(validPlayerNotes([...initial.slice(0,5), 'x'.repeat(NOTE_LIMIT+1)]),false);
  assert.equal(validPlayerNotes([...initial.slice(0,5), 3]),false);
 });
+
+test('six-area notes migrate without losing text and add a seventh private note',async()=>{
+ const {normalizePlayerNotes}=await import('../src/player-notes.js');
+ const old=['первый','','','чердак','','старый ход'];assert.ok(validPlayerNotes(old));
+ const upgraded=normalizePlayerNotes(old);assert.equal(upgraded.length,7);assert.deepEqual(upgraded.slice(0,6),old);
+ assert.equal(setPlayerNote(upgraded,6,'лечебница')[6],'лечебница');assert.equal(old.length,6);
+});

@@ -301,7 +301,7 @@ export function buildExtraAreas(scene, world) {
   }
   // Solid hiding cabinets use the same rules as the wardrobes in the house.
   const extraHiding=[];
-  for(const spec of [{floor:2,x:-7,z:2},{floor:3,x:9,z:-5},{floor:4,x:8,z:-2},{floor:5,x:8,z:-2}]) {
+  for(const spec of [{floor:2,x:-7,z:2},{floor:3,x:9,z:-5},{floor:4,x:8,z:-2},{floor:5,x:8,z:-2},{floor:6,x:-8,z:-5.4}]) {
     const group=new THREE.Group(); group.position.set(spec.x,0,spec.z); groups.get(spec.floor).add(group);
     const body=new THREE.Mesh(new THREE.BoxGeometry(1.2,2,.6),materials.timber); body.position.y=1; group.add(body);
     const seam=new THREE.Mesh(new THREE.BoxGeometry(.025,1.7,.03),materials.metal); seam.position.set(0,1,.32); group.add(seam);

@@ -46,3 +46,9 @@ test('charging noise remains independent of alarms and distractors',()=>{
  assert.equal(field.choose(()=>true),wire);field.tick(6);assert.equal(field.choose(()=>true),charger);assert.ok(!field.sources.includes(stone));
  field.tick(9);assert.equal(field.has('charger'),false);
 });
+
+test('cough noise coexists with independent distractions and expires normally',()=>{
+ const field=new NoiseField(),gas=field.add(cue('gas',6,4)),stone=field.add(cue('stone',6,2));
+ assert.equal(field.choose(()=>true),gas);field.tick(2);assert.equal(field.has('gas'),true);assert.equal(field.sources.includes(stone),false);
+ field.tick(2);assert.equal(field.has('gas'),false);
+});

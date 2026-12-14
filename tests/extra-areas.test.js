@@ -134,7 +134,7 @@ test('attic music box objects are reachable and do not mask other interactions',
 });
 
 test('pump stations and new hiding cabinets are reachable and separate from other interactions',()=>{
- const {world,extras}=makeWorld(); assert.equal(extras.pumpItems.length,2); assert.equal(extras.extraHiding.length,4);
+ const {world,extras}=makeWorld(); assert.equal(extras.pumpItems.length,2); assert.equal(extras.extraHiding.length,5);
  for(const item of [...extras.pumpItems,...extras.extraHiding]){
   const entry=PORTALS.find(p=>p.to===item.floor),start=item.floor===5?{x:0,z:5.5}:{x:entry.destX,z:entry.destZ};
   const grid=new NavigationGrid(world.colliders,item.floor), accessible=grid.search(start,start,true).cells.map(id=>grid.toPosition(id));
