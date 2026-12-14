@@ -25,6 +25,7 @@ export const CHRONICLE_EVENTS=Object.freeze({
  clock:{category:'quests',text:'Собрал механический будильник'},
  clinic:{category:'quests',text:'Открыл архив лечебницы'},
  rescue:{category:'quests',text:'Передал аварийный сигнал'},
+ echo:{category:'quests',text:'Повторил музыкальный код лечебницы'},
  nursery:{category:'quests',text:'Открыл сундук детской игры'},
  tunnelGate:{category:'quests',text:'Поднял решётку старого хода'},
 });

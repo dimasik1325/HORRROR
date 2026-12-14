@@ -277,6 +277,15 @@ export class HorrorAudio {
     osc.connect(gain); gain.connect(this.effectsGain); osc.start(t); osc.stop(t+.55);
   }
 
+  // The music puzzle also names each note in the HUD, so it is playable muted.
+  echoTone(index) {
+    if(!this.ctx || !this.effectsGain || !Number.isInteger(index) || index<0 || index>2)return;
+    const t=this.ctx.currentTime,osc=this.ctx.createOscillator(),gain=this.ctx.createGain();
+    osc.type='sine';osc.frequency.value=[330,440,550][index];gain.gain.setValueAtTime(.0001,t);
+    gain.gain.exponentialRampToValueAtTime(.08,t+.025);gain.gain.exponentialRampToValueAtTime(.0001,t+.38);
+    osc.connect(gain);gain.connect(this.effectsGain);osc.start(t);osc.stop(t+.4);
+  }
+
   // A short filtered breath, local to the player; uses the shared noise buffer.
   cough() {
     if(!this.ctx || !this.effectsGain)return;

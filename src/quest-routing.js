@@ -1,3 +1,4 @@
+import { ECHO_PANEL } from './echo-memory.js';
 import { RESCUE_PARTS, RESCUE_CONSOLE, RESCUE_DOOR } from './rescue-call.js';
 import { CLINIC_NOTES, CLINIC_VALVES, CLINIC_DIALS, CLINIC_ARCHIVE, CLINIC_ANSWER } from './clinic.js';
 import { LOCKET_PIECES, LOCKET_TABLE } from './locket.js';
@@ -35,7 +36,8 @@ function nextTransition(from,to) {
   }
   return null;
 }
-export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic,rescue}) {
+export function optionalGoal(kind,{garage,workshop,attic,pump,secret,flashDevice,nursery,floor,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo}) {
+  if(kind==='echo' && echo)return echo.solved?{complete:true,label:'Музыкальный код восстановлен.'}:ECHO_PANEL;
   if(kind==='rescue' && rescue) {
     if(rescue.called)return RESCUE_DOOR;
     const part=RESCUE_PARTS.find(p=>!rescue.parts.includes(p.id));
@@ -118,7 +120,7 @@ export function routeForOptional(kind,context) {
     if((part?.floor===5 || !part) && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для аварийного сигнала: '+route.label}:null;}
     if(!part && !context.clinic?.solved){const route=routeForOptional('clinic',context);return route?{...route,label:'Для аварийного сигнала: '+route.label}:null;}
   }
-  if((kind==='clinic'||kind==='clinicGas') && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для лечебницы: '+route.label}:null;}
+  if((kind==='clinic'||kind==='clinicGas'||kind==='echo') && !context.secret?.open){const route=routeForOptional('secret',context);return route?{...route,label:'Для лечебницы: '+route.label}:null;}
   if(kind==='detector' && context.detector?.parts.length===DETECTOR_PARTS.length && !context.workshop?.claimed) {
     const route=routeForOptional('workshop',context);return route?{...route,label:'Для детектора: '+route.label}:null;
   }

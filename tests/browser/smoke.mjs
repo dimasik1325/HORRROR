@@ -789,7 +789,18 @@ try {
   await page.keyboard.press('KeyJ');await page.locator('#clinic-journal').filter({hasText:'Архив открыт'}).waitFor();
   await page.locator('#note-area').selectOption('6');await page.locator('#player-note').fill('Запись лечебницы');
   await page.locator('#btn-journal-back').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
-  await interactWith(3,-4,'Осмотреть аварийный передатчик');
+  // The memory round is live gameplay: the active round blocks saves, can be
+  // cancelled at the panel, and remains compatible with old checkpoints.
+  await interactWith(0,-6,'Запустить музыкальный код');
+  await page.locator('#echo-status:not(.hidden)').waitFor();
+  await page.locator('#echo-status').filter({hasText:'ПОВТОРИ НОТЫ'}).waitFor({timeout:30000});
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'музыкальный раунд'}).waitFor();
+  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.keyboard.press('KeyE');await page.locator('#echo-status').waitFor({state:'hidden'});
+  await checkpointAt(0,-6);const echoSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  assert.deepEqual(echoSave.echo,{round:0,solved:false});
+  await interactWith(6,-1,'Осмотреть аварийный передатчик');
   await page.locator('#rescue-status:not(.hidden)').waitFor();
   await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
   await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'окончания аварийного сигнала'}).waitFor();

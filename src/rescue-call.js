@@ -4,7 +4,7 @@ export const RESCUE_PARTS=[
  {id:'rescue-coil',kind:'rescuePart',name:'Катушка передатчика',floor:4,x:-9,z:2},
  {id:'rescue-mic',kind:'rescuePart',name:'Микрофон',floor:5,x:-7,z:3},
 ];
-export const RESCUE_CONSOLE={id:'rescue-console',kind:'rescueConsole',floor:6,x:3,z:-4,label:'Осмотреть аварийный передатчик'};
+export const RESCUE_CONSOLE={id:'rescue-console',kind:'rescueConsole',floor:6,x:6,z:-1,label:'Осмотреть аварийный передатчик'};
 export const RESCUE_DOOR={id:'rescue-door',kind:'rescueDoor',floor:6,x:8,z:-14,label:'Открыть аварийный выход'};
 export const RESCUE_SECONDS=12;
 const ids=new Set(RESCUE_PARTS.map(p=>p.id));

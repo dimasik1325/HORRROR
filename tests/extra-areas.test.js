@@ -338,3 +338,12 @@ test('rescue components, transmitter and exit are reachable and do not mask othe
   for(const other of world.interactables.filter(v=>v.floor===item.floor&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
  }
 });
+
+test('music memory controls are separately reachable and do not overlap other interactables',()=>{
+ const {world,extras}=makeWorld();assert.equal(extras.echoObjects.length,4);
+ const entry=PORTALS.find(p=>p.to===6),start={x:entry.destX,z:entry.destZ},grid=new NavigationGrid(world.colliders,6);
+ const reachable=new Set(grid.search(start,start,true).cells);
+ for(const item of extras.echoObjects){const [x,z]=grid.toCell(item.pos);assert.ok(reachable.has(grid.id(x,z)),`${item.id} unreachable`);
+  for(const other of world.interactables.filter(v=>v.floor===6&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+});

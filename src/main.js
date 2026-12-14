@@ -1,3 +1,4 @@
+import { ECHO_BUTTONS, ECHO_PATTERNS, ECHO_NOISE, newEcho, useEchoPanel, tickEcho, pressEcho, echoHideCooldown } from './echo-memory.js';
 import { beginHideSearch, tickHideSearch } from './hide-search.js';
 import { RESCUE_PARTS, RESCUE_CONSOLE, RESCUE_SECONDS, newRescue, collectRescuePart, startRescueCall, tickRescueCall } from './rescue-call.js';
 import { CLINIC_NOTES, CLINIC_SYMBOLS, GAS_DRAIN, GAS_COUGH_NOISE, advanceGasExposure, newClinic, readClinicNote, closeClinicValve, tuneClinicDial, openClinicArchive, clinicGasAt, clinicHearingRange } from './clinic.js';
@@ -121,6 +122,7 @@ let recharger=newRecharger(),activeRecharge=null;
 let clinic=newClinic(),gasExposure=0;
 let rescue=newRescue(),activeRescue=null;
 let hideSearch=null;
+let echo=newEcho(),activeEcho=null;
 let grounding=newGrounding(),activeGrounding=null;
 let locket=newLocket();
 let playerNotes=newPlayerNotes();
@@ -345,6 +347,12 @@ function interactMotionAlarm(){
  const messages={hidden:'В укрытии нельзя устанавливать метку.',invalid:'Здесь нельзя установить метку.',danger:'Хранитель слишком близко.',blocked:'Нельзя забрать метку через препятствие.',empty:'Свободных сигнальных меток нет; использованные не восстанавливаются.',removed:'Сигнальная метка забрана.',placed:'Сигнальная метка установлена. Она однократно сообщит о Хранителе рядом, но не задержит его; звонок слышен и ему.'};
  showToast(messages[result.event],5500);if(result.event==='placed'||result.event==='removed'){audio.pickup();queueAutosave();}
 }
+function updateEchoStatus(){
+ const el=$('echo-status');el.classList.toggle('hidden',!activeEcho);if(!activeEcho)return;
+ const pattern=ECHO_PATTERNS[echo.round],names=ECHO_BUTTONS.map(n=>n.name.toUpperCase());
+ const text=activeEcho.phase==='demo'?`РАУНД ${echo.round+1}/3 · СЛУШАЙ: ${activeEcho.step<0?'…':names[pattern[activeEcho.step]]}`:`ПОВТОРИ НОТЫ: ${activeEcho.input}/${pattern.length} · пульт — отменить`;
+ if(el.textContent!==text)el.textContent=text;
+}
 function updateRescueStatus(){
  const el=$('rescue-status');el.classList.toggle('hidden',!activeRescue);
  if(activeRescue){const text=`АВАРИЙНЫЙ СИГНАЛ: шумит ещё ${Math.ceil(activeRescue.remaining)} с`;if(el.textContent!==text)el.textContent=text;}
@@ -552,7 +560,7 @@ function setHiding(hidden, exhausted = false) {
   } else if (player.hidden) {
     hideSearch=null;$('hide-search-status').classList.add('hidden');
     player.hidden = false; player.flashlightOn = player.previousFlashlight;
-    player.hideCooldown = HIDE_COOLDOWN;
+    player.hideCooldown = echoHideCooldown(HIDE_COOLDOWN,echo);
     if (exhausted) {
       showToast('Дыхание закончилось — ты шумно вышел из шкафа!', 4000);
       if (monster.active && monster.floor === player.floor && player.pos.distanceTo(monster.pos) < 7) {
@@ -775,6 +783,21 @@ function tryInteract() {
     if(result.event==='reward') { milestone('workshop');audio.pickup(); queueAutosave(); } else audio.doorCreak();
     showToast(messages[result.event],5500); return;
   }
+  if(it.kind==='echoPanel'){
+    const result=useEchoPanel(echo,activeEcho,{monsterNear:monster.active&&monster.floor===player.floor&&player.pos.distanceTo(monster.pos)<3});
+    echo=result.state;activeEcho=result.active;updateEchoStatus();
+    showToast({cancel:'Музыкальный раунд отменён. Пройденные раунды сохранены.',solved:'Музыкальный код уже восстановлен.',danger:'Хранитель слишком близко.',start:`Раунд ${echo.round+1}/3: слушай и смотри на названия нот, затем повтори их на трёх кнопках. Ошибка шумит.`}[result.event],6500);return;
+  }
+  if(it.kind==='echoButton'){
+    const result=pressEcho(echo,activeEcho,it.index);echo=result.state;activeEcho=result.active;
+    if(result.event==='correct'||result.event==='round'||result.event==='solved'||result.event==='wrong')audio.echoTone(it.index);
+    if(result.event==='wrong'){
+      noiseField.add({kind:'echo',floor:player.floor,x:player.pos.x,z:player.pos.z,life:ECHO_NOISE});monster.pathTimer=0;
+    }
+    if(result.event==='round'||result.event==='solved'){queueAutosave();if(result.event==='solved')milestone('echo');}
+    updateEchoStatus();
+    showToast({inactive:'Сначала запусти музыкальный код на пульте.',listen:'Дождись окончания последовательности.',invalid:'Нота недоступна.',correct:'Нота верна.',wrong:'Неверная нота шумит и может привлечь Хранителя. Последовательность повторится.',round:`Раунд пройден (${echo.round}/3). Вернись к пульту для следующего.`,solved:'Музыкальный код восстановлен: отдых перед следующим укрытием короче на 25%.'}[result.event],5000);return;
+  }
   if(it.kind==='rescuePart'){
     rescue=collectRescuePart(rescue,it.id);extras.updateRescue(rescue);audio.pickup();queueAutosave();
     showToast(`${it.name}: найдено ${rescue.parts.length}/${RESCUE_PARTS.length}. Аварийный передатчик в лечебнице.`,6000);return;
@@ -988,6 +1011,7 @@ function startGame() {
   playerNotes=newPlayerNotes();signalPuzzle=newSignalPuzzle();extras.updateSignal(signalPuzzle);
   grounding=newGrounding();activeGrounding=null;updateGroundingStatus();
   clinic=newClinic();gasExposure=0;extras.updateClinic(clinic);
+  echo=newEcho();activeEcho=null;updateEchoStatus();
   rescue=newRescue();activeRescue=null;extras.updateRescue(rescue);updateRescueStatus();
   recharger=newRecharger();activeRecharge=null;updateRechargerStatus();
   motionAlarms=newMotionAlarms();updateMotionAlarms();wedges=newWedges();updateWedges();
@@ -1195,13 +1219,13 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, clinic, rescue, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, clinic, rescue, echo, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
 function attemptAutosave() {
-  if(!autosavePending || activeRescue || activeRecharge || activeGrounding || activeClock || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
-    radio:isPlayerInClinicGas() || noiseField.has('rescue','gas','radio','wire','dynamo','signal','lamp','clock','charger'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
+  if(!autosavePending || activeEcho || activeRescue || activeRecharge || activeGrounding || activeClock || doorAttack || monster.stunTimer>0 || !autosaveSafe({playing:state===GameState.PLAYING,hidden:player.hidden,projectile:!!projectile,
+    radio:isPlayerInClinicGas() || noiseField.has('echo','rescue','gas','radio','wire','dynamo','signal','lamp','clock','charger'),monsterActive:monster.active,sameFloor:monster.floor===player.floor,
     monsterMode:monster.mode,distance:player.pos.distanceTo(monster.pos)})) return;
   const slot=autosavePending; autosavePending=0; autosaveElapsed=0;
   try {
@@ -1215,6 +1239,7 @@ function saveCheckpoint() {
   if (state !== GameState.PAUSED) return;
   if (player.hidden) { $('save-status').textContent = 'Перед сохранением выйди из укрытия.'; return; }
   if (projectile) { $('save-status').textContent = 'Подожди, пока камень упадёт.'; return; }
+  if (activeEcho || noiseField.has('echo')) { $('save-status').textContent='Закончи или отмени музыкальный раунд и дождись тишины.'; return; }
   if (activeRescue || noiseField.has('rescue')) { $('save-status').textContent='Дождись окончания аварийного сигнала.'; return; }
   if (isPlayerInClinicGas() || noiseField.has('gas')) { $('save-status').textContent='Сначала отойди от утечки и дождись, пока затихнет кашель.'; return; }
   if (activeRecharge || noiseField.has('charger')) { $('save-status').textContent='Дождись окончания зарядки и шума зарядной станции.'; return; }
@@ -1286,6 +1311,7 @@ function continueCheckpoint(saved) {
   awakenTimer=saved.awakenTimer; upperTimer=saved.upperTimer;
   triggeredScares.clear(); saved.scared.forEach(type=>triggeredScares.add(type));
   clinic=saved.clinic ?? newClinic();gasExposure=0;extras.updateClinic(clinic);
+  echo=saved.echo ?? newEcho();activeEcho=null;updateEchoStatus();
   rescue=saved.rescue ?? newRescue();activeRescue=null;extras.updateRescue(rescue);updateRescueStatus();
   recharger=saved.recharger ?? newRecharger();activeRecharge=null;updateRechargerStatus();
   motionAlarms=saved.motionAlarms ?? newMotionAlarms();updateMotionAlarms();
@@ -1601,6 +1627,7 @@ function openJournal() {
   $('nursery-journal').textContent=nursery.opened?'Сундук детской открыт. Можно нести четыре батарейки.':`Детская игра: найдено записок ${nursery.notes.length}/3. `+NURSERY_NOTES.map(n=>nursery.notes.includes(n.id)?`Записка ${n.order}: ${n.text}`:`Записка ${n.order} ещё не найдена (${n.area}).`).join(' ');
   $('detector-journal').textContent=detector.built?`Детектор собран. ${keyLabel(bindings.detector)} — сигнал на 6 секунд за ${DETECTOR_COST}% заряда, затем восстановление 20 секунд.`:`Детектор: деталей ${detector.parts.length}/2. Осталось найти: ${DETECTOR_PARTS.filter(p=>!detector.parts.includes(p.id)).map(p=>p.name).join(', ')}. Собери его в открытом тайнике мастерской.`;
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
+  $('echo-journal').textContent=echo.solved?'Музыкальный код лечебницы восстановлен: отдых после укрытия сокращён на 25%.':`Музыкальный код лечебницы: пройдено ${echo.round}/3 раундов. Сначала слушай или читай названия нот, затем повтори на трёх кнопках; ошибка издаёт шум. Во время раунда игра не останавливается; пульт отменяет раунд.`;
   $('rescue-journal').textContent=rescue.called?'Сигнал передан: аварийный выход в дальней палате лечебницы открыт.':`Аварийный передатчик: деталей ${rescue.parts.length}/${RESCUE_PARTS.length}. Катушка во дворе, микрофон в старом ходе. Нужны питание и открытый архив лечебницы; передача шумит ${RESCUE_SECONDS} игровых секунд и может привлечь Хранителя.`;
   $('clinic-journal').textContent=`Лечебница: записей ${clinic.notes.length}/3, перекрыто утечек ${clinic.closed.length}/3. `+
     CLINIC_NOTES.filter(n=>clinic.notes.includes(n.id)).map(n=>n.text).join(' ')+
@@ -1673,7 +1700,7 @@ function mainObjectiveMarker() {
 }
 function updateTrackedGoal() {
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo});
   const label=trackedGoalLabel(selected,optional,mapPins[player.floor]);
   const element=$('side-objective'); element.classList.toggle('hidden',!label);
   if(label) element.textContent=`ВЫБРАННЫЙ МАРШРУТ: ${label}`;
@@ -1708,7 +1735,7 @@ function renderMap() {
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
   let marker=mainObjectiveMarker();
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue});
+  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:marker,garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo});
   $('map-goal-status').textContent=optional ? optional.label : 'Основная цель: '+$('objective-text').textContent;
   if(optional && !optional.complete) marker=[optional.x,optional.z];
   if(optional?.complete) marker=null;
@@ -1852,6 +1879,11 @@ function updatePlayer(dt) {
       }
     }
     updateClockStatus();
+  }
+  if(activeEcho){
+    if(player.floor!==6||player.hidden){activeEcho=null;showToast('Музыкальный раунд прерван; пройденные раунды сохранены.',4000);}
+    else {const step=tickEcho(echo,activeEcho,dt);echo=step.state;activeEcho=step.active;if(step.event==='note')audio.echoTone(step.note);}
+    updateEchoStatus();
   }
   if(activeRescue){
     const step=tickRescueCall(rescue,activeRescue,dt);rescue=step.state;activeRescue=step.active;
@@ -2039,6 +2071,10 @@ function navigationFor(floor) {
 }
 
 function updateMonster(dt) {
+  // A search cannot persist after the Guardian leaves this floor or disappears.
+  if(hideSearch && (!monster.active || monster.floor!==hideSearch.floor || player.floor!==hideSearch.floor)){
+    hideSearch=null;$('hide-search-status').classList.add('hidden');
+  }
   if (!monster.active) {
     $('snare-status').classList.add('hidden'); doorAttack=null; $('barricade-status').classList.add('hidden');
     world.monster.visible = false;
@@ -2164,7 +2200,7 @@ function updateMonster(dt) {
   if(monster.mode==='patrol' && patrolTarget===monster.pos && patrolCache?.points.length) patrolTarget=patrolCache.points[monster.waypointIdx%patrolCache.points.length];
   const chosenTarget = (monster.mode === 'hunt' || monster.mode === 'search') && monster.lastKnown ? monster.lastKnown : signal || patrolTarget;
   const target=frameMonsterTarget.set(chosenTarget.x,0,chosenTarget.z);
-  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && !['radio','dynamo','wire','signal','lamp','clock','charger','rescue'].includes(signal?.kind)) {
+  if (monster.mode === 'investigate' && monster.pos.distanceTo(target) < .9 && !['radio','dynamo','wire','signal','lamp','clock','charger','rescue','echo'].includes(signal?.kind)) {
     if(signal?.kind==='footsteps') footsteps.cue=null; else noiseField.remove(signal);
     monster.mode = 'patrol'; monster.pathTimer = 0;
   } else if (monster.mode === 'patrol' && monster.pos.distanceTo(target) < .9) { monster.waypointIdx++; monster.pathTimer = 0; }

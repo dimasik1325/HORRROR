@@ -271,3 +271,11 @@ test('rescue quest is optional and rejects forged prerequisite states',async()=>
  d.rescue.called=true;assert.equal(parse(d),null);
  const {newClinic,CLINIC_NOTES,CLINIC_ANSWER}=await import('../src/clinic.js');d.clinic={...newClinic(),notes:CLINIC_NOTES.map(n=>n.id),dials:[...CLINIC_ANSWER],solved:true};assert.deepEqual(parse(d),d);
 });
+
+test('music memory checkpoints preserve completed rounds and reject inaccessible progress',async()=>{
+ const {newEcho}=await import('../src/echo-memory.js');const d=sample();d.echo=newEcho();assert.deepEqual(parse(d),d);
+ d.echo={round:1,solved:false};assert.equal(parse(d),null);d.echo={round:0,solved:true};assert.equal(parse(d),null);
+ d.secret={clue:true,open:true};d.pump={valve:true,drained:true};d.powerOn=true;d.inventory=['fuse'];
+ const {ATTIC_SOLUTION}=await import('../src/attic-puzzle.js');d.attic={clue:true,discs:[...ATTIC_SOLUTION],solved:true};
+ d.echo={round:1,solved:false};assert.deepEqual(parse(d),d);d.echo={round:3,solved:true};assert.deepEqual(parse(d),d);
+});
