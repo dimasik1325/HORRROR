@@ -871,11 +871,11 @@ function tryInteract() {
   if (it.kind === 'atticClue') {
     const solved=attic.solved; attic=readAtticClue(attic); extras.updateAttic(attic);
     if(attic.solved&&!solved) { player.breath=maxHideBreath(); milestone('attic');audio.musicBox(); queueAutosave(); }
-    showToast(ATTIC_CLUE+(attic.solved&&!solved?' Мелодия восстановлена: базовое дыхание в укрытии увеличено до 30 секунд.':''),8000); return;
+    showToast(ATTIC_CLUE+(attic.solved&&!solved?' Мелодия восстановлена: дыхание в укрытии увеличено до 30 секунд; награда за исследование укрытий добавляется отдельно.':''),8000); return;
   }
   if (it.kind === 'atticDisc') {
     const wasSolved=attic.solved; attic=turnAtticDisc(attic,it.index); extras.updateAttic(attic);
-    if(attic.solved&&!wasSolved) { player.breath=maxHideBreath(); milestone('attic');audio.musicBox(); queueAutosave(); showToast('Музыкальная шкатулка заиграла. Базовое дыхание в укрытии увеличено до 30 секунд.',7000); }
+    if(attic.solved&&!wasSolved) { player.breath=maxHideBreath(); milestone('attic');audio.musicBox(); queueAutosave(); showToast('Музыкальная шкатулка заиграла. Дыхание в укрытии увеличено до 30 секунд; награда за исследование укрытий добавляется отдельно.',7000); }
     else if(attic.solved) showToast('Диск настроен. Мелодия сестры восстановлена.');
     else { audio.doorCreak(); showToast(`Диск ${it.index+1}: ${ATTIC_SYMBOLS[attic.discs[it.index]]}. Письмо сестры подскажет порядок.`,4000); }
     return;
