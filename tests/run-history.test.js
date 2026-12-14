@@ -26,3 +26,10 @@ test('write failures keep all session runs and retain identical completions when
  const s=storage(),saved=recordRunHistory(s,second.entries,e,second.pending);
  assert.equal(saved.entries.length,3);assert.equal(saved.pending.length,0);assert.equal(parseRunHistory(s.getItem(RUN_HISTORY_KEY)).length,3);
 });
+
+test('history preserves resource seed, filters modes and retains legacy records',()=>{
+ const legacy=makeHistoryEntry(snapshot()),normal=makeHistoryEntry({...snapshot(),resourceSeed:0}),shuffled=makeHistoryEntry({...snapshot(),resourceSeed:42});
+ assert.ok(validHistoryEntry(legacy));assert.ok(validHistoryEntry(normal));assert.ok(validHistoryEntry(shuffled));assert.equal(validHistoryEntry({...legacy,resourceSeed:-1}),false);
+ const all=[legacy,normal,shuffled];assert.deepEqual(filterRunHistory(all,{resources:'legacy'}),[legacy]);assert.deepEqual(filterRunHistory(all,{resources:'normal'}),[normal]);assert.deepEqual(filterRunHistory(all,{resources:'shuffled'}),[shuffled]);
+ assert.deepEqual(parseRunHistory(JSON.stringify({version:1,entries:all})),all);
+});

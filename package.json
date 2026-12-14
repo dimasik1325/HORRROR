@@ -19,7 +19,8 @@
     "test:smoke-device": "node tests/browser/smoke-device.mjs",
     "test:pointer-lock": "node tests/browser/pointer-lock.mjs",
     "test:watchlights": "node tests/browser/watchlights.mjs",
-    "test:medical-kit": "node tests/browser/medical-kit.mjs"
+    "test:medical-kit": "node tests/browser/medical-kit.mjs",
+    "test:resource-shuffle": "node tests/browser/resource-shuffle.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"

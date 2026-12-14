@@ -364,3 +364,8 @@ test('medical doses and cooldown survive checkpoints and inaccessible supplies a
  d.powerOn=true;d.inventory=['fuse'];d.pump={valve:true,drained:true};d.attic={clue:true,discs:[...ATTIC_SOLUTION],solved:true};d.secret={clue:true,open:true};kit.nextUse=42;
  assert.deepEqual(parse(d).medicalKit,kit);d.medicalKit.calm=3;assert.equal(parse(d),null);
 });
+
+test('resource shuffle seed is optional for legacy slots and validated for new saves',()=>{
+ const d=sample();assert.ok(parse(d));for(const seed of [0,1,12345,2147483647]){d.resourceSeed=seed;assert.equal(parse(d).resourceSeed,seed);}
+ for(const seed of [-1,1.5,'42',2147483648]){d.resourceSeed=seed;assert.equal(parse(d),null);}
+});

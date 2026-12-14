@@ -1,3 +1,4 @@
+import { validResourceSeed } from './resource-shuffle.js';
 import { validMedicalKit } from './medical-kit.js';
 import { validWatchlights } from './watchlights.js';
 import { validSmokeDevice } from './smoke-device.js';
@@ -83,6 +84,7 @@ export function parseCheckpoint(raw, doorCount, pageCount) {
     if (data.usedRadios !== undefined && !validUsedRadios(data.usedRadios)) return null;
     if (data.locket !== undefined && !validLocket(data.locket)) return null;
     if (data.signalPuzzle !== undefined && !validSignalPuzzle(data.signalPuzzle)) return null;
+    if (data.resourceSeed !== undefined && !validResourceSeed(data.resourceSeed)) return null;
     if (data.medicalKit !== undefined && (!validMedicalKit(data.medicalKit) || ((data.medicalKit.collected.includes('aid-calm-tunnel') || data.medicalKit.collected.includes('aid-stamina-clinic')) && !data.secret?.open))) return null;
     if (data.watchlights !== undefined && (!validWatchlights(data.watchlights) || (data.watchlights.disabled.length && !data.powerOn) || ((data.watchlights.disabled.includes('watch-tunnel') || data.watchlights.disabled.includes('watch-clinic')) && !data.secret?.open))) return null;
     if (data.smokeDevice !== undefined && (!validSmokeDevice(data.smokeDevice) || ((data.smokeDevice.parts.includes('smoke-powder') || data.smokeDevice.parts.includes('smoke-igniter') || data.smokeDevice.crafted || data.smokeDevice.cloud?.floor >= 5) && !data.secret?.open))) return null;

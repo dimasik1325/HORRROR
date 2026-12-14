@@ -457,3 +457,13 @@ test('portable medical supplies are accessible without masking other interaction
   for(const other of world.interactables.filter(v=>(v.floor||0)===item.floor&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
  }
 });
+
+test('shuffled resources remain reachable on their own floor and restore their original locations',()=>{
+ const {world,extras}=makeWorld(),items=extras.pickups.filter(item=>['battery-basement','stone-basement','photo-basement','battery-attic','stone-attic','photo-attic','battery-garage','stone-yard','photo-yard'].includes(item.id));assert.equal(items.length,9);
+ const original=items.map(item=>[item.pos.x,item.pos.z]);
+ for(const seed of [1,42,12345,2147483647]){
+  extras.shuffleResources(seed);
+  for(const item of items){const entry=PORTALS.find(p=>p.to===item.floor),grid=new NavigationGrid(world.colliders,item.floor),start={x:entry.destX,z:entry.destZ},reachable=new Set(grid.search(start,start,true).cells),[x,z]=grid.toCell(item.pos);assert.ok(reachable.has(grid.id(x,z)),`${item.id} unreachable for seed ${seed}`);assert.equal(item.group.position.x,item.pos.x);assert.equal(item.group.position.z,item.pos.z);}
+ }
+ extras.shuffleResources(0);assert.deepEqual(items.map(item=>[item.pos.x,item.pos.z]),original);
+});

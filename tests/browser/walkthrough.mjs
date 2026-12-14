@@ -96,10 +96,12 @@ try {
  assert.deepEqual(await page.evaluate(()=>({save:localStorage.getItem('horrror-checkpoint-v1'),endings:localStorage.getItem('horrror-ending-archive-v1'),contracts:localStorage.getItem('horrror-contracts-v1')})),beforeBadgeClear);
  await page.locator('#achievement-back').click();
  const history=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-run-history-v1')));
- assert.equal(history.entries.length,1);assert.equal(history.entries[0].ending,'front');assert.equal(history.entries[0].contract,'noStones');assert.equal(history.entries[0].outcome,'success');
+ assert.equal(history.entries.length,1);assert.equal(history.entries[0].ending,'front');assert.equal(history.entries[0].contract,'noStones');assert.equal(history.entries[0].outcome,'success');assert.equal(history.entries[0].resourceSeed,0);
  const beforeHistoryClear=await page.evaluate(()=>({save:localStorage.getItem('horrror-checkpoint-v1'),endings:localStorage.getItem('horrror-ending-archive-v1'),contracts:localStorage.getItem('horrror-contracts-v1'),badges:localStorage.getItem('horrror-achievements-v1')}));
  await page.locator('#btn-run-history').click();await page.locator('#history-screen:not(.hidden)').waitFor();
  await page.locator('#history-ending').selectOption('front');await page.locator('#history-difficulty').selectOption('easy');
+ await page.locator('#history-resources').selectOption('shuffled');await page.locator('#history-count').filter({hasText:'Показано 0 из 1'}).waitFor();
+ await page.locator('#history-resources').selectOption('normal');await page.locator('#history-list').filter({hasText:'обычная раскладка'}).waitFor();
  await page.locator('#history-list').filter({hasText:'Парадная дверь'}).waitFor();await page.locator('#history-list').filter({hasText:'выполнено'}).waitFor();
  await page.locator('#history-clear').click();await page.locator('#history-confirm-clear').click();await page.locator('#history-count').filter({hasText:'Показано 0 из 0'}).waitFor();
  assert.deepEqual(await page.evaluate(()=>({save:localStorage.getItem('horrror-checkpoint-v1'),endings:localStorage.getItem('horrror-ending-archive-v1'),contracts:localStorage.getItem('horrror-contracts-v1'),badges:localStorage.getItem('horrror-achievements-v1')})),beforeHistoryClear);

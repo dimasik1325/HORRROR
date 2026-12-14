@@ -1,3 +1,4 @@
+import { RESOURCE_GROUPS, validResourceSeed } from './resource-shuffle.js';
 import { MEDICAL_SUPPLIES, AID_DURATION, AID_COOLDOWN, AID_NOISE, AID_GAIN, newMedicalKit, collectMedicalSupply, startMedicalUse, tickMedicalUse } from './medical-kit.js';
 import { WATCHLIGHTS, WATCH_RANGE, WATCH_NOISE, newWatchlights, stepWatchlights, disableWatchlight } from './watchlights.js';
 import { SMOKE_PARTS, SMOKE_DURATION, SMOKE_RADIUS, newSmokeDevice, collectSmokePart, craftSmokeDevice, releaseSmoke, tickSmoke, smokeObscures } from './smoke-device.js';
@@ -124,6 +125,7 @@ let awakenTimer = -1;
 let inventory = new Set();
 let powerOn = false;
 let batteries = 0;
+let resourceSeed=0;
 let backDoorOpen = false;
 let collectedExtras = new Set();
 let seenMemories = new Set();
@@ -1195,7 +1197,11 @@ function cancelActiveBenchmark(reason){
   performanceTrial.cancel();$('btn-benchmark-cancel').classList.add('hidden');$('benchmark-live').classList.add('hidden');
   $('benchmark-result').textContent=reason;
 }
-function startGame() {
+function startGame(seedOverride=null) {
+  const selected=seedOverride===null?($('shuffle-enabled').checked?Number($('shuffle-seed').value):0):seedOverride;
+  if(!validResourceSeed(selected)||(seedOverride===null&&$('shuffle-enabled').checked&&selected===0)){$('shuffle-status').textContent='Введи целый код от 1 до 2147483647.';return false;}
+  resourceSeed=selected;extras.shuffleResources(resourceSeed);$('shuffle-status').textContent='';
+  const mode=$('resource-mode');mode.classList.toggle('hidden',resourceSeed===0);mode.textContent=resourceSeed?`РЕСУРСЫ: раскладка ${resourceSeed} · три локации`:'';
   cancelActiveBenchmark('Измерение отменено: начато другое прохождение.');
   cancelContractClear();contract=newContract($('contract-choice').value);updateContractStatus();
   guardianTracks.clear();renderGuardianTracks();hideSearch=null;$('hide-search-status').classList.add('hidden');
@@ -1317,7 +1323,7 @@ function winGame(ending='front') {
   document.exitPointerLock?.();audio.stopHeartbeat();
   $('win-stats').textContent=formatRunStats(stats);
   const contractOutcome=contractResult(contract);
-  const historyEntry=makeHistoryEntry({ending,difficulty:settings.difficulty,stats,contract,outcome:contractOutcome});
+  const historyEntry=makeHistoryEntry({ending,difficulty:settings.difficulty,stats,contract,outcome:contractOutcome,resourceSeed});
   let historyResult;try{historyResult=recordRunHistory(localStorage,runHistory,historyEntry,pendingRuns);}catch{historyResult=recordRunHistory(null,runHistory,historyEntry,pendingRuns);}
   runHistory=historyResult.entries;pendingRuns=historyResult.pending;$('win-history-status').textContent=!historyEntry?'Результат не добавлен в историю: данные статистики некорректны.':historyResult.persisted?'Результат добавлен в локальную историю прохождений.':'История недоступна в хранилище: результат остаётся только в этом сеансе.';
   if(contractOutcome==='success'){
@@ -1435,7 +1441,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, contract, listening, guardianStudy, gasMask, smokeDevice, watchlights, medicalKit, circuits, serviceLift, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, itinerary, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, resourceSeed, backDoorOpen, contract, listening, guardianStudy, gasMask, smokeDevice, watchlights, medicalKit, circuits, serviceLift, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, itinerary, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -1491,7 +1497,7 @@ function saveCheckpoint() {
 }
 function continueCheckpoint(saved) {
   if (!saved) { refreshContinueButton(); return; }
-  startGame();
+  startGame(saved.resourceSeed ?? 0);
   const p=saved.player, m=saved.monster;
   guardianTracks.clear();renderGuardianTracks();
   player.pos.set(p.x,0,p.z); player.floor=p.floor; player.yaw=p.yaw; player.pitch=p.pitch;
@@ -1592,7 +1598,7 @@ $('btn-continue').addEventListener('click', ()=>continueCheckpoint(getCheckpoint
 $('btn-autosave').addEventListener('click',()=>continueCheckpoint(getAutosave()));
 refreshContinueButton();
 renderContracts();
-$('btn-play').addEventListener('click', startGame);
+$('btn-play').addEventListener('click', ()=>startGame());
 $('btn-help').addEventListener('click', () => { showOnly('help'); });
 let archiveClearExpected=null,archiveClearArmed=false;
 function cancelArchiveClear(){archiveClearArmed=false;archiveClearExpected=null;$('btn-confirm-clear-archive').classList.add('hidden');$('btn-cancel-clear-archive').classList.add('hidden');}
@@ -1610,17 +1616,17 @@ function renderEndingArchive(){
 let historyClearExpected=null,historyClearArmed=false;
 function cancelHistoryClear(){historyClearExpected=null;historyClearArmed=false;$('history-confirm-clear').classList.add('hidden');$('history-cancel-clear').classList.add('hidden');}
 function renderRunHistory(){
- const entries=filterRunHistory(runHistory,{ending:$('history-ending').value,difficulty:$('history-difficulty').value});
+ const entries=filterRunHistory(runHistory,{ending:$('history-ending').value,difficulty:$('history-difficulty').value,resources:$('history-resources').value});
  $('history-count').textContent=`Показано ${entries.length} из ${runHistory.length}; хранятся последние ${RUN_HISTORY_LIMIT} завершённых прохождений.`;
  const list=$('history-list');list.replaceChildren();
  const endings={front:'Парадная дверь',garage:'Гараж',secret:'Старый ход',rescue:'Аварийный сигнал',quarantine:'Карантин'},difficulties={easy:'лёгкая',normal:'обычная',hard:'сложная'};
  for(const e of entries){const article=document.createElement('article'),title=document.createElement('strong'),description=document.createElement('p');
   title.textContent=`${endings[e.ending]} · ${formatContractDuration(e.seconds)} · ${difficulties[e.difficulty]}`;
-  description.textContent=`Расстояние: ${e.distance} м · локации: ${e.visited}/7 · укрытия: ${e.hides} · камни: ${e.throws}`+(e.contract==='none'?'':` · испытание «${CONTRACTS[e.contract].title}»: ${e.outcome==='success'?'выполнено':'нарушено'}`);
+  description.textContent=`Расстояние: ${e.distance} м · локации: ${e.visited}/7 · укрытия: ${e.hides} · камни: ${e.throws} · `+(e.resourceSeed===undefined?'ресурсы: старая запись без отметки':e.resourceSeed?`ресурсы: код ${e.resourceSeed}`:'ресурсы: обычная раскладка')+(e.contract==='none'?'':` · испытание «${CONTRACTS[e.contract].title}»: ${e.outcome==='success'?'выполнено':'нарушено'}`);
   article.append(title,description);list.appendChild(article);}
  if(!entries.length)list.textContent='По этому фильтру завершённых прохождений нет.';
 }
-for(const id of ['history-ending','history-difficulty'])$(id).addEventListener('change',renderRunHistory);
+for(const id of ['history-ending','history-difficulty','history-resources'])$(id).addEventListener('change',renderRunHistory);
 $('btn-run-history').addEventListener('click',()=>{cancelHistoryClear();$('history-status').textContent='';renderRunHistory();showOnly('history-screen');});
 $('history-back').addEventListener('click',()=>{cancelHistoryClear();showOnly('menu');});
 $('history-clear').addEventListener('click',()=>{try{historyClearExpected=localStorage.getItem(RUN_HISTORY_KEY);historyClearArmed=true;$('history-confirm-clear').classList.remove('hidden');$('history-cancel-clear').classList.remove('hidden');$('history-status').textContent='Удалить только историю прохождений? Сохранения и другие архивы не изменятся.';}catch{$('history-status').textContent='Хранилище недоступно.';}});
@@ -1929,6 +1935,7 @@ function openJournal() {
   const missingQuarantine=quarantineMissing({powerOn,clinic,medicalCase,serviceLift});
   $('quarantine-journal').textContent=missingQuarantine?`Пульт карантина в лечебнице: сначала нужны ${ {power:'питание',archive:'архив лечебницы',history:'история пациентки',gas:'перекрытые утечки',lift:'обе стороны подъёмника'}[missingQuarantine]}.`:'Пульт карантина готов. Это отдельная необязательная концовка; первое нажатие показывает предупреждение, второе подтверждает выбор.';
   $('guardian-study-journal').textContent=`Полевые заметки: ${guardianStudy.length}/3. Наблюдай Хранителя в луче фонаря около полутора игровых секунд в доме, хозяйственных постройках и дальних помещениях; это опасно и не показывает его сквозь стены. `+Object.entries(STUDY_REGIONS).map(([id,item])=>guardianStudy.includes(id)?`${item.title}: ${item.text}`:`${item.title}: наблюдение ещё не сделано.`).join(' ')+(guardianStudy.length===3?' Полный набор уменьшает восстановление детектора с 20 до 15 игровых секунд.':' После всех трёх наблюдений восстановление детектора сократится с 20 до 15 игровых секунд.');
+  $('resource-journal').textContent=resourceSeed?`Перемешанные ресурсы: код ${resourceSeed}. Батарейка, камень и фотография поменялись местами внутри подвала, чердака и двора; сюжетные предметы и выходы не перемещаются. Раскладка сохраняется в слоте.`:'Обычная раскладка ресурсов. Для новой игры можно включить перемешивание с воспроизводимым кодом в меню.';
   $('aid-journal').textContent=`Полевая аптечка: успокаивающих ${medicalKit.calm}, стимулирующих ${medicalKit.stamina}; найдено ампул ${medicalKit.collected.length}/${MEDICAL_SUPPLIES.length}. ${keyLabel(bindings.aidCalm)} восстанавливает до ${AID_GAIN.calm}% рассудка, ${keyLabel(bindings.aidStamina)} — до ${AID_GAIN.stamina}% выносливости. Применение занимает ${AID_DURATION} игровых секунды: стой неподвижно вдали от Хранителя. После применения упаковка шумит ${AID_NOISE} секунд и требуется отдых ${AID_COOLDOWN} секунд. Движение и опасность прерывают применение без расхода.`;
   $('watch-journal').textContent=`Датчики движения: отключено ${watchlights.disabled.length}/${WATCHLIGHTS.length}. После восстановления питания луч вращается во дворе, старом ходе и лечебнице. Сигнал срабатывает только при движении в луче при прямой видимости; крадущийся шаг и дымовая завеса помогают избежать датчика. Сигнал слышит Хранитель, а отключение датчика возможно при питании и когда он не рядом. Неподсвеченная область не гарантирует безопасность.`;
   $('smoke-journal').textContent=smokeDevice.crafted?`Дымовая завеса ${smokeDevice.used?'израсходована':'готова'}. ${keyLabel(bindings.smoke)} — выпустить один раз. Дым на ${SMOKE_DURATION} игровых секунд мешает зрению Хранителя только через облако радиусом ${SMOKE_RADIUS} м; звуки, поиск последней позиции и прикосновение по-прежнему опасны. Облако не скрывает Хранителя на экране игрока.`:`Дымовая завеса: деталей ${smokeDevice.parts.length}/${SMOKE_PARTS.length}; баллон во дворе, состав в старом ходе, запал и сборочный стол в лечебнице.`;
@@ -2666,6 +2673,7 @@ function updateMonster(dt) {
 if(import.meta.env.MODE==='browser-test') {
   window.__horrrorWalk=Object.freeze({
     garageModel:()=>Boolean(extras.garageCar.userData.sketchfab),
+    resources:()=>extras.pickups.filter(p=>RESOURCE_GROUPS.some(group=>group.includes(p.id))).map(p=>({id:p.id,floor:p.floor,x:p.pos.x,z:p.pos.z,taken:p.taken})),
     snapshot:()=>({x:player.pos.x,z:player.pos.z,floor:player.floor,yaw:player.yaw,seconds:stats.seconds,state,objective:$('objective-text').textContent,
       hidden:player.hidden,guardian:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,mode:monster.mode,grace:monster.graceTimer,visible:monster.floor===player.floor&&hasLOS(player.pos,monster.pos)}}),
     path:(label)=>{

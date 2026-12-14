@@ -1,3 +1,4 @@
+import { createResourceShuffler } from './resource-shuffle.js';
 import { MEDICAL_SUPPLIES } from './medical-kit.js';
 import { WATCHLIGHTS, WATCH_RANGE, WATCH_HALF_ANGLE, watchAngle } from './watchlights.js';
 import { SMOKE_PARTS, SMOKE_BENCH } from './smoke-device.js';
@@ -331,6 +332,7 @@ export function buildExtraAreas(scene, world) {
     const item={id:spec.id,kind:spec.kind,label:spec.kind==='stoneSupply'?'Подобрать камень':'Взглянуть на семейное фото',pos:new THREE.Vector3(spec.x,0,spec.z),radius:1,floor:spec.floor,group,taken:false};
     world.interactables.push(item); pickups.push(item);
   }
+  const shuffleResources=createResourceShuffler(pickups);
   // Workshop switches and cache are non-solid: they do not obstruct navigation.
   const switchColors={amber:0xd59f3e,blue:0x4c9acb,red:0xb85449};
   const puzzleItems=[];
@@ -609,5 +611,5 @@ export function buildExtraAreas(scene, world) {
     }
   }
   function markMemories(seen) { for(const item of memories) item.mesh.material=seen.has(item.id)?memorySeen:memoryNew; }
-  return {groups,medicalSupplies,updateMedicalSupplies,watchObjects,updateWatchlights,smokeObjects,updateSmokeParts,maskObjects,updateGasMask,quarantineDoor,circuitObjects,updateCircuits,liftObjects,updateServiceLift,medicalCaseObjects,updateMedicalCase,echoObjects,rescueObjects,rescueDoor,updateRescue,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
+  return {groups,shuffleResources,medicalSupplies,updateMedicalSupplies,watchObjects,updateWatchlights,smokeObjects,updateSmokeParts,maskObjects,updateGasMask,quarantineDoor,circuitObjects,updateCircuits,liftObjects,updateServiceLift,medicalCaseObjects,updateMedicalCase,echoObjects,rescueObjects,rescueDoor,updateRescue,clinicObjects,updateClinic,pickups,memories,markMemories,puzzleItems,updateWorkshop,garageParts,garageControl,updateGarage,radios,updateRadios,atticObjects,updateAttic,pumpItems,updatePump,extraHiding,traps,updateTraps,secretItems,updateSecret,tunnelGate:gateCollider,tunnelWheel:wheelItem,tunnelExit:exitItem,tunnelNotes,updateTunnelNotes,wires,updateWires,boards,updateBoards,wedgeSupplies,updateWedgeSupplies,rechargerObject,flashObjects,updateFlash,detectorParts,updateDetector,nurseryObjects,updateNursery,dynamoObjects,updateDynamos,locketObjects,updateLocket,signalObjects,updateSignal,workLightObjects,updateWorkLights,clockObjects,updateClockDecoy,stashObjects,garageCar,carReady};
 }
