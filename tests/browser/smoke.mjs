@@ -895,7 +895,7 @@ try {
   await interactWith(0,-10,'Открыть архив лечебницы');await page.locator('#toast').filter({hasText:'Архив открыт'}).waitFor();
   await checkpointAt(0,5.4);const clinicSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
   assert.equal(clinicSave.player.floor,6);assert.equal(clinicSave.clinic.solved,true);
-  assert.equal(clinicSave.clinic.notes.length,3);assert.equal(clinicSave.clinic.closed.length,1);assert.deepEqual(clinicSave.clinic.dials,[1,2,3]);
+  assert.equal(clinicSave.clinic.notes.length,3);assert.deepEqual(clinicSave.clinic.closed,['clinic-valve-1','clinic-valve-3']);assert.deepEqual(clinicSave.clinic.dials,[1,2,3]);
   await interactWith(-6,-4,'Перекрыть вентиль палаты');
   await checkpointAt(0,5.4);const ventsSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
   assert.equal(ventsSave.clinic.closed.length,3);assert.equal(ventsSave.clinic.solved,true);
