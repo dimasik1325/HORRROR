@@ -111,6 +111,22 @@ try {
   assert.equal(saved.playerNotes[0],'Синяя дверь: ванная <b>не разметка</b>');
   assert.equal(saved.playerNotes[3],'Мелодия на чердаке');
   assert.ok(saved.player.z < 6.0, `W did not move the player: ${saved.player.z}`);
+  // Restore a valid fixture with the Guardian 5.2 metres away, then verify
+  // manual saving cannot turn the threat into a fresh patrol on reload.
+  const dangerous=structuredClone(saved);
+  Object.assign(dangerous.player,{floor:0,x:0,z:6.2});
+  Object.assign(dangerous.monster,{floor:0,x:0,z:1,active:true});dangerous.awakenTimer=-1;
+  await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),dangerous);
+  await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  const beforeDangerSave=await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1'));
+  await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'Хранитель слишком близко'}).waitFor();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')),beforeDangerSave);
+  await page.evaluate(snapshot=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(snapshot)),saved);
+  await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
   // A second slot must not overwrite the legacy first slot.
   await page.locator('#pause-slot').selectOption('2');
   await page.locator('#pause-slot-summary').filter({hasText:'Слот пуст'}).waitFor();
