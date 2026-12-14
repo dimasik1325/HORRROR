@@ -45,6 +45,7 @@ try {
   await page.locator('#setting-hudTextScale').selectOption('1.5');
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-settings')).hudTextScale),1.5);
   assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('#prompt')).fontSize),'19.5px');
+  await page.locator('#setting-rainVisual').uncheck();await page.locator('#setting-rainVisual').check();
   await page.locator('#setting-guardianTracks').uncheck();await page.locator('#setting-guardianTracks').check();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-settings')).guardianTracks),true);
   await page.locator('#setting-soundCaptions').check();
@@ -530,6 +531,23 @@ try {
   await page.locator('#prompt').filter({hasText:'Выйти во двор'}).waitFor();
   await page.keyboard.press('KeyE');
   await page.locator('#pages-count').filter({hasText:'Двор и гараж'}).waitFor();
+  // Advance only the saved active-play clock, then verify weather and the
+  // graphics toggle through the normal load/settings interfaces.
+  await checkpointAt(-1,4);
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+  const rainSave=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+  rainSave.stats.seconds=Math.ceil(rainSave.stats.seconds/120)*120+80;
+  await page.evaluate(data=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(data)),rainSave);
+  await page.locator('#btn-quit').click();await page.locator('#btn-continue').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#yard-weather-status:not(.hidden)').filter({hasText:'ДОЖДЬ'}).waitFor();
+  await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+  await page.locator('#btn-pause-settings').click();await page.locator('#setting-rainVisual').uncheck();
+  await page.locator('#btn-settings-back').click();await page.locator('#btn-resume').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+  await page.locator('#yard-weather-status:not(.hidden)').filter({hasText:'ДОЖДЬ'}).waitFor();
+
   await interactWith(-9,2,'Взять: Катушка передатчика');
   await interactWith(7,-14,'Взять деталь будильника: Шестерни');
   await interactWith(-1,1,'Прочитать фрагмент сигнала: Двор');

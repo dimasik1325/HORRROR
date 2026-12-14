@@ -7,7 +7,7 @@ test('master, effects and music use independent gain stages',()=>{
  const previous=globalThis.window;globalThis.window={AudioContext:Context};
  try {
   const audio=new HorrorAudio();audio.setEffectsVolume(.25);audio.setMusicVolume(.4);
-  audio._startWind=()=>{};audio._startMusic=function(){this.musicGain=this.ctx.createGain();this.musicGain.gain.value=this.musicVolume*.07;this.musicGain.connect(this.master);};audio._scheduleCreaks=()=>{};
+  audio._startWind=()=>{};audio._startRain=()=>{};audio._startMusic=function(){this.musicGain=this.ctx.createGain();this.musicGain.gain.value=this.musicVolume*.07;this.musicGain.connect(this.master);};audio._scheduleCreaks=()=>{};
   audio.init();assert.equal(audio.effectsGain.gain.value,.25);assert.equal(audio.effectsGain.connections[0],audio.master);
   assert.equal(audio.musicGain.connections[0],audio.master);audio.setEffectsVolume(0);assert.equal(audio.effectsGain.gain.value,0);
   assert.equal(audio.musicGain.gain.value,.4*.07);audio.setVolume(.2);assert.equal(audio.master.gain.value,.2);
@@ -53,4 +53,14 @@ test('radio and stone use distance gain and remain silent outside audible range'
  audio.radioPulse(0,.5);audio.stoneImpact(0,.25);
  const gains=events.filter(e=>e[0]==='gain').map(e=>e[1]);assert.deepEqual(gains,[.02,.03]);
  assert.equal(events.filter(e=>e[0]==='start').length,2);
+});
+
+test('rain ambience uses effects bus and fades only when state changes',()=>{
+ const calls=[],bus={};const audio=new HorrorAudio();
+ const gain={gain:{value:0,cancelScheduledValues:t=>calls.push(['cancel',t]),setTargetAtTime:(...args)=>calls.push(['target',...args])},connect:t=>calls.push(['connect',t])};
+ const source={connect(){},start:()=>calls.push(['start'])},filter={frequency:{},connect(){}};
+ audio.ctx={currentTime:7,createBufferSource:()=>source,createBiquadFilter:()=>filter,createGain:()=>gain};audio.effectsGain=bus;audio._noiseBuffer=()=>({});
+ audio._startRain();assert.ok(calls.some(c=>c[0]==='connect'&&c[1]===bus));
+ audio.setRain(true);audio.setRain(true);audio.setRain(false);assert.equal(calls.filter(c=>c[0]==='target').length,2);
+ assert.deepEqual(calls.filter(c=>c[0]==='target').map(c=>c[1]),[.035,0]);
 });

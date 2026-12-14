@@ -1,3 +1,4 @@
+import { weatherAt, openYard, yardHearingRange, createYardRain } from './yard-weather.js';
 import { formatDuration as formatContractDuration } from './run-stats.js';
 import { CONTRACTS, CONTRACT_ARCHIVE_KEY, newContract, contractAction, contractResult, parseContractArchive, recordContract, clearContractArchive } from './contracts.js';
 import { CASE_FRAGMENTS, CASE_READER, CASE_NOISE, newMedicalCase, collectCaseFragment, enterCaseReader, chooseCaseFragment, caseCoughDelay } from './medical-case.js';
@@ -223,6 +224,7 @@ camera.rotation.order = 'YXZ';
 scene.add(camera);
 const world = buildWorld(scene, quality);
 const extras = buildExtraAreas(scene, world);
+const yardRain=createYardRain(extras.groups.get(4));
 const audio = new HorrorAudio();
 // Reuse one mesh rather than allocating an object for each throw.
 const stone = new THREE.Mesh(new THREE.IcosahedronGeometry(.10, 1), new THREE.MeshStandardMaterial({color:0x827d73,roughness:1}));
@@ -2065,6 +2067,7 @@ function updatePlayer(dt) {
   let drain = darknessSanityDrain({flashlightOn:player.flashlightOn,battery:player.battery,areaLit});
   const inGas=isPlayerInClinicGas();
   $('clinic-gas-status').classList.toggle('hidden',!inGas);
+  if(inGas){const text=`УТЕЧКА ГАЗА: отойди или перекрой видимый вентиль — рассудок снижается, через ${caseCoughDelay(GAS_COUGH_DELAY,medicalCase)} секунд начнётся кашель`;if($('clinic-gas-status').textContent!==text)$('clinic-gas-status').textContent=text;}
   if(inGas)drain+=GAS_DRAIN;
   const gasStep=advanceGasExposure(gasExposure,inGas,dt,caseCoughDelay(GAS_COUGH_DELAY,medicalCase));gasExposure=gasStep.elapsed;
   if(gasStep.cough){
@@ -2216,7 +2219,7 @@ function updateMonster(dt) {
     setHiding(false);showToast('Ты выглянул слишком близко — Хранитель заметил тебя!',4000);
   }
   const seesPlayer = spottedPeek || guardianSeesPlayer({hidden:player.hidden,distance:dist,sightRange:difficulty.sight,visible:sightLine,flashlightOn:player.flashlightOn,battery:player.battery,areaLit});
-  const hearsPlayer=hearsRunning({active:monster.active,sameFloor:true,hidden:player.hidden,running:player.running,moving:player.moving,distance:dist,range:clinicHearingRange(difficulty.hearing,clinic),occluded:!sightLine});
+  const hearsPlayer=hearsRunning({active:monster.active,sameFloor:true,hidden:player.hidden,running:player.running,moving:player.moving,distance:dist,range:yardHearingRange(clinicHearingRange(difficulty.hearing,clinic),{seconds:stats.seconds,playerFloor:player.floor,player:player.pos,monsterFloor:monster.floor,monster:monster.pos}),occluded:!sightLine});
   footsteps=stepFootstepMemory(footsteps,{audible:hearsPlayer && !seesPlayer && monster.graceTimer<=0,position:player.pos,floor:player.floor,dt});
   if(hideSearch){
     const searchResult=tickHideSearch(hideSearch,{hidden:player.hidden,active:monster.active,sameFloor:monster.floor===hideSearch.floor,distance:Math.hypot(monster.pos.x-hideSearch.x,monster.pos.z-hideSearch.z),visible:hasLOS(monster.pos,hideSearch),dt});
@@ -2372,6 +2375,10 @@ function loop(now = performance.now()) {
     if (settings.showFPS) $('fps-counter').textContent = 'FPS: ' + Math.round(fps) + (settings.adaptiveScale?` · ${Math.round(adaptiveScale.scale*100)}%`:'');
     fpsFrames = 0; fpsStart = now;
   }
+  const inYard=state===GameState.PLAYING&&openYard(player.floor,player.pos),rainActive=inYard&&weatherAt(stats.seconds)==='rain';
+  yardRain.update(stats.seconds,rainActive&&settings.rainVisual);audio.setRain(rainActive);
+  const weatherStatus=$('yard-weather-status');weatherStatus.classList.toggle('hidden',!inYard);
+  if(inYard){const weatherText=rainActive?'ДОЖДЬ: бег слышен на 20% ближе, если Хранитель тоже под открытым небом. Другие шумы без изменений.':'ДВОР: дождя нет; слышимость обычная.';if(weatherStatus.textContent!==weatherText)weatherStatus.textContent=weatherText;}
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
 

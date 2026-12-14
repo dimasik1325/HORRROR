@@ -15,6 +15,7 @@ export class HorrorAudio {
     this.heartbeatIntensity = 0;
     this.creakTimer = null;
     this.windGain = null;
+    this.rainGain = null;this.rainActive=false;
     this.noiseCache = new Map();
   }
 
@@ -30,6 +31,7 @@ export class HorrorAudio {
     this.effectsGain.gain.value = this.effectsVolume;
     this.effectsGain.connect(this.master);
     this._startWind();
+    this._startRain();
     this._startMusic();
     this._scheduleCreaks();
   }
@@ -101,6 +103,18 @@ export class HorrorAudio {
     this.windGain.connect(this.effectsGain);
     src.start();
     lfo.start();
+  }
+
+  _startRain() {
+    const source=this.ctx.createBufferSource(),filter=this.ctx.createBiquadFilter();
+    source.buffer=this._noiseBuffer(4);source.loop=true;filter.type='highpass';filter.frequency.value=1000;
+    this.rainGain=this.ctx.createGain();this.rainGain.gain.value=0;
+    source.connect(filter);filter.connect(this.rainGain);this.rainGain.connect(this.effectsGain);source.start();
+  }
+  setRain(active) {
+    if(!this.rainGain||this.rainActive===Boolean(active))return;
+    this.rainActive=Boolean(active);const now=this.ctx.currentTime;
+    this.rainGain.gain.cancelScheduledValues(now);this.rainGain.gain.setTargetAtTime(this.rainActive?.035:0,now,.25);
   }
 
   _scheduleCreaks() {

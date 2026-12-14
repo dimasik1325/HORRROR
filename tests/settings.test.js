@@ -36,3 +36,8 @@ test('guardian traces can be disabled and legacy settings default safely',()=>{
  assert.equal(normalizeSettings({}).guardianTracks,true);assert.equal(normalizeSettings({guardianTracks:false}).guardianTracks,false);
  assert.equal(normalizeSettings({guardianTracks:'false'}).guardianTracks,true);
 });
+
+test('rain particles can be disabled without changing weather rules',()=>{
+ assert.equal(normalizeSettings({}).rainVisual,true);assert.equal(normalizeSettings({rainVisual:false}).rainVisual,false);
+ assert.equal(normalizeSettings({rainVisual:'no'}).rainVisual,true);
+});
