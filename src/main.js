@@ -1,3 +1,5 @@
+import { formatDuration as formatContractDuration } from './run-stats.js';
+import { CONTRACTS, CONTRACT_ARCHIVE_KEY, newContract, contractAction, contractResult, parseContractArchive, recordContract, clearContractArchive } from './contracts.js';
 import { CASE_FRAGMENTS, CASE_READER, CASE_NOISE, newMedicalCase, collectCaseFragment, enterCaseReader, chooseCaseFragment, caseCoughDelay } from './medical-case.js';
 import { ECHO_BUTTONS, ECHO_PATTERNS, ECHO_NOISE, newEcho, useEchoPanel, tickEcho, pressEcho, echoHideCooldown } from './echo-memory.js';
 import { beginHideSearch, tickHideSearch } from './hide-search.js';
@@ -105,6 +107,7 @@ let workshop = newWorkshopState();
 let attic = newAtticState();
 let pump = newPumpState();
 let stats = newRunStats(), chronicle = newChronicle();
+let contract=newContract();
 function milestone(id){chronicle=recordMilestone(chronicle,id,stats.seconds,player.floor);}
 function visitArea(floor){if(!stats.visited.includes(floor))milestone(`floor${floor}`);visitFloor(stats,floor);}
 let mapPins = newMapPins();
@@ -521,7 +524,7 @@ function throwDistraction() {
   if (Math.hypot(target.x-player.pos.x,target.z-player.pos.z) < .5) {
     showToast('Слишком близко к препятствию — некуда бросить.'); return;
   }
-  distractions--; stats.throws++; distractionCooldown = DISTRACTION_COOLDOWN;
+  distractions--; stats.throws++; contract=contractAction(contract,'stone');updateContractStatus(); distractionCooldown = DISTRACTION_COOLDOWN;
   const floor=player.floor;
   const start={x:player.pos.x, y:floor*3.4+(player.crouch?1.0:1.35), z:player.pos.z};
   const end={x:target.x,y:floor*3.4+.1,z:target.z};
@@ -555,7 +558,7 @@ function setHiding(hidden, exhausted = false) {
     $('hide-search-status').classList.toggle('hidden',!hideSearch);
     $('hide-search-status').textContent=hideSearch?'Хранитель видел, куда ты спрятался. Можно выйти заранее.':'';
     sprintLatched=false; $('sprint-status').classList.add('hidden');
-    stats.hides++; player.hidden = true; player.previousFlashlight = player.flashlightOn; player.flashlightOn = false;
+    stats.hides++; contract=contractAction(contract,'hide');updateContractStatus(); player.hidden = true; player.previousFlashlight = player.flashlightOn; player.flashlightOn = false;
     player.moving = false; player.running = false;
     Object.keys(keys).forEach(k => { keys[k] = false; });
     showToast(hideSearch?'Он видел, как ты спрятался! У тебя есть время выйти.':'Ты в укрытии. Следи за дыханием; E — выйти.', 4500);
@@ -1002,6 +1005,31 @@ function scare(type) {
   setTimeout(() => el.classList.add('hidden'), settings.scareLevel === 'high' ? 1300 : (type === 'face' ? 900 : 600));
 }
 
+function updateContractStatus(){
+ const el=$('contract-status'),spec=CONTRACTS[contract.id];
+ el.classList.toggle('hidden',contract.id==='none');
+ el.textContent=contract.id==='none'?'':`ИСПЫТАНИЕ: ${spec.title} · ${contract.violations?'нарушено':'активно'}`;
+}
+function renderContracts(){
+ let entries=[];try{entries=parseContractArchive(localStorage.getItem(CONTRACT_ARCHIVE_KEY));}catch{/* optional local storage */}
+ const endings={front:'парадная дверь',garage:'гараж',secret:'старый ход',rescue:'аварийный выход'},difficulties={easy:'лёгкая',normal:'обычная',hard:'сложная'};
+ $('contract-description').textContent=CONTRACTS[$('contract-choice').value]?.description||CONTRACTS.none.description;
+ $('contract-records').textContent=entries.length?entries.map(e=>`${CONTRACTS[e.id].title}: ${formatContractDuration(e.seconds)} · ${endings[e.ending]} · ${difficulties[e.difficulty]}`).join(' | '):'Завершённых испытаний пока нет.';
+}
+$('contract-choice').addEventListener('change',renderContracts);
+let contractClearExpected=null,contractClearArmed=false;
+function cancelContractClear(){contractClearExpected=null;contractClearArmed=false;$('contract-clear-confirm').classList.add('hidden');$('contract-clear-cancel').classList.add('hidden');}
+$('contract-clear').addEventListener('click',()=>{
+ try{contractClearExpected=localStorage.getItem(CONTRACT_ARCHIVE_KEY);contractClearArmed=true;$('contract-clear-confirm').classList.remove('hidden');$('contract-clear-cancel').classList.remove('hidden');$('contract-clear-status').textContent='Удалить только локальные результаты испытаний? Сохранения и архив концовок не изменятся.';}
+ catch{$('contract-clear-status').textContent='Хранилище недоступно.';}
+});
+$('contract-clear-cancel').addEventListener('click',()=>{cancelContractClear();$('contract-clear-status').textContent='Очистка отменена.';});
+$('contract-clear-confirm').addEventListener('click',()=>{
+ if(!contractClearArmed)return;
+ const result=clearContractArchive(localStorage,contractClearExpected);cancelContractClear();renderContracts();
+ $('contract-clear-status').textContent={cleared:'Результаты испытаний очищены; игровые сохранения не затронуты.',changed:'Данные изменились в другой вкладке. Проверь результаты и подтверди заново.',unavailable:'Хранилище недоступно.'}[result];
+});
+
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 function showOnly(id) {
@@ -1016,6 +1044,7 @@ function cancelActiveBenchmark(reason){
 }
 function startGame() {
   cancelActiveBenchmark('Измерение отменено: начато другое прохождение.');
+  cancelContractClear();contract=newContract($('contract-choice').value);updateContractStatus();
   guardianTracks.clear();renderGuardianTracks();hideSearch=null;$('hide-search-status').classList.add('hidden');
   endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.rescueDoor.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
@@ -1122,6 +1151,12 @@ function winGame(ending='front') {
   $('win-archive-status').textContent=archiveResult.persisted?'Концовка добавлена в архив на этом устройстве.':'Архив недоступен: концовка сохранена только до закрытия игры.';
   document.exitPointerLock?.();audio.stopHeartbeat();
   $('win-stats').textContent=formatRunStats(stats);
+  const contractOutcome=contractResult(contract);
+  if(contractOutcome==='success'){
+    const result=recordContract(localStorage,contract,stats.seconds,ending,settings.difficulty);
+    $('win-contract').textContent=`Испытание «${CONTRACTS[contract.id].title}» выполнено. `+(result.persisted?'Результат записан на этом устройстве.':'Локальное хранилище недоступно.');
+  }else $('win-contract').textContent=contractOutcome==='failed'?`Испытание «${CONTRACTS[contract.id].title}» не выполнено; нарушений: ${contract.violations}.`:'';
+  renderContracts();
   $('win-text').textContent=ending==='rescue' ? 'Ты открыл аварийную дверь. За ней услышали сигнал и ждали помощи, но в приёмнике ещё звучит голос сестры: «Это не я ответила тебе».' : ending==='garage' ? 'Двигатель ожил. Ты выехал через гараж и оставил дом позади. На пассажирском сиденье лежит кассета сестры — ты не помнишь, чтобы клал её туда.' : ending==='secret' ? 'Ты пролез через старый ход и выбрался за оградой. В мокрой земле видны следы сестры — они уходят к лесу, но рядом с ними тянется ещё одна цепочка следов.' : 'Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…';
   hide('hud');world.monster.visible=false;viewTorch.visible=false;flashlight.intensity=0;
   if(!settings.endingScenes || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){finishEnding();return;}
@@ -1231,7 +1266,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, backDoorOpen, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, backDoorOpen, contract, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -1311,7 +1346,7 @@ function continueCheckpoint(saved) {
   wires=saved.wires ?? newWires();extras.updateWires(wires);$('alarm-status').classList.add('hidden');
   traps=saved.traps ?? newTrapState(); extras.updateTraps(traps);
   mapPins=normalizeMapPins(saved.mapPins);
-  stats=saved.stats ?? newRunStats(); chronicle=saved.chronicle ?? newChronicle(); visitFloor(stats,p.floor);
+  stats=saved.stats ?? newRunStats(); chronicle=saved.chronicle ?? newChronicle(); contract=saved.contract ?? newContract();updateContractStatus(); visitFloor(stats,p.floor);
   pump=saved.pump ?? newPumpState(); extras.updatePump(pump);
   attic=saved.attic ?? newAtticState(); extras.updateAttic(attic); player.breath=atticBreathDuration(attic);
   seenMemories=new Set(saved.seenMemories ?? []); extras.markMemories(seenMemories);
@@ -1371,6 +1406,7 @@ $('btn-save').addEventListener('click', saveCheckpoint);
 $('btn-continue').addEventListener('click', ()=>continueCheckpoint(getCheckpoint()));
 $('btn-autosave').addEventListener('click',()=>continueCheckpoint(getAutosave()));
 refreshContinueButton();
+renderContracts();
 $('btn-play').addEventListener('click', startGame);
 $('btn-help').addEventListener('click', () => { showOnly('help'); });
 let archiveClearExpected=null,archiveClearArmed=false;
@@ -1563,7 +1599,7 @@ function consumeBattery() {
   if (player.hidden) { showToast('Сначала выйди из укрытия.'); return; }
   const result=useBattery(batteries,player.battery);
   if (!result.used) { showToast(batteries ? 'Фонарь почти полностью заряжен.' : 'Нет запасных батареек.'); return; }
-  batteries=result.count; player.battery=result.charge;const before=recharger.empty;recharger=retainEmptyCell(recharger);audio.pickup();refreshInventory();queueAutosave();
+  batteries=result.count; player.battery=result.charge;contract=contractAction(contract,'cell');updateContractStatus();const before=recharger.empty;recharger=retainEmptyCell(recharger);audio.pickup();refreshInventory();queueAutosave();
   showToast(before<recharger.empty?'Батарейка использована: заряд +50%. Пустой элемент сохранён для станции в подвале.':'Батарейка использована: заряд +50%. Места для пустого элемента нет.');
 }
 function openInventory() {

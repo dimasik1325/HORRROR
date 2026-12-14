@@ -19,6 +19,7 @@ try {
  await page.locator('#btn-settings').click();await page.locator('#setting-quality').selectOption('low');
  await page.locator('#setting-renderScale').fill('0.5');await page.locator('#setting-difficulty').selectOption('easy');
  await page.locator('#setting-scareLevel').selectOption('off');await page.locator('#btn-settings-back').click();
+ await page.locator('#contracts-panel summary').click();await page.locator('#contract-choice').selectOption('noStones');
  await page.locator('#btn-play').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
  async function walkTo(label){
   console.log('Walking to:',label);
@@ -75,6 +76,9 @@ try {
  await page.locator('#ending-scene:not(.hidden)').waitFor();
  await page.locator('#btn-skip-ending').click();
  await page.locator('#win:not(.hidden)').waitFor();
+ await page.locator('#win-contract').filter({hasText:'выполнено'}).waitFor();
+ const contracts=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-contracts-v1')));
+ assert.equal(contracts.entries[0].id,'noStones');assert.equal(contracts.entries[0].ending,'front');
  // Supply optional-route prerequisites in a valid checkpoint, then walk the
  // entire new tunnel with the same keyboard controls; no teleport inside it.
  await page.locator('#btn-win-menu').click();

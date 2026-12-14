@@ -56,6 +56,7 @@ try {
   assert.equal(await page.locator('#control-interact').inputValue(),'KeyQ');
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horrror-controls')).interact),'KeyQ');
   await page.locator('#btn-settings-back').click();
+  await page.locator('#contracts-panel summary').click();await page.locator('#contract-choice').selectOption('noStones');
   await page.locator('#btn-play').click();
   await page.locator('#hud:not(.hidden)').waitFor();
   assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('#prompt')).fontSize),'19.5px');
@@ -74,6 +75,7 @@ try {
   await page.keyboard.press('Shift');await page.locator('#sprint-status:not(.hidden)').waitFor();
   await page.keyboard.press('Shift');await page.locator('#sprint-status').waitFor({state:'hidden'});
   await page.keyboard.press('KeyR');
+  await page.locator('#contract-status').filter({hasText:'нарушено'}).waitFor();
   await page.locator('#distraction-count').filter({hasText:'2'}).waitFor();
   await page.getByText('Камень упал. Монстр может проверить звук.').waitFor({timeout:20000});
   await page.locator('#environment-caption:not(.hidden)').filter({hasText:'Падение камня'}).waitFor();
@@ -261,6 +263,7 @@ try {
     try { await page.getByText('Игра сохранена на этом устройстве.').waitFor(); }
     catch(error){ console.error('Checkpoint save failed:',await page.locator('#save-status').textContent(),'target:',x,z,'browser errors:',errors);throw error; }
     const snapshot=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+    assert.equal(snapshot.contract.id,'noStones');assert.ok(snapshot.contract.violations>=1);
     snapshot.player.x=x; snapshot.player.z=z; Object.assign(snapshot.player,overrides);
     await page.evaluate(data=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(data)),snapshot);
     await page.locator('#btn-quit').click();

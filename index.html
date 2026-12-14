@@ -250,6 +250,7 @@
       <div id="sprint-status" class="hidden" role="status" style="color:#e0c69e;font-size:11px">БЕГ ВКЛЮЧЁН · SHIFT — ВЫКЛЮЧИТЬ</div>
       <div id="clinic-gas-status" class="hidden" role="status" style="color:#c4dca8;font-size:12px">УТЕЧКА ГАЗА: отойди или перекрой видимый вентиль — рассудок снижается, через 4 секунды начнётся кашель</div>
       <div id="clinic-cough-status" class="hidden" role="status" style="color:#c4dca8;font-size:12px">Кашель слышен Хранителю</div>
+      <div id="contract-status" class="hidden" role="status" style="color:#e8d9ac;font-size:12px"></div>
       <div id="medical-case-noise" class="hidden" role="status" style="color:#e9b99c;font-size:12px">Аппарат истории пациентки шумит</div>
       <div id="echo-status" class="hidden" role="status" style="color:#d7cbae;font-size:12px"></div>
       <div id="rescue-status" class="hidden" role="status" style="color:#c5daba;font-size:11px"></div>
@@ -285,6 +286,10 @@
       <p class="story">Сестра исчезла. В доме остались её записи, запертые двери и кто-то, кто слышит каждый шаг. Найди путь к выходу, прежде чем дом найдёт тебя.</p>
       <div class="slot-picker"><label for="menu-slot">Сохранение</label><select id="menu-slot"><option value="1">Слот 1</option><option value="2">Слот 2</option><option value="3">Слот 3</option></select><span id="slot-summary" class="slot-summary" role="status"></span></div>
       <details id="checkpoint-overview"><summary>Сравнить сохранения выбранного слота</summary><p>Только просмотр: ручное, автоматическое и предыдущая версия могут отличаться.</p><dl><dt>Ручное</dt><dd id="overview-manual"></dd><dt>Автоматическое</dt><dd id="overview-auto"></dd><dt>Предыдущая версия</dt><dd id="overview-backup"></dd></dl></details>
+      <details id="contracts-panel"><summary>Необязательное испытание нового прохождения</summary>
+        <label for="contract-choice">Правило</label> <select id="contract-choice"><option value="none">Без испытания</option><option value="noHiding">Без укрытий</option><option value="noStones">Без камней</option><option value="noCells">Последний заряд</option></select>
+        <p id="contract-description"></p><p>Выбор действует только для новой игры. При загрузке сохраняется выбранное ранее испытание. Нарушение не прерывает историю. Рекорды локальны и не сравниваются между устройствами.</p><p id="contract-records" role="status"></p><button class="btn small" id="contract-clear">Очистить результаты</button><button class="btn small hidden" id="contract-clear-confirm">Подтвердить</button><button class="btn small hidden" id="contract-clear-cancel">Отмена</button><p id="contract-clear-status" role="status"></p>
+      </details>
       <div class="menu-actions">
         <button class="btn" id="btn-play">Начать историю</button>
         <button class="btn hidden" id="btn-autosave">Продолжить автосохранение</button>
@@ -471,7 +476,7 @@
   <!-- Win -->
   <div id="win" class="overlay hidden">
     <h1>ТЫ ВЫБРАЛСЯ</h1>
-    <p id="win-text">Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…</p><p id="win-stats"></p><p id="win-archive-status" role="status"></p>
+    <p id="win-text">Рассвет. Дом остался позади. Но в кармане — последняя страница, которой там быть не должно…</p><p id="win-stats"></p><p id="win-contract" role="status"></p><p id="win-archive-status" role="status"></p>
     <div>
       <button class="btn" id="btn-again">Играть снова</button>
       <button class="btn" id="btn-win-menu">В меню</button>

@@ -289,3 +289,10 @@ test('medical case saves reject forged sequences and require the old tunnel when
  d.medicalCase.sequence=[CASE_ANSWER[1]];assert.equal(parse(d),null);
  d.medicalCase.sequence=[...CASE_ANSWER];d.medicalCase.solved=true;assert.deepEqual(parse(d),d);
 });
+
+test('contract checkpoints validate actual actions and migrate old games without a contract',async()=>{
+ const d=sample();assert.ok(parse(d));d.stats={seconds:20,distance:1,visited:[0],hides:1,throws:2,encounters:0};
+ d.contract={id:'noHiding',violations:1};assert.deepEqual(parse(d),d);d.contract.violations=0;assert.equal(parse(d),null);
+ d.contract={id:'noStones',violations:2};assert.deepEqual(parse(d),d);d.contract.violations=0;assert.equal(parse(d),null);
+ d.contract={id:'noCells',violations:1};assert.deepEqual(parse(d),d);d.contract.id='forged';assert.equal(parse(d),null);
+});
