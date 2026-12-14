@@ -402,7 +402,7 @@ function triggerDefensiveFlash(){
   audio.snare(); showToast('Вспышка задержала Хранителя на 4 секунды. Устройство израсходовано.',5000);
 }
 function triggerDetector(){
-  const result=activateDetector(detector,{battery:player.battery,hidden:player.hidden});detector=result.state;player.battery=result.battery;
+  const result=activateDetector(detector,{battery:player.battery,hidden:player.hidden,studied:guardianStudy.length===3});detector=result.state;player.battery=result.battery;
   if(result.event==='started'){audio.pickup();showToast('Детектор включён на 6 секунд. Он не показывает точное положение.',4000);}
   else showToast({missing:'Детектор не собран. Ищи детали на чердаке и во дворе.',hidden:'В укрытии нельзя включить детектор.',cooldown:`Детектор восстанавливается: ${Math.ceil(detector.cooldown)} с.`,battery:`Для детектора нужно ${DETECTOR_COST}% заряда фонаря.`}[result.event],4000);
 }
@@ -1165,6 +1165,7 @@ function pauseGame() {
 }
 
 function resumeGame() {
+  studyPartial=null;$('guardian-study-status').classList.add('hidden');
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
   Object.keys(keys).forEach(k => { keys[k] = false; });
   state = GameState.PLAYING;
@@ -1762,11 +1763,11 @@ function openJournal() {
   if (!pagesTaken) list.textContent = 'Пока не найдено ни одной страницы.';
   $('run-stats').textContent=formatRunStats(stats);renderChronicle();renderQuestBoard();
   $('nursery-journal').textContent=nursery.opened?'Сундук детской открыт. Можно нести четыре батарейки.':`Детская игра: найдено записок ${nursery.notes.length}/3. `+NURSERY_NOTES.map(n=>nursery.notes.includes(n.id)?`Записка ${n.order}: ${n.text}`:`Записка ${n.order} ещё не найдена (${n.area}).`).join(' ');
-  $('detector-journal').textContent=detector.built?`Детектор собран. ${keyLabel(bindings.detector)} — сигнал на 6 секунд за ${DETECTOR_COST}% заряда, затем восстановление 20 секунд.`:`Детектор: деталей ${detector.parts.length}/2. Осталось найти: ${DETECTOR_PARTS.filter(p=>!detector.parts.includes(p.id)).map(p=>p.name).join(', ')}. Собери его в открытом тайнике мастерской.`;
+  $('detector-journal').textContent=detector.built?`Детектор собран. ${keyLabel(bindings.detector)} — сигнал на 6 секунд за ${DETECTOR_COST}% заряда, затем восстановление ${guardianStudy.length===3?15:20} секунд.`:`Детектор: деталей ${detector.parts.length}/2. Осталось найти: ${DETECTOR_PARTS.filter(p=>!detector.parts.includes(p.id)).map(p=>p.name).join(', ')}. Собери его в открытом тайнике мастерской.`;
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
   const missingQuarantine=quarantineMissing({powerOn,clinic,medicalCase,serviceLift});
   $('quarantine-journal').textContent=missingQuarantine?`Пульт карантина в лечебнице: сначала нужны ${ {power:'питание',archive:'архив лечебницы',history:'история пациентки',gas:'перекрытые утечки',lift:'обе стороны подъёмника'}[missingQuarantine]}.`:'Пульт карантина готов. Это отдельная необязательная концовка; первое нажатие показывает предупреждение, второе подтверждает выбор.';
-  $('guardian-study-journal').textContent=`Полевые заметки: ${guardianStudy.length}/3. Наблюдай Хранителя в луче фонаря около полутора игровых секунд в доме, хозяйственных постройках и дальних помещениях; это опасно и не показывает его сквозь стены. `+Object.entries(STUDY_REGIONS).map(([id,item])=>guardianStudy.includes(id)?`${item.title}: ${item.text}`:`${item.title}: наблюдение ещё не сделано.`).join(' ');
+  $('guardian-study-journal').textContent=`Полевые заметки: ${guardianStudy.length}/3. Наблюдай Хранителя в луче фонаря около полутора игровых секунд в доме, хозяйственных постройках и дальних помещениях; это опасно и не показывает его сквозь стены. `+Object.entries(STUDY_REGIONS).map(([id,item])=>guardianStudy.includes(id)?`${item.title}: ${item.text}`:`${item.title}: наблюдение ещё не сделано.`).join(' ')+(guardianStudy.length===3?' Полный набор уменьшает восстановление детектора с 20 до 15 игровых секунд.':' После всех трёх наблюдений восстановление детектора сократится с 20 до 15 игровых секунд.');
   $('listen-journal').textContent=`У закрытой двери удерживай ${keyLabel(bindings.listen)} три игровые секунды, стоя неподвижно. Можно услышать только движущегося Хранителя по другую сторону двери поблизости и без других стен на пути. Тишина не означает, что там безопасно. После завершения нужен отдых 20 секунд; действие и отдых учитываются при сохранении.`;
   $('flood-journal').textContent=pump.drained?'Подвал осушен: вода больше не замедляет движение и не создаёт плеска.':'В затопленной части подвала ходьба и бег создают плеск, который может привлечь Хранителя. Приседание делает проход тихим; насос устраняет воду.';
   $('circuits-journal').textContent=`Повреждённые кабели: отключено ${circuits.disabled.length}/${CIRCUITS.length}. Зелёный сигнал — безопасно, жёлтый — скоро разряд, красный — опасно. Отключай в зелёной фазе; контакт во время красной фазы расходует выносливость и создаёт шум. Нужны питание и доступ к старому ходу.`;
@@ -2464,7 +2465,7 @@ function updateGuardianStudy(dt){
   const result=advanceGuardianStudy(guardianStudy,studyPartial,{floor:player.floor,observed,dt});guardianStudy=result.study;studyPartial=result.partial;
   const el=$('guardian-study-status');el.classList.toggle('hidden',!studyPartial);
   if(studyPartial){const label=`НАБЛЮДЕНИЕ: ${STUDY_REGIONS[studyPartial.region].title} · ${Math.ceil(STUDY_SECONDS-studyPartial.elapsed)} с`;if(el.textContent!==label)el.textContent=label;}
-  if(result.event){showToast(`Записано наблюдение: ${STUDY_REGIONS[result.event].title} (${guardianStudy.length}/3). Открой дневник.`,5000);if(guardianStudy.length===3)milestone('guardianStudy');queueAutosave();}
+  if(result.event){showToast(`Записано наблюдение: ${STUDY_REGIONS[result.event].title} (${guardianStudy.length}/3). Открой дневник.`,5000);if(guardianStudy.length===3){milestone('guardianStudy');showToast('Все наблюдения собраны: восстановление детектора сокращено с 20 до 15 секунд.',6500);}queueAutosave();}
 }
 
 // ---------- мерцание ламп ----------

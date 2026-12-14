@@ -18,3 +18,11 @@ test('detector consumes charge once, cools in game time and does not claim absen
  assert.match(detectorReading({active:true,sameFloor:true,distance:7}),/5–10/);
  assert.match(detectorReading({active:true,sameFloor:false,distance:2}),/не гарантия/);
 });
+
+
+test('completed field study shortens only subsequent detector cooldowns',()=>{
+ let s=newDetector();for(const p of DETECTOR_PARTS)s=collectDetectorPart(s,p.id);s=assembleDetector(s,true).state;
+ const base=activateDetector(s,{battery:100,hidden:false}),trained=activateDetector(s,{battery:100,hidden:false,studied:true});
+ assert.equal(base.state.cooldown,20);assert.equal(trained.state.cooldown,15);assert.equal(trained.state.remaining,6);assert.equal(trained.battery,92);assert.ok(validDetector(trained.state));
+ assert.equal(activateDetector(trained.state,{battery:92,hidden:false,studied:true}).event,'cooldown');
+});
