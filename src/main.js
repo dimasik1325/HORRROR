@@ -1,3 +1,4 @@
+import { buildQuestBoard } from './quest-board.js';
 import { CIRCUITS, CIRCUIT_NOISE, CIRCUIT_STAMINA, newCircuits, circuitPhase, circuitContact, disableCircuit, stepCircuits } from './live-circuits.js';
 import { LIFT_ENDPOINTS, LIFT_NOISE, newServiceLift, liftReady, useServiceLift, liftTransitions } from './service-lift.js';
 import { weatherAt, openYard, yardHearingRange, createYardRain } from './yard-weather.js';
@@ -1724,7 +1725,7 @@ function openJournal() {
     const entry = document.createElement('p'); entry.textContent = story[i]; list.appendChild(entry);
   });
   if (!pagesTaken) list.textContent = 'Пока не найдено ни одной страницы.';
-  $('run-stats').textContent=formatRunStats(stats);renderChronicle();
+  $('run-stats').textContent=formatRunStats(stats);renderChronicle();renderQuestBoard();
   $('nursery-journal').textContent=nursery.opened?'Сундук детской открыт. Можно нести четыре батарейки.':`Детская игра: найдено записок ${nursery.notes.length}/3. `+NURSERY_NOTES.map(n=>nursery.notes.includes(n.id)?`Записка ${n.order}: ${n.text}`:`Записка ${n.order} ещё не найдена (${n.area}).`).join(' ');
   $('detector-journal').textContent=detector.built?`Детектор собран. ${keyLabel(bindings.detector)} — сигнал на 6 секунд за ${DETECTOR_COST}% заряда, затем восстановление 20 секунд.`:`Детектор: деталей ${detector.parts.length}/2. Осталось найти: ${DETECTOR_PARTS.filter(p=>!detector.parts.includes(p.id)).map(p=>p.name).join(', ')}. Собери его в открытом тайнике мастерской.`;
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
@@ -1802,9 +1803,25 @@ function mainObjectiveMarker() {
   if (player.floor >= 2) { const exit=PORTALS.find(p=>p.from===player.floor); marker=[exit.x,exit.z]; }
   return marker;
 }
+function questContext(){return {floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits};}
+function renderQuestBoard(){
+ const context=questContext(),selected=$('map-goal').value;
+ const cards=buildQuestBoard({selected,resolve:id=>id==='main'?{label:$('objective-text').textContent}:routeForOptional(id,context),query:$('quest-search').value,group:$('quest-group').value,state:$('quest-state').value});
+ const list=$('quest-board-list');list.replaceChildren();$('quest-board-count').textContent=`Показано заданий: ${cards.length}`;
+ for(const card of cards){
+   const article=document.createElement('article');article.dataset.questId=card.id;
+   const title=document.createElement('strong'),text=document.createElement('p'),button=document.createElement('button');
+   title.textContent=card.title+(card.active?' · отслеживается':'')+(card.done?' · завершено':'');text.textContent=card.next;
+   button.className='btn small';button.type='button';button.textContent='Показать на карте';button.disabled=!card.available||card.done;
+   button.addEventListener('click',()=>{$('map-goal').value=card.id;updateTrackedGoal();stopRecording();hide('journal');openMap();});
+   article.append(title,text,button);list.append(article);
+ }
+ if(!cards.length)list.textContent='Нет заданий по этому фильтру.';
+}
+for(const id of ['quest-search','quest-group','quest-state'])$(id).addEventListener(id==='quest-search'?'input':'change',renderQuestBoard);
 function updateTrackedGoal() {
   const selected=$('map-goal').value;
-  const optional=routeForOptional(selected,{floor:player.floor,powerOn,mainMarker:mainObjectiveMarker(),garage,workshop,attic,pump,secret,flashDevice,nursery,inventory,detector,locket,signalPuzzle,clockDecoy,clinic,rescue,echo,medicalCase,serviceLift,circuits});
+  const optional=routeForOptional(selected,questContext());
   const label=trackedGoalLabel(selected,optional,mapPins[player.floor]);
   const element=$('side-objective'); element.classList.toggle('hidden',!label);
   if(label) element.textContent=`ВЫБРАННЫЙ МАРШРУТ: ${label}`;
@@ -1835,7 +1852,7 @@ function renderMap() {
   }
   g.font = '15px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#dfd2bb';
   const labels = player.floor ? [['Спальня',-7,3],['Гостиная',7,3],['Комната',-7,-4],['Комната',7,-4],['Архив',-7,-11],['Кабинет',7,-11]] : [['Библиотека',-7,-9.3],['Архив',0,-9.3],['Детская',7,-9.3],['Спальня',-7,-2.2],['Ванная',0,-2.2],['Кухня',7,-2.2],['Гостиная',-8,1],['Прихожая',0,2],['Кабинет',8,1]];
-  if (player.floor >= 2) labels.splice(0,labels.length,...(player.floor===2 ? [['Подвал',-6,-8],['Мастерская',6,-8]] : player.floor===3 ? [['Чердак',0,-8]] : player.floor===4 ? [['Двор',-5,0],['Гараж',6,-11]] : [['Старый ход',0,3],['Решётка',0,-12]]));
+  if (player.floor >= 2) labels.splice(0,labels.length,...(player.floor===2 ? [['Подвал',-6,-8],['Мастерская',6,-8]] : player.floor===3 ? [['Чердак',0,-8]] : player.floor===4 ? [['Двор',-5,0],['Гараж',6,-11]] : player.floor===6 ? [['Приёмная',0,3],['Палата',0,-4],['Кабинет',0,-11]] : [['Старый ход',0,3],['Решётка',0,-12]]));
   for (const [label, px, pz] of labels) g.fillText(label, x(px), z(pz));
   let marker=mainObjectiveMarker();
   const selected=$('map-goal').value;

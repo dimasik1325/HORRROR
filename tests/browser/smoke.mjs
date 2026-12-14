@@ -276,6 +276,16 @@ try {
     await page.locator('#prompt').filter({hasText:label}).waitFor({timeout:15000});
     await page.keyboard.press('KeyE');
   }
+  // Journal quest board filters actual progress and transfers a selection to
+  // the existing map without completing or mutating the quest itself.
+  await page.keyboard.press('KeyJ');await page.locator('#journal:not(.hidden)').waitFor();
+  await page.locator('#quest-board summary').click();await page.locator('#quest-group').selectOption('environment');
+  await page.locator('#quest-search').fill('подъёмник');
+  await page.locator('#quest-board-list article[data-quest-id="serviceLift"]').waitFor();
+  await page.locator('#quest-board-list article[data-quest-id="serviceLift"] button').click();
+  await page.locator('#map-screen:not(.hidden)').waitFor();assert.equal(await page.locator('#map-goal').inputValue(),'serviceLift');
+  await page.locator('#map-goal').selectOption('main');await page.locator('#btn-map-back').click();
+  await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
   // Map can track optional quests without altering the main quest.
   await page.keyboard.press('KeyM');
   await page.locator('#map-screen:not(.hidden)').waitFor();
