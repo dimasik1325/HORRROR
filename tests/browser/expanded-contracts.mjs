@@ -34,7 +34,7 @@ try {
  await resumeAt(s);await page.locator('#prompt').filter({hasText:'фото'}).waitFor();await page.keyboard.press('KeyE');await page.locator('#contract-status').filter({hasText:'нарушено'}).waitFor();s=await save();assert.equal(s.contract.violations,1);
  // A legal checkpoint resets the attempt to test an interrupted ampoule and a
  // completed use independently; the latter counts, the former does not.
- s.contract.violations=0;s.player.sanity=40;s.medicalKit={collected:['aid-calm-basement'],calm:1,stamina:0,nextUse:0};
+ s.contract.violations=0;s.player.sanity=40;s.medicalKit={collected:['aid-calm-cellar'],calm:1,stamina:0,nextUse:0};
  await resumeAt(s);await page.keyboard.press('Digit1');await page.locator('#aid-status').filter({hasText:'используй неподвижно'}).waitFor();await page.keyboard.down('KeyW');await page.locator('#toast').filter({hasText:'прервано'}).waitFor();await page.keyboard.up('KeyW');s=await save();assert.equal(s.contract.violations,0);
  await resumeAt(s);await page.keyboard.press('Digit1');await page.locator('#contract-status').filter({hasText:'нарушено'}).waitFor({timeout:90000});
  await page.locator('#aid-status').filter({hasText:'упаковка шумит'}).waitFor({state:'hidden',timeout:90000});s=await save();assert.equal(s.contract.violations,1);assert.equal(s.medicalKit.calm,0);
