@@ -34,6 +34,25 @@ try{
  await page.locator('#btn-continue').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
  await page.locator('#toast').filter({hasText:'Записано наблюдение: Дом'}).waitFor({timeout:60000});
  await page.keyboard.press('KeyJ');await page.locator('#guardian-study-journal').filter({hasText:'Полевые заметки: 1/3'}).waitFor();
+ // Listen at a real closed door, including interruption, save protection,
+ // completion and cooldown persistence without waiting for the full smoke run.
+ const listeningFixture=structuredClone(checkpoint);
+ Object.assign(listeningFixture.player,{floor:0,x:0,z:-2,yaw:0,pitch:0});
+ listeningFixture.monster.active=false;listeningFixture.awakenTimer=90;
+ await page.evaluate(s=>localStorage.setItem('horrror-checkpoint-v1',JSON.stringify(s)),listeningFixture);
+ await page.reload({waitUntil:'domcontentloaded'});await page.locator('#menu:not(.hidden)').waitFor({timeout:45000});
+ await page.locator('#btn-continue').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+ await page.locator('#prompt').filter({hasText:'Открыть / закрыть дверь'}).waitFor();
+ await page.keyboard.down('KeyL');await page.locator('#listen-status:not(.hidden)').filter({hasText:'держи'}).waitFor();
+ await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+ await page.locator('#btn-save').click();await page.locator('#save-status').filter({hasText:'прерви прислушивание'}).waitFor();
+ await page.keyboard.up('KeyL');await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
+ await page.locator('#listen-status').waitFor({state:'hidden'});
+ await page.keyboard.down('KeyL');await page.locator('#listen-status').filter({hasText:'отдых'}).waitFor({timeout:60000});await page.keyboard.up('KeyL');
+ await page.evaluate(()=>document.exitPointerLock());await page.locator('#pause:not(.hidden)').waitFor();
+ await page.locator('#btn-save').click();await page.getByText('Игра сохранена на этом устройстве.').waitFor();
+ const listened=JSON.parse(await page.evaluate(()=>localStorage.getItem('horrror-checkpoint-v1')));
+ assert.ok(listened.listening.cooldown>0&&listened.listening.cooldown<=20);
  Object.assign(checkpoint.player,{floor:0,x:-3.25,z:6.5,yaw:0,pitch:0,flashlightOn:true,battery:100});
  Object.assign(checkpoint.monster,{floor:0,x:3,z:0.5,active:true,enraged:false});
  checkpoint.awakenTimer=-1;checkpoint.upperTimer=-1;checkpoint.difficulty='hard';
