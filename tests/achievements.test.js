@@ -18,3 +18,8 @@ test('filters combine and cleanup requires the exact reviewed archive',()=>{
  assert.equal(filterAchievements(['firstKey'],{query:'ключ'})[0].id,'firstKey');assert.ok(filterAchievements(['firstKey'],{category:'escape',onlyLocked:true}).every(a=>a.category==='escape'&&!a.unlocked));
  recordAchievement(s,['firstKey'],'power');assert.equal(clearAchievements(s,raw),'changed');assert.equal(clearAchievements(s,s.getItem(ACHIEVEMENTS_KEY)),'cleared');assert.equal(clearAchievements(null,null),'unavailable');
 });
+
+test('every milestone badge references an existing gameplay chronicle event',async()=>{
+ const {CHRONICLE_EVENTS}=await import('../src/chronicle.js');
+ for(const badge of ACHIEVEMENTS)assert.ok(['ending','contract'].includes(badge.event)||Object.hasOwn(CHRONICLE_EVENTS,badge.event),badge.id);
+});
