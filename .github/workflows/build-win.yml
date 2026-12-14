@@ -22,7 +22,8 @@ jobs:
           if-no-files-found: error
 
   browser-smoke:
-    timeout-minutes: 12
+    # Full seven-area interaction smoke can take over eleven minutes on software WebGL.
+    timeout-minutes: 18
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
