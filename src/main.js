@@ -1,3 +1,4 @@
+import { TASK_LIMIT, newPersonalTasks, addPersonalTask, updatePersonalTask, filterPersonalTasks } from './personal-tasks.js';
 import { RESOURCE_GROUPS, validResourceSeed } from './resource-shuffle.js';
 import { MEDICAL_SUPPLIES, AID_DURATION, AID_COOLDOWN, AID_NOISE, AID_GAIN, newMedicalKit, collectMedicalSupply, startMedicalUse, tickMedicalUse } from './medical-kit.js';
 import { WATCHLIGHTS, WATCH_RANGE, WATCH_NOISE, newWatchlights, stepWatchlights, disableWatchlight } from './watchlights.js';
@@ -167,7 +168,7 @@ let echo=newEcho(),activeEcho=null;
 let medicalCase=newMedicalCase();
 let grounding=newGrounding(),activeGrounding=null;
 let locket=newLocket();
-let playerNotes=newPlayerNotes();
+let playerNotes=newPlayerNotes(),personalTasks=newPersonalTasks();
 let signalPuzzle=newSignalPuzzle();
 let exploration = newExploration();
 let lastExplorationCell = '';
@@ -1210,7 +1211,7 @@ function startGame(seedOverride=null) {
   armedQuarantine=null;floodNoiseElapsed=0;$('quarantine-status').classList.add('hidden');$('flood-status').classList.add('hidden');$('splash-status').classList.add('hidden');
   endingScene=null;world.frontDoor.rotation.y=0;extras.tunnelExit.group.rotation.y=0;extras.rescueDoor.group.rotation.y=0;extras.quarantineDoor.group.rotation.y=0;extras.garageCar.position.set(7,0,-11.5);
   sprintLatched=false; $('sprint-status').classList.add('hidden'); saveGuard.reset();
-  playerNotes=newPlayerNotes();signalPuzzle=newSignalPuzzle();extras.updateSignal(signalPuzzle);
+  playerNotes=newPlayerNotes();personalTasks=newPersonalTasks();updatePersonalTaskHud();signalPuzzle=newSignalPuzzle();extras.updateSignal(signalPuzzle);
   grounding=newGrounding();activeGrounding=null;updateGroundingStatus();
   clinic=newClinic();gasExposure=0;extras.updateClinic(clinic);
   circuits=newCircuits();extras.updateCircuits(circuits,false,0);$('circuit-status').classList.add('hidden');$('electric-noise').classList.add('hidden');
@@ -1441,7 +1442,7 @@ function createCheckpoint() {
       stamina:player.stamina,sanity:player.sanity,battery:player.battery,flashlightOn:player.flashlightOn,crouch:player.crouch},
     monster:{x:monster.pos.x,z:monster.pos.z,floor:monster.floor,active:monster.active,enraged:monster.enraged},
     inventory:[...inventory], powerOn, doors:world.doors.map(d=>d.open), pages:world.pages.map(p=>p.taken),
-    scared:[...triggeredScares], distractions, batteries, resourceSeed, backDoorOpen, contract, listening, guardianStudy, gasMask, smokeDevice, watchlights, medicalKit, circuits, serviceLift, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, itinerary, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
+    scared:[...triggeredScares], distractions, batteries, resourceSeed, backDoorOpen, contract, listening, guardianStudy, gasMask, smokeDevice, watchlights, medicalKit, circuits, serviceLift, clinic, rescue, echo, medicalCase, workshop, attic, pump, garage, stats, chronicle, mapPins, itinerary, chalkMarks, traps, secret, tunnelNotes, wires, barricades, wedges, motionAlarms, recharger, flashDevice, nursery, detector, dynamos, workLights, clockDecoy, stashes, grounding, locket, signalPuzzle, playerNotes, personalTasks, exploration, mapGoal:$('map-goal').value, usedRadios:[...usedRadios], seenMemories:[...seenMemories], collectedExtras:[...collectedExtras], difficulty:settings.difficulty, awakenTimer:Math.max(-1,awakenTimer), upperTimer:Math.max(-1,upperTimer),
   };
 }
 function queueAutosave() { autosavePending=activeSlot; $('autosave-status').textContent='Автосохранение ожидает безопасного момента…'; }
@@ -1512,7 +1513,7 @@ function continueCheckpoint(saved) {
   flashDevice=saved.flashDevice ?? newFlashDevice(); updateFlashDevice();
   detector=saved.detector ?? newDetector();extras.updateDetector(detector);updateDetectorStatus();
   locket=saved.locket ?? newLocket();extras.updateLocket(locket);
-  playerNotes=normalizePlayerNotes(saved.playerNotes);
+  playerNotes=normalizePlayerNotes(saved.playerNotes);personalTasks=saved.personalTasks ?? newPersonalTasks();updatePersonalTaskHud();
   chalkMarks=saved.chalkMarks ?? newChalkMarks();
   signalPuzzle=saved.signalPuzzle ?? newSignalPuzzle();extras.updateSignal(signalPuzzle);
   grounding=saved.grounding ?? newGrounding();activeGrounding=null;updateGroundingStatus();
@@ -1928,7 +1929,7 @@ function openJournal() {
     const entry = document.createElement('p'); entry.textContent = story[i]; list.appendChild(entry);
   });
   if (!pagesTaken) list.textContent = 'Пока не найдено ни одной страницы.';
-  $('run-stats').textContent=formatRunStats(stats);renderChronicle();renderQuestBoard();
+  $('run-stats').textContent=formatRunStats(stats);renderChronicle();renderQuestBoard();renderPersonalTasks();
   $('nursery-journal').textContent=nursery.opened?'Сундук детской открыт. Можно нести четыре батарейки.':`Детская игра: найдено записок ${nursery.notes.length}/3. `+NURSERY_NOTES.map(n=>nursery.notes.includes(n.id)?`Записка ${n.order}: ${n.text}`:`Записка ${n.order} ещё не найдена (${n.area}).`).join(' ');
   $('detector-journal').textContent=detector.built?`Детектор собран. ${keyLabel(bindings.detector)} — сигнал на 6 секунд за ${DETECTOR_COST}% заряда, затем восстановление ${guardianStudy.length===3?15:20} секунд.`:`Детектор: деталей ${detector.parts.length}/2. Осталось найти: ${DETECTOR_PARTS.filter(p=>!detector.parts.includes(p.id)).map(p=>p.name).join(', ')}. Собери его в открытом тайнике мастерской.`;
   $('flash-journal').textContent=`Защитная вспышка: ${flashDevice.crafted?(flashDevice.used?'израсходована':'готова'): `найдено деталей ${flashDevice.parts.length}/3. Осталось: ${FLASH_PARTS.filter(p=>!flashDevice.parts.includes(p.id)).map(p=>p.name).join(', ')}. Верстак — в подвале.`} ${keyLabel(bindings.flash)} — применить рядом с видимым Хранителем.`;
@@ -1995,6 +1996,49 @@ function renderMemories() {
 }
 $('memory-search').addEventListener('input',renderMemories);
 $('memory-area').addEventListener('change',renderMemories);
+function updatePersonalTaskHud(){
+  const task=personalTasks.items.find(t=>t.id===personalTasks.tracked),hud=$('personal-task-hud');
+  hud.classList.toggle('hidden',!task);hud.textContent=task?`ЛИЧНЫЙ ПЛАН: ${task.title} · ${AREA_NAMES[task.floor]}`:'';
+}
+function personalTaskChange(id,action,value){
+ const result=updatePersonalTask(personalTasks,id,action,value);
+ if(result.event==='invalid'){$('personal-task-status').textContent='Некорректное название или действие.';return;}
+ personalTasks=result.state;updatePersonalTaskHud();queueAutosave();renderPersonalTasks();$('personal-task-status').textContent='Изменение ожидает безопасного автосохранения.';
+}
+function renderPersonalTasks(){
+ const list=$('personal-task-list');list.replaceChildren();
+ const items=filterPersonalTasks(personalTasks,{status:$('personal-task-filter').value,floor:$('personal-task-floor').value,query:$('personal-task-search').value});
+ $('personal-task-count').textContent=`Показано ${items.length}; задач ${personalTasks.items.length}/${TASK_LIMIT}.`;
+ for(const task of items){
+  const row=document.createElement('article'),title=document.createElement('strong'),description=document.createElement('p');
+  title.textContent=(task.done?'✓ ':'○ ')+task.title;
+  description.textContent=`${AREA_NAMES[task.floor]} · ${task.point?'есть личная отметка':'без отметки'}${personalTasks.tracked===task.id?' · закреплена':''}`;
+  row.append(title,description);
+  const button=(label,action)=>{const b=document.createElement('button');b.type='button';b.className='btn small';b.textContent=label;b.addEventListener('click',action);row.appendChild(b);return b;};
+  button(task.done?'Вернуть в работу':'Отметить выполненной',()=>personalTaskChange(task.id,'toggle'));
+  if(!task.done)button(personalTasks.tracked===task.id?'Открепить':'Закрепить на экране',()=>personalTaskChange(task.id,'track'));
+  const edit=document.createElement('input');edit.type='text';edit.maxLength=80;edit.value=task.title;edit.setAttribute('aria-label',`Новое название задачи ${task.title}`);row.appendChild(edit);
+  button('Переименовать',()=>personalTaskChange(task.id,'rename',edit.value));
+  if(task.point){const route=button('Открыть маршрут к отметке',()=>{
+    const pins=setMapPin(mapPins,task.floor,task.point,navigationFor(task.floor));
+    if(!pins){$('personal-task-status').textContent='Не удалось построить отметку на карте.';return;}
+    mapPins=pins;$('map-goal').value='personal';updateTrackedGoal();queueAutosave();stopRecording();hide('journal');openMap();
+   });route.disabled=task.floor!==player.floor;route.title=route.disabled?'Маршрут доступен только в этой локации.':'Заменит текущую личную отметку на этом этаже.';}
+  const remove=button('Удалить',()=>{remove.hidden=true;confirm.hidden=false;cancel.hidden=false;});
+  const confirm=button('Подтвердить удаление',()=>personalTaskChange(task.id,'remove'));confirm.hidden=true;
+  const cancel=button('Отмена',()=>{remove.hidden=false;confirm.hidden=true;cancel.hidden=true;});cancel.hidden=true;
+  list.appendChild(row);
+ }
+ if(!items.length)list.textContent='По этому фильтру задач нет.';
+}
+$('personal-task-add').addEventListener('click',()=>{
+ const usePin=$('personal-task-use-pin').checked,point=mapPins[player.floor];
+ if(usePin&&!point){$('personal-task-status').textContent='Сначала поставь личную отметку на карте текущей локации.';return;}
+ const result=addPersonalTask(personalTasks,$('personal-task-title').value,player.floor,usePin?point:null);
+ if(result.event!=='added'){$('personal-task-status').textContent=result.event==='full'?`Не больше ${TASK_LIMIT} задач.`:'Введи название до 80 символов.';return;}
+ personalTasks=result.state;$('personal-task-title').value='';$('personal-task-use-pin').checked=false;queueAutosave();renderPersonalTasks();$('personal-task-status').textContent='Задача добавлена; автосохранение ждёт безопасного момента.';
+});
+for(const id of ['personal-task-filter','personal-task-floor','personal-task-search'])$(id).addEventListener(id==='personal-task-search'?'input':'change',renderPersonalTasks);
 function renderPlayerNote(){
   const area=Number($('note-area').value), text=playerNotes[area];
   $('player-note').value=text; $('note-count').textContent=`${text.length} / ${NOTE_LIMIT}`;

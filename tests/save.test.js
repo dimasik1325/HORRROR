@@ -369,3 +369,9 @@ test('resource shuffle seed is optional for legacy slots and validated for new s
  const d=sample();assert.ok(parse(d));for(const seed of [0,1,12345,2147483647]){d.resourceSeed=seed;assert.equal(parse(d).resourceSeed,seed);}
  for(const seed of [-1,1.5,'42',2147483648]){d.resourceSeed=seed;assert.equal(parse(d),null);}
 });
+
+
+test('personal tasks are optional for old saves and validate all references',()=>{
+ const d=sample();assert.ok(parse(d));d.personalTasks={nextId:2,tracked:1,items:[{id:1,title:'Вернуться',floor:2,point:{x:0,z:2},done:false}]};assert.deepEqual(parse(d),d);
+ d.personalTasks.items[0].done=true;assert.equal(parse(d),null);d.personalTasks.tracked=null;assert.deepEqual(parse(d),d);d.personalTasks.items[0].title='<img>';assert.deepEqual(parse(d),d);
+});
