@@ -48,6 +48,7 @@ try {
  await page.locator('#mask-status:not(.hidden)').filter({hasText:'снят'}).waitFor();
  await page.keyboard.press('KeyY');await page.locator('#mask-status').filter({hasText:'надет'}).waitFor();s=await save();
  assert.equal(s.gasMask.built,true);assert.equal(s.gasMask.active,true);assert.equal(s.gasMask.charge,45);
+ s.player.sanity=60;s.player.flashlightOn=true;s.player.battery=100;
  await resumeAt(s,6,6,3);await page.locator('#clinic-gas-status').filter({hasText:'респиратор защищает'}).waitFor();
  await page.waitForFunction(()=>{const m=document.querySelector('#mask-status').textContent.match(/фильтр (\d+) с/);return m&&Number(m[1])<=40;},null,{timeout:90000});
  assert.equal(await page.locator('#clinic-cough-status').isVisible(),false);
@@ -56,6 +57,7 @@ try {
  await page.locator('#btn-resume').click();await page.waitForFunction(()=>document.pointerLockElement!==null,{timeout:10000});
  await act('Перекрыть вентиль приёмной');await page.locator('#clinic-gas-status').waitFor({state:'hidden'});s=await save();
  assert.ok(s.gasMask.charge<45);assert.equal(s.gasMask.active,true);
+ assert.ok(s.player.sanity>=60,`protected gas unexpectedly drained sanity: ${s.player.sanity}`);
  // A nearly exhausted valid saved filter exercises the transition during gas.
  s.gasMask.charge=.1;
  await resumeAt(s,6,-6,-4);await page.locator('#toast').filter({hasText:'Фильтр респиратора исчерпан'}).waitFor({timeout:30000});

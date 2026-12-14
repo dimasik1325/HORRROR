@@ -415,3 +415,13 @@ test('quarantine console is reachable and not masked by other ward objects',()=>
  const {world,extras}=makeWorld(),item=extras.quarantineDoor,entry=PORTALS.find(p=>p.to===6),grid=new NavigationGrid(world.colliders,6),start={x:entry.destX,z:entry.destZ},reachable=new Set(grid.search(start,start,true).cells),[x,z]=grid.toCell(item.pos);
  assert.ok(reachable.has(grid.id(x,z)));for(const other of world.interactables.filter(v=>(v.floor||0)===6&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
 });
+
+test('respirator components, spare and workbench are reachable without masking other interactions',()=>{
+ const {world,extras}=makeWorld();assert.equal(extras.maskObjects.length,4);
+ for(const item of extras.maskObjects){
+  const entry=PORTALS.find(p=>p.to===item.floor),grid=new NavigationGrid(world.colliders,item.floor),start={x:entry.destX,z:entry.destZ};
+  const reachable=new Set(grid.search(start,start,true).cells),[x,z]=grid.toCell(item.pos);
+  assert.ok(reachable.has(grid.id(x,z)),`${item.id} unreachable`);
+  for(const other of world.interactables.filter(v=>(v.floor||0)===item.floor&&v!==item))assert.ok(item.pos.distanceTo(other.pos)>2,`${item.id} overlaps ${other.id}`);
+ }
+});
