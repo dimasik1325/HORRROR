@@ -38,3 +38,10 @@ test('work lights appear in the optional resource overlay with a distinct label'
  const markers=mapMarkers(items,ctx);assert.equal(markers.length,1);assert.match(mapMarkerLegend(markers),/Л — рабочие лампы: 1/);
  assert.deepEqual(mapMarkers(items,{...ctx,category:'none'}),[]);
 });
+
+test('personal cache appears on the resource overlay with its own label',async()=>{
+ const {mapMarkerLegend}=await import('../src/map-markers.js');const items=[{id:'stash-basement',kind:'stash',floor:2,pos:{x:9,z:5}}];
+ const ctx={floor:2,category:'resources',seenMemories:new Set(),usedRadios:new Set()};
+ const marks=mapMarkers(items,ctx);assert.equal(marks.length,1);assert.match(mapMarkerLegend(marks),/Т — личные тайники: 1/);
+ assert.deepEqual(mapMarkers(items,{...ctx,floor:3}),[]);
+});
